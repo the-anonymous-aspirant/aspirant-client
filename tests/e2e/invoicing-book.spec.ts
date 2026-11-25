@@ -2,7 +2,9 @@ import { test, expect, type Locator, type Page, type Route } from '@playwright/t
 import { seedTrustedSessionAs, dismissMobileSidebarIfPresent } from './helpers/mockBackend';
 import { openWaysIn } from './helpers/waysIn';
 import { fillEmptyMonths } from '../../src/components/invoicing/listGroups.js';
-import { bookPdfCaption, bookPdfDoc, bookPdfFileName, fileNameSlug } from '../../src/components/invoicing/bookPdf.js';
+import { createRequire } from 'node:module';
+import { bookPdfCaption, bookPdfDoc, bookPdfFileName, fileNameSlug, unprintableBookLine, unprintableFileLine, unprintableIn } from '../../src/components/invoicing/bookPdf.js';
+import { coverage, unprintable } from '../../src/components/invoicing/fontCoverage.js';
 
 /** The income-and-expenses book (system_3 #10414-C): payments and
  *  hand-entered expenses merged into one dated list, grouped by month, with
@@ -1211,6 +1213,65 @@ test.describe('#11512 the Book exports its entries as a PDF', () => {
     expect(Math.abs(pdf.width - group.width), `PDF button ${pdf.width}px of ${group.width}px`).toBeLessThanOrEqual(1);
     expect(pdf.y, 'the PDF button is under the CSV button and its caption').toBeGreaterThan(csv.y + csv.height);
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
+  });
+
+  // system_3 #12323: a character the file's font cannot draw prints as an
+  // empty box. The file is made, and both it and the Book say so.
+  const vfs = createRequire(import.meta.url)('pdfmake/build/vfs_fonts') as Record<string, string>;
+  const fontHas = coverage(...['Roboto-Regular.ttf', 'Roboto-Medium.ttf'].map((f) => new Uint8Array(Buffer.from(vfs[f], 'base64'))));
+  const boxedRow = () => incomeRow({ id: 27, sender_name: 'V1 田中 太郎', note: 'Tattoo 🙏 → ok', gross_cents: 9000, paid_on: '2026-09-20T00:00:00Z' });
+
+  test('#12323 the check: the row from the finding holds six characters the font lacks, in one entry', () => {
+    expect(unprintable('V1 田中 太郎 · Tattoo 🙏 → ok', fontHas)).toEqual(['田', '中', '太', '郎', '🙏', '→']);
+    // The Book's own words, umlauts, the euro, dashes and the middle dot print.
+    expect(unprintable('Atelier Süd · Straße 3 – €12.00 — „ok“ …', fontHas)).toEqual([]);
+    // A user-seen character counts once: an emoji with its joiners, a
+    // heart with its selector.
+    expect(unprintable('👩‍👩‍👧 ❤️', fontHas)).toEqual(['👩‍👩‍👧', '❤️']);
+    const row = { type: 'in', paid_on: '2026-09-20', who: 'V1 田中 太郎', what: 'Tattoo 🙏 → ok', categoryLabel: 'Paid work', amount_cents: 9000 };
+    const ok = { ...row, who: 'Galerie Nord', what: 'Mural' };
+    const months = [{ key: '2026-09', label: 'September 2026', rows: [row, ok], inCents: 18000, outCents: 0, resultCents: 18000 }];
+    const lost = unprintableIn({ months, selectionName: 'Work only', has: fontHas, unprintable });
+    expect(lost).toEqual({ entries: 1, title: false });
+    expect(unprintableFileLine(lost)).toBe('1 entry holds characters this file cannot print. They are shown as empty boxes. The Book in the app shows them in full.');
+    expect(unprintableBookLine(lost)).toBe('The PDF was made. 1 entry holds characters it cannot print (shown as empty boxes).');
+    expect(unprintableFileLine({ entries: 2, title: false })).toBe('2 entries hold characters this file cannot print. They are shown as empty boxes. The Book in the app shows them in full.');
+    expect(unprintableBookLine({ entries: 2, title: false })).toBe('The PDF was made. 2 entries hold characters it cannot print (shown as empty boxes).');
+    // A category name and the selection's name are checked too.
+    expect(unprintableIn({ months: [{ ...months[0], rows: [{ ...ok, categoryLabel: 'Café ☕' }] }], selectionName: 'Work ✓', has: fontHas, unprintable })).toEqual({ entries: 1, title: true });
+    expect(unprintableFileLine({ entries: 0, title: false })).toBe('');
+    expect(unprintableBookLine({ entries: 0, title: false })).toBe('');
+  });
+
+  test('#12323 a book with an unprintable entry: the file says so under its counting sentence, and the Book says so under the button', async ({ page }) => {
+    const fake = fakeBook();
+    fake.payments.push(boxedRow());
+    await openAt(page, fake);
+    const { doc } = await press(page);
+    const lines = (doc.content as Json[]).filter((n) => n.style === 'counting').map((n) => n.text);
+    expect(lines[1]).toBe('1 entry holds characters this file cannot print. They are shown as empty boxes. The Book in the app shows them in full.');
+    const note = page.locator('[data-test="book-pdf-unprintable"]');
+    await expect(note).toHaveText('The PDF was made. 1 entry holds characters it cannot print (shown as empty boxes).');
+    await expect(note).toHaveAttribute('role', 'status');
+    await expect(note).toBeInViewport();
+    // Status, not an error: the muted ink, never the error colour.
+    const [ink, error] = await note.evaluate((el) => {
+      const probe = document.createElement('span');
+      probe.style.color = 'var(--feedback-error)';
+      el.appendChild(probe);
+      const out = [getComputedStyle(el).color, getComputedStyle(probe).color];
+      probe.remove();
+      return out;
+    });
+    expect(ink).not.toBe(error);
+    await expect(page.locator('[data-test="book-pdf-error"]')).toHaveCount(0);
+  });
+
+  test('#12323 a book with nothing unprintable: neither the file nor the Book has the line', async ({ page }) => {
+    await openAt(page, fakeBook());
+    const { doc } = await press(page);
+    expect(texts(doc)).not.toContain('cannot print');
+    await expect(page.locator('[data-test="book-pdf-unprintable"]')).toHaveCount(0);
   });
 });
 

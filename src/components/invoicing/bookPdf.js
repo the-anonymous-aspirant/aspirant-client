@@ -174,6 +174,38 @@ function emptyMonth(month) {
   };
 }
 
+// ── What the font cannot print (system_3 #12323) ───────────────────────
+
+// The texts a row puts on the page: the cells "Who and what for",
+// "Category" and "Invoice" (the date and the amounts are the app's own).
+const rowTexts = (row) => [whoAndWhat(row), row.categoryLabel || '', (row.issuedInvoice && row.issuedInvoice.number) || ''];
+
+// How many entries, and whether the title, hold a character `has` cannot
+// print (`unprintable` from fontCoverage.js does the counting by
+// user-seen character). Every text the file prints from the Book is checked
+// (review point 2); the file is made either way (ruling 1).
+export function unprintableIn({ months, selectionName, has, unprintable }) {
+  const entries = months.reduce((n, m) => n + (m.rows || []).filter((row) => rowTexts(row).some((t) => unprintable(t, has).length)).length, 0);
+  return { entries, title: unprintable(selectionName, has).length > 0 };
+}
+
+// The file's sentence (ruling 2, review point 1: words, since the font has
+// no box glyph to show).
+export function unprintableFileLine({ entries, title }) {
+  if (!entries && !title) return '';
+  const who = [title ? 'The title' : '', entries ? `${entries} ${entries === 1 ? 'entry' : 'entries'}` : ''].filter(Boolean).join(' and ');
+  const verb = entries === 1 && !title ? 'holds' : title && !entries ? 'holds' : 'hold';
+  return `${who} ${verb} characters this file cannot print. They are shown as empty boxes. The Book in the app shows them in full.`;
+}
+
+// The Book's line after the download (ruling 3, as settled in #12315).
+export function unprintableBookLine({ entries, title }) {
+  if (!entries && !title) return '';
+  const who = [title ? 'its title' : '', entries ? `${entries} ${entries === 1 ? 'entry' : 'entries'}` : ''].filter(Boolean).join(' and ');
+  const verb = entries === 1 && !title ? 'holds' : title && !entries ? 'holds' : 'hold';
+  return `The PDF was made. ${who.charAt(0).toUpperCase()}${who.slice(1)} ${verb} characters it cannot print (shown as empty boxes).`;
+}
+
 // months: the month groups to print, newest first, each
 //   { key, label, rows, empty, inCents, outCents, resultCents }.
 // selectionName: what the Book counts, as the tab names it ("Work only").
@@ -184,7 +216,8 @@ function emptyMonth(month) {
 // uncategorisedSentence: the tab's continuation, or '' when there is none.
 // withInvoice: the tab has the Invoice column (system_3 #11509).
 // fmt: { day, money, signedMoney }, the tab's formatters.
-export function bookPdfDoc({ months, selectionName, scope, madeOn, countingSentence, notCountedSentence = '', uncategorisedSentence = '', withInvoice = false, fmt }) {
+// unprintable: { entries, title } from unprintableIn, or null.
+export function bookPdfDoc({ months, selectionName, scope, madeOn, countingSentence, notCountedSentence = '', uncategorisedSentence = '', withInvoice = false, fmt, unprintable = null }) {
   const cols = columns(withInvoice);
   const title = `Book entries · ${selectionName} · ${scope} · made ${madeOn}`;
   const total = months.reduce((t, m) => ({ inCents: t.inCents + (m.inCents || 0), outCents: t.outCents + (m.outCents || 0) }), { inCents: 0, outCents: 0 });
@@ -196,6 +229,9 @@ export function bookPdfDoc({ months, selectionName, scope, madeOn, countingSente
     // currency (design ack c76261 on system_3 #12258), then Uncategorised.
     { text: [countingSentence, notCountedSentence, uncategorisedSentence].filter(Boolean).join(' '), style: 'counting', margin: [0, 4, 0, 0] },
   ];
+  // Where the file says what it counts and leaves out (ruling 2).
+  const lost = unprintable ? unprintableFileLine(unprintable) : '';
+  if (lost) content.push({ text: lost, style: 'counting', margin: [0, 2, 0, 0] });
   if (!months.length) content.push({ text: 'No entries', style: 'muted', margin: [0, 14, 0, 0] });
   for (const month of months) content.push(month.empty || !month.rows.length ? emptyMonth(month) : monthTable(month, cols, fmt));
   // A total is labelled with what it totals, and is left out when the file
