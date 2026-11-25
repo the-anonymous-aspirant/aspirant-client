@@ -2,6 +2,7 @@
 // and Transactions (§3.140 Decision 3, §3.143 Decision 3, system_3 #10630).
 // Payer- and bank-written text is only ever rendered as text interpolation.
 import { CATEGORY_LABELS, SOURCE_LABELS, formatDay } from './api.js';
+import { categoryDisplay } from './expenseCategories.js';
 
 // "What it was for" as two parts (design_agent's Design ack c64353 on
 // system_3 #10459): `who`, the counterparty in body ink, then `what`, the
@@ -129,7 +130,7 @@ export function newestFirst(a, b) {
 // Transactions' one list (§3.143 Decision 3): incoming payments and
 // expenses in one row shape, newest first. `payment` / `expense` keep the
 // source record for the controls only one direction has.
-export function transactionRows(payments, expenses) {
+export function transactionRows(payments, expenses, categories = []) {
   const income = payments.map((p) => ({
     key: `p${p.id}`,
     id: p.id,
@@ -155,7 +156,7 @@ export function transactionRows(payments, expenses) {
     created_at: e.created_at,
     ...expenseParts(e),
     category: `out:${e.category}`,
-    categoryLabel: e.category,
+    categoryLabel: categoryDisplay(e.category, categories),
     source: sourceLabel(e),
     invoice: '',
     amount_cents: e.amount_cents,

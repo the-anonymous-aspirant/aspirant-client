@@ -8,7 +8,7 @@
     :data-income-color="seriesColors.income"
     :data-expense-color="seriesColors.expense"
   >
-    <figcaption><h3>Income vs expenses per month</h3></figcaption>
+    <figcaption><h3>In and out per month</h3></figcaption>
     <p v-if="!labels.length" class="muted" data-test="book-chart-empty">Nothing in the book yet.</p>
     <template v-else>
       <AspChart
@@ -17,7 +17,7 @@
         :options="options"
         :height="180"
         :plugins="[axisProbe]"
-        aria-label="Income and expenses per month in euros"
+        aria-label="In and out per month in euros"
       />
       <p class="stat__range muted" data-test="book-chart-range">{{ caption }}</p>
     </template>
@@ -136,8 +136,8 @@
         return {
           labels: this.labels,
           datasets: [
-            { label: 'Income', data: this.incomeEuros, backgroundColor: c.income, borderColor: c.income },
-            { label: 'Expenses', data: this.expenseEuros, backgroundColor: c.expense, borderColor: c.expense },
+            { label: 'In', data: this.incomeEuros, backgroundColor: c.income, borderColor: c.income },
+            { label: 'Out', data: this.expenseEuros, backgroundColor: c.expense, borderColor: c.expense },
           ],
         };
       },

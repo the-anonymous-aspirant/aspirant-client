@@ -12,6 +12,7 @@
       <ExpenseCandidatesSection
         :items="items"
         :categories="categories"
+        :category-list="categoryList"
         :disabled="confirming"
         @update:checked="setChecked"
         @update:category="setCategory"
@@ -28,7 +29,7 @@
           </AspButton>
         </ModalActions>
         <p v-if="ticked.length === 0 && !unsentAsking" class="ppx-footer__note" data-test="paypal-expenses-tick-hint">
-          Tick at least one payment to add it as an expense.
+          Select at least one payment to add it as an expense.
         </p>
       </div>
     </template>
@@ -60,7 +61,7 @@
     },
     emits: ['update:open', 'done'],
     data() {
-      return { state: {}, categories: [EXPENSE_CATEGORY_DEFAULT], confirming: false, error: '' };
+      return { state: {}, categories: [EXPENSE_CATEGORY_DEFAULT], categoryList: [], confirming: false, error: '' };
     },
     computed: {
       items() {
@@ -116,8 +117,12 @@
         try {
           // Live categories only: a removed one is not offered for a new choice
           // (§3.161 Decision 5, system_3 #11580).
-          const names = liveNames(await listExpenseCategories()).filter(Boolean);
-          if (names.length) this.categories = names;
+          const list = await listExpenseCategories();
+          const names = liveNames(list).filter(Boolean);
+          if (names.length) {
+            this.categories = names;
+            this.categoryList = list;
+          }
         } catch (err) {
           this.categories = [EXPENSE_CATEGORY_DEFAULT];
         }

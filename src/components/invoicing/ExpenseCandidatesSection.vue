@@ -4,7 +4,7 @@
        the ones ticked here, each with the category picked beside it. -->
   <div class="exp" data-test="expense-section">
     <h4 class="exp__title">Expenses</h4>
-    <p class="exp__lead">Money that went out. Tick only what was for your work, and pick its category.</p>
+    <p class="exp__lead">Money that went out. Select only what was for your work, and pick its category.</p>
     <ul class="exp-rows">
       <!-- The payment card grammar of the import review (§3.114): checkbox
            first, payee top-left, amount top-right, date and note muted
@@ -41,7 +41,7 @@
           <span v-else-if="item.row.already_imported" class="exp-row__muted" data-test="expense-row-imported">Already in your expenses</span>
           <template v-else>
             <span v-if="item.row.possible_duplicate_of" class="exp-row__muted" data-test="expense-row-duplicate">
-              Same date and amount as an expense already in your book. Tick it only if it is a different expense.
+              Same date and amount as an expense already in your book. Select it only if it is a different expense.
             </span>
             <AspSelect
               :model-value="item.category"
@@ -63,6 +63,7 @@
 <script>
   import { AspCheckbox, AspSelect } from '@aspirant/design-system';
   import { formatDay, formatMoney, priorFlag } from './api.js';
+  import { categoryOptions } from './expenseCategories.js';
 
   export default {
     name: 'ExpenseCandidatesSection',
@@ -76,12 +77,15 @@
       // Names, live ones only: the dialogs leave out a category ze removed
       // (§3.161 Decision 5).
       categories: { type: Array, default: () => [] },
+      // The category records behind those names, for how each is shown
+      // (system_3 #12288); empty until read, and the stored name shows.
+      categoryList: { type: Array, default: () => [] },
       disabled: { type: Boolean, default: false },
     },
     emits: ['update:checked', 'update:category'],
     computed: {
       categoryOptions() {
-        return this.categories.map((name) => ({ value: name, label: name }));
+        return categoryOptions(this.categories, this.categoryList);
       },
     },
     methods: {

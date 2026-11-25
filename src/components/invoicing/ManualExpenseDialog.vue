@@ -193,7 +193,7 @@
   import { unsentGuard } from './unsentGuard.js';
   import { historyLines } from './auditHistory.js';
   import { armedNow, pressTooSoon } from './armedPress.js';
-  import { categoryState, findCategory, namesWithOwn } from './expenseCategories.js';
+  import { categoryOptions, categoryState, findCategory, namesWithOwn } from './expenseCategories.js';
   import { newCategoryInBook } from './bookSelection.js';
   import {
     SOURCE_LABELS,
@@ -375,7 +375,7 @@
         const names = namesWithOwn(this.categories, this.savedCategory);
         const current = this.form.category;
         if (current && !names.includes(current)) names.push(current);
-        return names.map((n) => ({ value: n, label: n }));
+        return categoryOptions(names, this.categories);
       },
       // The action and the muted line under the field (expenseCategories.js).
       categoryUnder() {

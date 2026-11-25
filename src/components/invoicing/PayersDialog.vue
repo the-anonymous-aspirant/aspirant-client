@@ -3,7 +3,7 @@
        (system_3 #11671, §3.166; A1's guard). -->
   <AspModal :open="open" title="Add payers to your client book" size="md" @update:open="onOpenChange">
     <div class="payers" data-test="payers-dialog">
-      <p class="payers__lead">Tick the people who are your clients. Each one's payments are linked to their client.</p>
+      <p class="payers__lead">Select the people who are your clients. Each one's payments are linked to their client.</p>
       <ul class="payer-rows">
         <!-- §3.114 card grammar, as the N26 review (§3.127 Decision 6):
              checkbox first, payer top-left, count and total top-right, the
@@ -124,7 +124,7 @@
       },
       // The first ticked row Save cannot act on yet, in list order.
       blockedCaption() {
-        if (!this.tickedRows.length) return 'Tick at least one payer';
+        if (!this.tickedRows.length) return 'Select at least one payer';
         for (const row of this.tickedRows) {
           const s = this.stateOf(row);
           const m = this.matchOf(row);

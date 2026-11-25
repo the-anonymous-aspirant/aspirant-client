@@ -5,7 +5,7 @@
   <AspModal :open="open" title="Import N26 payments" size="md" @update:open="onOpenChange">
     <div class="n26" data-test="n26-review">
       <p class="n26__lead">
-        Only ticked payments are imported. They arrive without a category.
+        Only selected payments are imported. They arrive without a category.
       </p>
       <section
         v-for="(file, f) in files"
@@ -117,6 +117,7 @@
           v-if="!file.error && (file.expense_candidates || []).length"
           :items="expenseItems(f)"
           :categories="categories"
+          :category-list="categoryList"
           :disabled="confirming"
           @update:checked="setExpenseChecked"
           @update:category="setExpenseCategory"
@@ -139,7 +140,7 @@
         </ModalActions>
         <!-- States what enables the primary (§3.114, c60358 item 4). -->
         <p v-if="importable && nothingTicked && !unsentAsking" class="n26-footer__note n26-footer__note--end" data-test="n26-tick-hint">
-          Tick at least one row to import.
+          Select at least one row to import.
         </p>
       </div>
     </template>
@@ -205,6 +206,7 @@
         // Per outgoing row, keyed like `checked`: { checked, category }.
         expenseState: {},
         categories: [EXPENSE_CATEGORY_DEFAULT],
+        categoryList: [],
         // The payment rows a press of this review sent and the server
         // answered as stored, keyed like `checked`, and the counts of those
         // answers added up (system_3 #12321). A later press sends every
@@ -381,9 +383,9 @@
       duplicateLine(row) {
         const match = this.payments.find((p) => p.id === row.possible_duplicate_of);
         if (match && match.sender_name) {
-          return `Same date and amount as ${match.sender_name}'s payment on ${formatDay(match.paid_on)}. Tick it only if it is a different payment.`;
+          return `Same date and amount as ${match.sender_name}'s payment on ${formatDay(match.paid_on)}. Select it only if it is a different payment.`;
         }
-        return 'Same date and amount as a payment already here. Tick it only if it is a different payment.';
+        return 'Same date and amount as a payment already here. Select it only if it is a different payment.';
       },
       isChecked(f, r) {
         return !!this.checked[`${f}:${r}`];
@@ -401,8 +403,12 @@
         try {
           // Live categories only: a removed one is not offered for a new choice
           // (§3.161 Decision 5, system_3 #11580).
-          const names = liveNames(await listExpenseCategories()).filter(Boolean);
-          if (names.length) this.categories = names;
+          const list = await listExpenseCategories();
+          const names = liveNames(list).filter(Boolean);
+          if (names.length) {
+            this.categories = names;
+            this.categoryList = list;
+          }
         } catch (err) {
           // The picker still offers the catch-all; the server checks the rest.
           this.categories = [EXPENSE_CATEGORY_DEFAULT];

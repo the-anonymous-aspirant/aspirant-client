@@ -4,7 +4,7 @@
       <h3 id="removed-heading" class="removed__title">{{ title }}</h3>
       <AspButton variant="ghost" data-test="removed-back" @click="$emit('back')">Back to transactions</AspButton>
     </div>
-    <p class="removed__lead">Removed rows count nowhere: not on this list, the Book or its report. Restore brings a row back as it was.</p>
+    <p class="removed__lead">Removed transactions count nowhere: not on this list, the Book or its report. Restore brings a transaction back as it was.</p>
 
     <div class="removed__actions">
       <AspCheckbox
@@ -27,14 +27,14 @@
           data-test="removed-purge"
           @click="purge"
         >
-          {{ armed ? `Delete ${selected.length} row${selected.length === 1 ? '' : 's'} for good` : 'Delete for good' }}
+          {{ armed ? `Delete ${selected.length} transaction${selected.length === 1 ? '' : 's'} for good` : 'Delete for good' }}
         </AspButton>
       </div>
     </div>
     <p v-if="armed" class="removed__hint" data-test="removed-purge-note">Deleted from your book; the change is kept in its history.</p>
     <p v-if="error" class="removed__error" role="alert" data-test="removed-error">{{ error }}</p>
 
-    <ul class="removed__list" aria-label="Removed rows">
+    <ul class="removed__list" aria-label="Removed transactions">
       <li
         v-for="row in rows"
         :key="row.key"
@@ -79,6 +79,8 @@
       expenses: { type: Array, default: () => [] },
       // 'all', or 'out' when opened from an expense clause on an import line.
       direction: { type: String, default: 'all' },
+      // Zir expense categories, for how a category is shown (system_3 #12288).
+      categories: { type: Array, default: () => [] },
     },
     emits: ['back', 'changed'],
     data() {
@@ -86,11 +88,11 @@
     },
     computed: {
       rows() {
-        const rows = transactionRows(this.payments, this.expenses);
+        const rows = transactionRows(this.payments, this.expenses, this.categories);
         return this.direction === 'all' ? rows : rows.filter((r) => r.direction === this.direction);
       },
       title() {
-        return { in: 'Removed payments', out: 'Removed expenses' }[this.direction] || 'Removed rows';
+        return { in: 'Removed payments', out: 'Removed expenses' }[this.direction] || 'Removed transactions';
       },
       allSelected() {
         return this.rows.length > 0 && this.rows.every((r) => this.selected.includes(r.key));

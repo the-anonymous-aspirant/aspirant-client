@@ -172,7 +172,7 @@
            what became of it. The expense is kept either way. -->
       <p v-if="manualSummary.expense" class="summary__line" data-test="manual-summary-expense">
         <template v-if="manualSummary.receipt === 'attached'">By hand: 1 expense added to your book, with its receipt.</template>
-        <template v-else-if="manualSummary.receipt === 'failed'">By hand: 1 expense added to your book. Its receipt was not attached. {{ manualSummary.reason }} Add it with Receipt on the expense's row.</template>
+        <template v-else-if="manualSummary.receipt === 'failed'">By hand: 1 expense added to your book. Its receipt was not attached. {{ manualSummary.reason }} Add it with “Add receipt” on that expense.</template>
         <template v-else>By hand: 1 expense added to your book.</template>
         <span v-if="manualSummary.counted" data-test="manual-summary-counted">{{ ' ' }}{{ manualSummary.counted }}</span>
       </p>
@@ -200,7 +200,7 @@
     <!-- §3.145 Decision 2: an import says where its rows went, so a back-fill
          into an old month is not hunted for. -->
     <p v-if="landedIn && (summary || n26Summary)" class="summary__where muted" data-test="summary-landed">
-      The new rows are in {{ landedIn }}.
+      The new transactions are in {{ landedIn }}.
     </p>
 
     <!-- §3.143 Decision 6: the removed rows open in place of the list, with
@@ -210,6 +210,7 @@
       :payments="removedPayments"
       :expenses="removedExpenses"
       :direction="removedDirection"
+      :categories="expenseCategories"
       @back="removedOpen = false"
       @changed="changed"
     />
@@ -223,7 +224,7 @@
           v-model="direction"
           :options="directionOptions"
           @update:model-value="clearListLines"
-          aria-label="Show money in, out or both"
+          aria-label="Show In, Out or All"
           class="direction"
           data-test="direction-filter"
         />
@@ -245,7 +246,7 @@
             v-model="invoiceFilter"
             :options="invoiceFilterOptions"
             @update:model-value="clearListLines"
-            aria-label="Show payments by invoice state"
+            aria-label="Show payments by invoice status"
             data-test="invoice-filter"
           />
         </div>
@@ -269,7 +270,7 @@
         :is="narrow ? 'AspCard' : 'div'"
         v-if="!narrow || selected.length"
         ref="selectionBar"
-        v-bind="narrow ? { padding: 'sm', class: 'selection-bar', 'data-test': 'selection-bar', role: 'region', 'aria-label': 'Actions for the ticked rows' } : { class: 'create' }"
+        v-bind="narrow ? { padding: 'sm', class: 'selection-bar', 'data-test': 'selection-bar', role: 'region', 'aria-label': 'Actions for the selected transactions' } : { class: 'create' }"
       >
         <!-- §3.129 Decision 5's failure line leads the bar: the rows that
              failed stay ticked, so the bar and the line stay together. -->
@@ -358,7 +359,7 @@
           <!-- Why Set category cannot act on this selection, in terms the
                owner can fix here (§3.114). -->
           <p v-if="mixedSelection && !barArmed" id="set-category-hint" class="create__hint" data-test="set-category-hint">
-            Choose only money in or only money out to set a category
+            Choose only In or only Out to set a category
           </p>
           <!-- What else an armed Remove does, said before it acts. -->
           <p v-if="confirmingRemove && removeConsequence" id="bulk-remove-hint" class="create__hint" data-test="bulk-remove-consequence">
@@ -712,7 +713,7 @@
     </template>
     <!-- Absent at zero (§3.133 Decision 5). -->
     <AspButton v-if="removedCount" variant="ghost" class="removed-show" data-test="removed-show" @click="openRemoved('all')">
-      Show {{ removedCount }} removed row{{ removedCount === 1 ? '' : 's' }}
+      Show {{ removedCount }} removed transaction{{ removedCount === 1 ? '' : 's' }}
     </AspButton>
     </template>
     <p v-if="rowError" class="error" role="alert" data-test="payment-error">{{ rowError }}</p>
@@ -800,7 +801,7 @@
   import { invoiceState, receiptButtonLabel, rowName, transactionRows } from './ledgerRows.js';
   import { groupByMonth, landedRows, monthKey, monthSpanLabel, openGroupKeys } from './listGroups.js';
   import { countsInBook } from './bookSelection.js';
-  import { liveNames, withCategory } from './expenseCategories.js';
+  import { categoryOptions, inCategoryOrder, liveNames, withCategory } from './expenseCategories.js';
   import { PROXY_MAX_BYTES, refusalOf } from './refusals.js';
   import { namesAreSame } from './payerMatch.js';
 
@@ -1125,7 +1126,7 @@
       },
       // Both directions in one list, newest first (§3.143 Decision 3).
       rows() {
-        return transactionRows(this.incoming, this.expenses);
+        return transactionRows(this.incoming, this.expenses, this.expenseCategories);
       },
       // Open while the list is empty, where adding is the only next step
       // (Design ack c69874 item 1, D1); closed otherwise, until touched.
@@ -1153,7 +1154,7 @@
         const counts = { none: 0, draft: 0, issued: 0, not_needed: 0 };
         for (const r of this.shownByCategory) if (r.payment) counts[this.invoiceStateOf(r.payment)] += 1;
         return [
-          { value: 'all', label: 'All invoice states' },
+          { value: 'all', label: 'All invoice statuses' },
           { value: 'none', label: `Not invoiced (${counts.none})` },
           { value: 'draft', label: `Draft (${counts.draft})` },
           { value: 'issued', label: `Invoiced (${counts.issued})` },
@@ -1192,8 +1193,8 @@
       // so a filter never matches the other side.
       filterOptions() {
         const income = this.categoryOptions.map((o) => ({ value: `in:${o.value}`, label: o.label }));
-        const names = [...new Set(this.expenses.map((e) => e.category))].sort((x, y) => x.localeCompare(y));
-        const expense = names.map((n) => ({ value: `out:${n}`, label: n }));
+        const names = inCategoryOrder(new Set(this.expenses.map((e) => e.category)));
+        const expense = categoryOptions(names, this.expenseCategories).map((o) => ({ value: `out:${o.value}`, label: o.label }));
         const all = { value: 'all', label: 'All categories' };
         if (this.direction === 'in') return [all, ...income];
         if (this.direction === 'out') return [all, ...expense];
@@ -1300,10 +1301,10 @@
         const names = [...this.expenseCategoryNames];
         const known = new Set(this.expenseCategories.map((c) => c.name));
         for (const e of this.expenses) if (e.category && !names.includes(e.category) && !known.has(e.category)) names.push(e.category);
-        return names.map((n) => ({ value: n, label: n }));
+        return categoryOptions(names, this.expenseCategories);
       },
-      // Zir live expense categories, in the order the server lists them: the
-      // ones offered for a new choice (§3.161 Decision 5).
+      // Zir live expense categories, in the one order (expenseCategories.js):
+      // the ones offered for a new choice (§3.161 Decision 5).
       expenseCategoryNames() {
         return liveNames(this.expenseCategories);
       },
@@ -1392,7 +1393,7 @@
       // the same reason, so both point at it (design_agent c71081 on #11506).
       createCaption() {
         const n = this.selected.length;
-        if (n === 0) return 'Select rows to set their category or remove them, or paid-work payments to invoice them.';
+        if (n === 0) return 'Select transactions to set their category or remove them, or paid-work payments to invoice them.';
         // No payment selected: the phone's bar has no invoice row, so no
         // line; from 640px the held buttons say why (§3.173 Decision 50).
         if (!this.selectedPayments.length) {
@@ -1474,7 +1475,7 @@
       // every ticked payment is Paid work, and each is already on an issued
       // invoice.
       generateCaption() {
-        return this.canCreate && !this.generatable ? 'Every ticked payment already has an invoice.' : '';
+        return this.canCreate && !this.generatable ? 'Every selected payment already has an invoice.' : '';
       },
       pairHint() {
         const n = this.selected.length;
@@ -1499,7 +1500,7 @@
         // form needs 216px and has 156px: "Set category (12)", the count in
         // the same form as "Remove (12)" (ruling c71232 on system_3 #11019).
         if (this.narrow && n) return `Set category (${n})`;
-        return n ? `Set category of ${n} selected` : 'Set category of selected rows';
+        return n ? `Set category of ${n} selected` : 'Set category of selected transactions';
       },
       // What the trigger is called when its visible text is the short form.
       setCategoryName() {
@@ -1508,7 +1509,7 @@
       // "Remove (N)", armed "Remove N rows" (§3.143 Decision 4).
       removeLabel() {
         const n = this.selected.length;
-        if (this.confirmingRemove) return `Remove ${n} row${n === 1 ? '' : 's'}`;
+        if (this.confirmingRemove) return `Remove ${n} transaction${n === 1 ? '' : 's'}`;
         return n ? `Remove (${n})` : 'Remove';
       },
       // What else an armed Remove does: a payment on a draft comes off it,
@@ -1831,7 +1832,7 @@
       expenseOptionsFor(expense) {
         const names = [...this.expenseCategoryNames];
         if (expense.category && !names.includes(expense.category)) names.push(expense.category);
-        return names.map((n) => ({ value: n, label: n }));
+        return categoryOptions(names, this.expenseCategories);
       },
       // A row's controls are named by rowRef (#11567, #12257).
       categoryNameFor(row) {

@@ -66,7 +66,7 @@
             </AspButton>
           </div>
           <fieldset class="ticks" data-test="book-ticks-in">
-            <legend>Money in</legend>
+            <legend>In</legend>
             <AspCheckbox
               v-for="c in incomeChoices"
               :key="c.value"
@@ -78,11 +78,11 @@
             />
           </fieldset>
           <fieldset class="ticks" data-test="book-ticks-out">
-            <legend>Money out</legend>
+            <legend>Out</legend>
             <AspCheckbox
               v-for="n in expenseChoices"
               :key="n"
-              :label="n"
+              :label="categoryDisplay(n, expenseCategories)"
               :model-value="selection.expense_all || selection.expense.includes(n)"
               :disabled="ticksLocked"
               data-test="book-tick-out"
@@ -383,7 +383,7 @@
   import { fillEmptyMonths, groupByMonth, landedRows, monthKey, monthLabel, openGroupKeys } from './listGroups.js';
   import { BOOK_PDF_BUTTON, NOT_COUNTED_ROW, bookPdfCaption, bookPdfDoc, bookPdfFileName } from './bookPdf.js';
   import { INCOME_ORDER, WORK_ONLY, countableExpenseNames, countingSentence, countsInBook, nothingTicked, selectionName } from './bookSelection.js';
-  import { stillListed, withCategory } from './expenseCategories.js';
+  import { categoryDisplay, inCategoryOrder, stillListed, withCategory } from './expenseCategories.js';
 
   // The income-and-expenses book (system_3 #10414-C): payments and
   // hand-entered expenses merged into one dated list, grouped by month, with
@@ -569,13 +569,13 @@
       // The Book PDF's sentence: every counted category by name (§3.159
       // Decision 2's PDF clause; system_3 #12283, after review 1).
       sentence() {
-        return countingSentence(this.selection, this.presets, CATEGORY_LABELS);
+        return countingSentence(this.selection, this.presets, CATEGORY_LABELS, null, (c) => categoryDisplay(c, this.expenseCategories));
       },
       // The tab's: it counts once more than three are ticked, and lists
       // until zir categories are read (system_3 #12283 ruling 4).
       tabSentence() {
         const listed = this.categoriesLoaded ? stillListed(this.expenseCategories, this.expenses).map((c) => c.name) : null;
-        return countingSentence(this.selection, this.presets, CATEGORY_LABELS, listed);
+        return countingSentence(this.selection, this.presets, CATEGORY_LABELS, listed, (c) => categoryDisplay(c, this.expenseCategories));
       },
       nothingTicked() {
         return nothingTicked(this.selection);
@@ -639,7 +639,7 @@
       expenseChoices() {
         const names = new Set(countableExpenseNames(stillListed(this.expenseCategories, this.expenses)));
         if (this.selection) for (const n of this.selection.expense) names.add(n);
-        return [...names].sort((a, b) => a.localeCompare(b));
+        return inCategoryOrder(names);
       },
       rows() {
         const income = this.countedPayments
@@ -674,7 +674,7 @@
           // Who and what, named as on Transactions (ledgerRows.js).
           ...expenseParts(e),
           source: sourceLabel(e),
-          categoryLabel: e.category,
+          categoryLabel: categoryDisplay(e.category, this.expenseCategories),
           amount_cents: e.amount_cents,
           currency: e.currency || BOOK_CURRENCY,
           counted: inEuros(e),
@@ -811,6 +811,7 @@
       if (this.narrowQuery) this.narrowQuery.removeEventListener('change', this.onNarrowChange);
     },
     methods: {
+      categoryDisplay,
       formatDay,
       formatMoney,
       // Records only zir own toggles: a default already matches `openKeys`.

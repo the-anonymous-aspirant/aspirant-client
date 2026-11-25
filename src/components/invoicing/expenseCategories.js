@@ -3,6 +3,8 @@
 // category ze has, removed ones too (`removed_at` set, server #11579), and
 // marks the ten starters and Private `builtin`.
 
+import { collator } from './listGroups.js';
+
 export const isRemoved = (category) => !!(category && category.removed_at);
 
 const fold = (name) => String(name || '').toLocaleLowerCase();
@@ -11,9 +13,30 @@ const fold = (name) => String(name || '').toLocaleLowerCase();
 // add row compare names; undefined when ze has none.
 export const findCategory = (categories, name) => categories.find((c) => fold(c.name) === fold(name));
 
-// The names offered for a new choice: live categories only, in the server's
-// order (§3.161 Decision 5).
-export const liveNames = (categories) => categories.filter((c) => !isRemoved(c)).map((c) => c.name);
+// One order for every list of expense categories (system_3 #12288, review
+// point 5): alphabetical by the German collation the Clients tab uses, with
+// Private last (§3.143 Decision 8). "Other" stays in the alphabet.
+const isPrivateName = (name) => fold(name) === 'private';
+export const inCategoryOrder = (names) => [...names].sort((a, b) => isPrivateName(a) - isPrivateName(b) || collator.compare(a, b));
+
+// The names offered for a new choice: live categories only (§3.161
+// Decision 5), in that one order.
+export const liveNames = (categories) => inCategoryOrder(categories.filter((c) => !isRemoved(c)).map((c) => c.name));
+
+// How a category's name is shown (system_3 #12288, review point 4): a
+// starter, seeded lowercase, and Private take a capital first letter, as the
+// income categories have; a name ze typed keeps zir spelling. Display only:
+// the stored name stays the value everywhere (the server matches it
+// exactly), and before the list is read the stored name shows.
+export function categoryDisplay(name, categories) {
+  const c = name && categories && categories.length ? findCategory(categories, name) : null;
+  if (!c || !c.builtin) return name;
+  return name.charAt(0).toLocaleUpperCase('de') + name.slice(1);
+}
+
+// A select's options over stored names: the value as stored, the label as
+// shown.
+export const categoryOptions = (names, categories) => names.map((n) => ({ value: n, label: categoryDisplay(n, categories) }));
 
 // A select's options: the live names, plus the select's own stored value at
 // the end when it is not among them (a removed category, or one the list does

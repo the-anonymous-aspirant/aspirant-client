@@ -464,7 +464,7 @@ test.describe('#11510 a receipt while entering an expense by hand', () => {
     await page.locator('[data-test="expense-save"]').click();
     await expect(dialog).toBeHidden();
     await expect(summary(page)).toHaveText(
-      "By hand: 1 expense added to your book. Its receipt was not attached. The receipt must be a PDF, JPEG or PNG file. Add it with Receipt on the expense's row."
+      "By hand: 1 expense added to your book. Its receipt was not attached. The receipt must be a PDF, JPEG or PNG file. Add it with “Add receipt” on that expense."
     );
     // One expense, kept; no second create and no retry from the form.
     expect(creates(fake)).toHaveLength(1);

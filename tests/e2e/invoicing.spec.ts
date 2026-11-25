@@ -762,7 +762,7 @@ test.describe('#9873 Payments: PayPal Excel, set the category of several at once
     // Below 640px the bar that holds this trigger is not on the page while
     // nothing is ticked (system_3 #11371), so there is nothing to read here.
     if (!isMobile) {
-      await expect(bulk(page)).toContainText('Set category of selected rows');
+      await expect(bulk(page)).toContainText('Set category of selected transactions');
       await expect(bulk(page)).toBeDisabled();
     }
     for (const txn of ['TX1', 'TX2', 'TX3']) await page.getByRole('checkbox', { name: `Select ${txn}` }).check();
@@ -779,7 +779,7 @@ test.describe('#9873 Payments: PayPal Excel, set the category of several at once
       await expect(categoryOf(page, txn)).toContainText('Other');
       await expect(page.getByRole('checkbox', { name: `Select ${txn}` })).not.toBeChecked();
     }
-    if (!isMobile) await expect(bulk(page)).toContainText('Set category of selected rows');
+    if (!isMobile) await expect(bulk(page)).toContainText('Set category of selected transactions');
     await expect(page.locator('[data-test="bulk-error"]')).toHaveCount(0);
   });
 
@@ -813,7 +813,7 @@ test.describe('#9873 Payments: PayPal Excel, set the category of several at once
     const create = page.locator('[data-test="create-invoice"]');
     const caption = page.locator('[data-test="create-invoice-hint"]');
     // Below 640px nothing of the bar is on the page while nothing is ticked.
-    if (!isMobile) await expect(caption).toHaveText('Select rows to set their category or remove them, or paid-work payments to invoice them.');
+    if (!isMobile) await expect(caption).toHaveText('Select transactions to set their category or remove them, or paid-work payments to invoice them.');
     await page.getByRole('checkbox', { name: 'Select TX1' }).check();
     await page.getByRole('checkbox', { name: 'Select TX3' }).check();
     // Not Paid work: held from 640px; below it the invoice row is not drawn
@@ -854,7 +854,7 @@ test.describe('#9873 Payments: PayPal Excel, set the category of several at once
     await expect(all).toBeChecked();
     await all.uncheck();
     // Below 640px nothing of the bar is on the page once nothing is ticked.
-    if (!isMobile) await expect(bulk(page)).toContainText('Set category of selected rows');
+    if (!isMobile) await expect(bulk(page)).toContainText('Set category of selected transactions');
   });
 
   test('on a phone the stacked toolbar buttons wrap instead of overflowing', async ({ page }) => {

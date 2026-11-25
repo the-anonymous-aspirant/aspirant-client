@@ -613,7 +613,7 @@ test.describe('#10630 Transactions: one list of money in and out', () => {
 
 /** #10631 (§3.143 Decision 4): one selection feeds every action, each
  *  enabled by its own condition. Set category acts on one direction at a
- *  time; "Remove (N)" arms to "Remove N rows" before it acts; a row on an
+ *  time; "Remove (N)" arms to "Remove N transactions" before it acts; a row on an
  *  issued invoice cannot be selected. The selection is keyed by row
  *  (`p<id>` / `e<id>`), because payment and expense ids share one number
  *  space (security c66333 on system_3 #10630, carried in c66336). */
@@ -653,7 +653,7 @@ test.describe('#10631 Transactions: selection actions for both directions', () =
 
     await expect(bulkCategory(page)).toBeDisabled();
     const hint = page.locator('[data-test="set-category-hint"]');
-    await expect(hint).toHaveText('Choose only money in or only money out to set a category');
+    await expect(hint).toHaveText('Choose only In or only Out to set a category');
     await expect(bulkCategory(page)).toHaveAttribute('aria-describedby', 'set-category-hint');
     // Remove still acts on both; Create invoice stays the one primary.
     await expect(bulkRemove(page)).toBeEnabled();
@@ -669,8 +669,8 @@ test.describe('#10631 Transactions: selection actions for both directions', () =
     await select(page, 'PP-P4').uncheck();
     await select(page, 'M-e2').check();
     await expect(bulkCategory(page)).toBeEnabled();
-    // In the server's order, the Edit expense dialog's (system_3 #11567).
-    await expect.poll(() => bulkOptions(page)).toEqual(['materials and supplies', 'travel', 'other']);
+    // In the one order, the Edit expense dialog's (system_3 #11567, #12288).
+    await expect.poll(() => bulkOptions(page)).toEqual(['materials and supplies', 'other', 'travel']);
     await bulkCategory(page).click();
     await page.getByRole('option', { name: 'other', exact: true }).click();
     await expect.poll(() => sent(fake, 'PATCH', /^\/invoicing\/(payments|expenses)\//).length).toBe(1);
@@ -680,7 +680,7 @@ test.describe('#10631 Transactions: selection actions for both directions', () =
     await expect(select(page, 'M-e2')).not.toBeChecked();
   });
 
-  test('Remove (N) arms to "Remove N rows", then removes both directions in one go', async ({ page, isMobile }) => {
+  test('Remove (N) arms to "Remove N transactions", then removes both directions in one go', async ({ page, isMobile }) => {
     const fake = mixedFake();
     await open(page, fake);
     await openAllMonths(page);
@@ -696,7 +696,7 @@ test.describe('#10631 Transactions: selection actions for both directions', () =
     await select(page, 'M-e2').check();
     await expect(bulkRemove(page)).toHaveText('Remove (2)');
     await bulkRemove(page).click();
-    await expect(bulkRemove(page)).toHaveText('Remove 2 rows');
+    await expect(bulkRemove(page)).toHaveText('Remove 2 transactions');
     await expect(page.locator('[data-test="bulk-remove-consequence"]')).toHaveText('1 of them is also taken off its draft invoice.');
     expect(sent(fake, 'POST', /\/remove$/)).toHaveLength(0);
 
@@ -705,7 +705,7 @@ test.describe('#10631 Transactions: selection actions for both directions', () =
     await expect(bulkRemove(page)).toHaveText('Remove (3)');
     await select(page, 'M-p3').uncheck();
     await bulkRemove(page).click();
-    await expect(bulkRemove(page)).toHaveText('Remove 2 rows');
+    await expect(bulkRemove(page)).toHaveText('Remove 2 transactions');
     await bulkRemove(page).click();
 
     await expect.poll(() => sent(fake, 'POST', /\/remove$/).length).toBe(2);
@@ -729,7 +729,7 @@ test.describe('#10631 Transactions: selection actions for both directions', () =
     await page.locator('[data-test="select-all-shown"]').getByRole('checkbox').check();
     await expect(bulkRemove(page)).toHaveText('Remove (6)');
     await bulkRemove(page).click();
-    await expect(bulkRemove(page)).toHaveText('Remove 6 rows');
+    await expect(bulkRemove(page)).toHaveText('Remove 6 transactions');
     await bulkRemove(page).click();
 
     await expect.poll(() => sent(fake, 'POST', /\/remove$/).length).toBe(2);
@@ -953,15 +953,15 @@ test.describe('#11020 Transactions says which payments are not invoiced', () => 
     await page.setViewportSize({ width: 1440, height: 900 });
     await open(page, invoiceFake());
     // Counted across every month, folded or not: only October is open here.
-    expect(await invoiceFilterOptions(page)).toEqual(['All invoice states', 'Not invoiced (2)', 'Draft (1)', 'Invoiced (2)', 'No invoice needed (2)']);
+    expect(await invoiceFilterOptions(page)).toEqual(['All invoice statuses', 'Not invoiced (2)', 'Draft (1)', 'Invoiced (2)', 'No invoice needed (2)']);
     await pickInvoiceFilter(page, 'Not invoiced (2)');
     await expect.poll(() => txns(page)).toEqual(['M-p6', 'PP-P5']);
     await pickInvoiceFilter(page, 'No invoice needed (2)');
     await expect.poll(() => txns(page)).toEqual(['M-p3', 'PP-P4']);
     // The counts follow the category filter, and a zero is said.
-    await pickInvoiceFilter(page, 'All invoice states');
+    await pickInvoiceFilter(page, 'All invoice statuses');
     await pickCategory(page, 'Gift', 'In');
-    expect(await invoiceFilterOptions(page)).toEqual(['All invoice states', 'Not invoiced (0)', 'Draft (0)', 'Invoiced (0)', 'No invoice needed (1)']);
+    expect(await invoiceFilterOptions(page)).toEqual(['All invoice statuses', 'Not invoiced (0)', 'Draft (0)', 'Invoiced (0)', 'No invoice needed (1)']);
   });
 
   test('money out has no invoice, so the filter is not offered under Out and resets', async ({ page }) => {
@@ -973,7 +973,7 @@ test.describe('#11020 Transactions says which payments are not invoiced', () => 
     await expect(invoiceFilter(page)).toHaveCount(0);
     await expect.poll(() => txns(page)).toEqual(['N26-E1', 'M-e2', 'N26-E3']);
     await page.locator('[data-test="direction-filter"]').getByText('All', { exact: true }).click();
-    await expect(invoiceFilter(page)).toContainText('All invoice states');
+    await expect(invoiceFilter(page)).toContainText('All invoice statuses');
   });
 
   test('Select all says what it selects and out of how many, on one line, in every case', async ({ page }) => {

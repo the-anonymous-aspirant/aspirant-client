@@ -286,7 +286,7 @@ test.describe('#9760-B1 Invoices app — N26 PDF import, confirm each row', () =
     await checkbox(page, 1).uncheck();
     await expect(confirm).toHaveText('Import 0 payments');
     await expect(confirm).toBeDisabled();
-    await expect(page.locator('[data-test="n26-tick-hint"]')).toHaveText('Tick at least one row to import.');
+    await expect(page.locator('[data-test="n26-tick-hint"]')).toHaveText('Select at least one row to import.');
 
     await checkbox(page, 0).check();
     await expect(page.locator('[data-test="n26-tick-hint"]')).toHaveCount(0);
@@ -319,10 +319,10 @@ test.describe('#9760-B1 Invoices app — N26 PDF import, confirm each row', () =
     expect(await payerLeft(0)).toBe(await payerLeft(1));
     // Named when the matched payment is loaded; generic when it is not.
     await expect(rows.nth(1).locator('[data-test="n26-row-duplicate"]')).toHaveText(
-      "Same date and amount as Galerie Nord's payment on 2026-07-01. Tick it only if it is a different payment.",
+      "Same date and amount as Galerie Nord's payment on 2026-07-01. Select it only if it is a different payment.",
     );
     await expect(rows.nth(2).locator('[data-test="n26-row-duplicate"]')).toHaveText(
-      'Same date and amount as a payment already here. Tick it only if it is a different payment.',
+      'Same date and amount as a payment already here. Select it only if it is a different payment.',
     );
     await expect(checkbox(page, 1)).not.toBeChecked();
     await expect(checkbox(page, 2)).not.toBeChecked();
@@ -811,7 +811,7 @@ test.describe('#10432-A1 N26 import — outgoing rows as work expenses', () => {
     await expenseCheck(page, 0).check();
     await page.locator('[data-test="n26-confirm"]').click();
     await expect(page.locator('[data-test="n26-summary-expenses"]')).toHaveText('Money out: 1 expense added to your book.');
-    await expect(page.locator('[data-test="summary-landed"]')).toHaveText('The new rows are in June 2026.');
+    await expect(page.locator('[data-test="summary-landed"]')).toHaveText('The new transactions are in June 2026.');
     const june = page.locator('[data-test="ledger-group"][data-group="2026-06"]');
     await expect(june).toHaveAttribute('open', '');
     await expect(june.locator('[data-test="expense-row"]', { hasText: 'Pigmenti e tele' })).toBeVisible();

@@ -84,7 +84,7 @@ test.describe('#9960 Invoices — select and download as one PDF', () => {
     await expect(tick(page, '2026-003')).toBeVisible();
     await expect(tick(page, '2026-002')).toHaveCount(0);
     await expect(page.locator('[data-test="merge-left-out"]')).toHaveText(
-      "Only issued invoices can be ticked for the PDF: a draft has no PDF yet, and a cancelled invoice is left out.",
+      "Only issued invoices can be selected for the PDF: a draft has no PDF yet, and a cancelled invoice is left out.",
     );
   });
 
@@ -93,7 +93,7 @@ test.describe('#9960 Invoices — select and download as one PDF', () => {
     await open(page, fake);
     await expect(download(page)).toBeDisabled();
     await expect(download(page)).toHaveText(LABEL);
-    await expect(scope(page)).toHaveText('Tick issued invoices in the list to get them in one PDF.');
+    await expect(scope(page)).toHaveText('Select issued invoices in the list to get them in one PDF.');
   });
 
   test('a filter change unselects the rows it hides, so the count is only rows on screen', async ({ page }) => {
@@ -101,13 +101,13 @@ test.describe('#9960 Invoices — select and download as one PDF', () => {
     await open(page, fake);
     await tick(page, '2026-001').check();
     await tick(page, '2026-003').check();
-    await expect(scope(page)).toHaveText('2 ticked invoices in one PDF, in number order.');
+    await expect(scope(page)).toHaveText('2 selected invoices in one PDF, in number order.');
     await expect(download(page)).toHaveText(LABEL);
     await expect(download(page)).toBeEnabled();
     fake.invoices = fake.invoices.filter((i) => i.id !== 1);
     await page.locator('[data-test="filter-search"] input, input[data-test="filter-search"]').first().fill('Galerie');
     await expect(page.locator('[data-test="invoice-row"]')).toHaveCount(3);
-    await expect(scope(page)).toHaveText('1 ticked invoice in one PDF.');
+    await expect(scope(page)).toHaveText('1 selected invoice in one PDF.');
   });
 
   test('select-all ticks every shown issued row and reads indeterminate on a partial selection', async ({ page }) => {
@@ -118,7 +118,7 @@ test.describe('#9960 Invoices — select and download as one PDF', () => {
     expect(await all.evaluate((el: HTMLInputElement) => el.indeterminate)).toBe(true);
     await all.check();
     await expect(tick(page, '2026-003')).toBeChecked();
-    await expect(scope(page)).toHaveText('2 ticked invoices in one PDF, in number order.');
+    await expect(scope(page)).toHaveText('2 selected invoices in one PDF, in number order.');
     await all.uncheck();
     await expect(download(page)).toBeDisabled();
   });
@@ -142,7 +142,7 @@ test.describe('#9960 Invoices — select and download as one PDF', () => {
     expect(fake.requests).toContain('/invoicing/export/invoices-merged.pdf?ids=1,3');
     await page.getByRole('button', { name: 'Close', exact: true }).click();
     // The selection is kept: a download changes no row.
-    await expect(scope(page)).toHaveText('2 ticked invoices in one PDF, in number order.');
+    await expect(scope(page)).toHaveText('2 selected invoices in one PDF, in number order.');
   });
 
   test('a refused invoice is named under the selection row, and the selection is kept', async ({ page }) => {
@@ -159,7 +159,7 @@ test.describe('#9960 Invoices — select and download as one PDF', () => {
     const alert = page.locator('[data-test="merge-error"]');
     await expect(alert).toHaveAttribute('role', 'alert');
     await expect(alert).toContainText('invoice 2026-003 is cancelled');
-    await expect(scope(page)).toHaveText('1 ticked invoice in one PDF.');
+    await expect(scope(page)).toHaveText('1 selected invoice in one PDF.');
   });
 
   test('a tick does not open the invoice; a click on the row does', async ({ page }) => {

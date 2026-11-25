@@ -769,7 +769,7 @@ test.describe('#11506 Generate invoices for the ticked Transactions rows', () =>
     await expect(createInvoice(page)).toBeDisabled();
     // Disabled for one reason, said once: both buttons point at the same line
     // (§3.114; design_agent c71081).
-    await expect(pairCaption(page)).toHaveText('Select rows to set their category or remove them, or paid-work payments to invoice them.');
+    await expect(pairCaption(page)).toHaveText('Select transactions to set their category or remove them, or paid-work payments to invoice them.');
     await expect(generateSelected(page)).toHaveAttribute('aria-describedby', 'create-invoice-hint');
     await expect(createInvoice(page)).toHaveAttribute('aria-describedby', 'create-invoice-hint');
     await expect(generateHint(page)).toHaveCount(0);
@@ -807,7 +807,7 @@ test.describe('#11506 Generate invoices for the ticked Transactions rows', () =>
     await tick(page, 3);
     await expect(generateSelected(page)).toBeDisabled();
     // Generate's own reason keeps its own line, and Generate points at it.
-    await expect(generateHint(page)).toHaveText('Every ticked payment already has an invoice.');
+    await expect(generateHint(page)).toHaveText('Every selected payment already has an invoice.');
     await expect(generateSelected(page)).toHaveAttribute('aria-describedby', 'generate-hint');
     await expect(pairCaption(page)).toHaveCount(0);
     await tick(page, 1);
@@ -1089,7 +1089,7 @@ test.describe('#11371 the phone\'s selection bar', () => {
 
       // Remove armed: it takes row 1 alone until confirmed or disarmed.
       await remove(page).click();
-      await expect(remove(page)).toHaveText('Remove 12 rows');
+      await expect(remove(page)).toHaveText('Remove 12 transactions');
       await expect(page.locator('[data-test="bulk-category"]')).toHaveCount(0);
       const armed = (await remove(page).boundingBox())!;
       expect(armed.width).toBeGreaterThan((await barBox(page)).width - 40);
@@ -1362,7 +1362,7 @@ test.describe('#11753 the ticked toolbar stays inside its box', () => {
       await expect(generateSelected(page)).toHaveText('Generate 12 invoices');
       const all = await readings(page);
       await page.locator('[data-test="bulk-remove"]').click();
-      await expect(page.locator('[data-test="bulk-remove"]')).toHaveText('Remove 12 rows');
+      await expect(page.locator('[data-test="bulk-remove"]')).toHaveText('Remove 12 transactions');
       const armed = await readings(page);
       const form = (r: typeof one) => (Math.abs(r.setCategory!.y - r.generate!.y) <= 2 ? 'one row' : 'Set category above, buttons below');
       console.log(`#11753 at ${width}: ${JSON.stringify({ rest: { ...rest, form: form(rest) }, one: { ...one, form: form(one) }, two: { ...two, form: form(two) }, all: { ...all, form: form(all) }, armed: { ...armed, form: form(armed) } })}`);

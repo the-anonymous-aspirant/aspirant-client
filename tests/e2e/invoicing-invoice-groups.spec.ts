@@ -191,13 +191,13 @@ test.describe('#10818 the invoice list folds by month', () => {
 
     await tick(page, '2026-004').check();
     await tick(page, '2026-007').check();
-    await expect(mergeScope(page)).toHaveText('2 ticked invoices in one PDF, in number order.');
+    await expect(mergeScope(page)).toHaveText('2 selected invoices in one PDF, in number order.');
 
     // Folding October takes its ticked invoice out of the selection.
     await summary(page, '2026-10').click();
     await expect(group(page, '2026-10')).not.toHaveAttribute('open', '');
     await expect(selectAll(page)).toContainText('Select all 2 issued shown');
-    await expect(mergeScope(page)).toHaveText('1 ticked invoice in one PDF.');
+    await expect(mergeScope(page)).toHaveText('1 selected invoice in one PDF.');
     // Reopening it does not bring the tick back.
     await summary(page, '2026-10').click();
     await expect(tick(page, '2026-004')).not.toBeChecked();
