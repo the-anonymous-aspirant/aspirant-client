@@ -1,5 +1,6 @@
 import { test, expect, type Page, type Route } from '@playwright/test';
 import { seedTrustedSessionAs, dismissMobileSidebarIfPresent } from './helpers/mockBackend';
+import { BUILTIN_CATEGORY_NAMES, categoryDisplay } from '../../src/components/invoicing/expenseCategories.js';
 
 /** One word per thing across the four tabs (system_3 #12288, D5). Each tab
  *  is opened in the states the review's walk captured, and its rendered
@@ -35,6 +36,7 @@ const fake = () => ({
     { id: 13, status: 'issued', client_id: 1, client_name: 'Galerie Nord', invoice_number: '2026-013', number: '2026-013', issue_date: '2026-10-23T00:00:00Z', service_date_from: '2026-10-22T00:00:00Z', service_date_to: '2026-10-22T00:00:00Z', vat_rate_bp: 0, total_cents: 35000, currency: 'EUR', payment_ids: [] },
   ],
   categories: [cat(1, 'materials and supplies'), cat(2, 'travel'), cat(3, 'other'), cat(4, 'Zines', false), cat(9, 'private')],
+  categoryReads: 0,
 });
 
 const json = (route: Route, status: number, body: Json) => route.fulfill({ status, contentType: 'application/json', body: JSON.stringify(body) });
@@ -52,7 +54,10 @@ async function open(page: Page, size: { width: number; height: number }) {
     if (path === '/invoicing/clients') return json(route, 200, { clients: [{ id: 1, name: 'Galerie Nord', address: 'Nordweg 2' }, { id: 2, name: 'Atelier Ost', address: 'Ostweg 3' }] });
     if (path === '/invoicing/payments') return json(route, 200, { payments: f.payments.filter((p) => !!p.removed_at === removed) });
     if (path === '/invoicing/expenses') return json(route, 200, { expenses: f.expenses.filter((e) => !!e.removed_at === removed) });
-    if (path === '/invoicing/expense-categories') return json(route, 200, { categories: f.categories });
+    if (path === '/invoicing/expense-categories') {
+      f.categoryReads += 1;
+      return json(route, 200, { categories: f.categories });
+    }
     if (path === '/invoicing/audit-events') return json(route, 200, { events: [] });
     if (path === '/invoicing/book/selection') return json(route, 200, { selection: { preset: 'work_only', changed: false, income: ['paid_work'], expense_all: true, expense: [] }, presets: [{ id: 'work_only', name: 'Work only', builtin: true, income: ['paid_work'], expense_all: true, expense: [] }] });
     if (path === '/invoicing/invoices') {
@@ -65,6 +70,7 @@ async function open(page: Page, size: { width: number; height: number }) {
   await page.goto('/member/personal/invoicing');
   await dismissMobileSidebarIfPresent(page);
   await expect(page.locator('[data-test="payment-row"]').first()).toBeVisible();
+  return f;
 }
 
 // What the page says, as text and as accessible names.
@@ -149,3 +155,38 @@ for (const size of [{ label: '390', width: 390, height: 844 }, { label: '1440', 
     });
   });
 }
+
+// The server's built-in rule, mirrored (design_agent c77170 on #12288): a
+// change to the eleven names is a reviewed change to this list.
+test.describe('#12288 a starter category shows its capital before the list is read', () => {
+  test('the mirror is the server\'s eleven names, matched exactly; once read, the list decides', () => {
+    expect([...BUILTIN_CATEGORY_NAMES]).toEqual([
+      'materials and supplies', 'studio rent and energy', 'insurance and fees', 'advertising', 'travel',
+      'office and postage', 'phone and internet', 'advice', 'training', 'other', 'private',
+    ]);
+    // Before the list: the mirror, exact as the server's match.
+    expect(categoryDisplay('travel', [])).toBe('Travel');
+    expect(categoryDisplay('private', null)).toBe('Private');
+    expect(categoryDisplay('Zines', [])).toBe('Zines');
+    expect(categoryDisplay('TRAVEL', [])).toBe('TRAVEL');
+    expect(categoryDisplay('', [])).toBe('');
+    // After it: the row's builtin, even where the mirror would say otherwise.
+    const listed = [cat(2, 'travel', false), cat(4, 'zines', true)];
+    expect(categoryDisplay('travel', listed)).toBe('travel');
+    expect(categoryDisplay('zines', listed)).toBe('Zines');
+  });
+
+  for (const size of [{ label: '390', width: 390, height: 844 }, { label: '1440', width: 1440, height: 900 }]) {
+    test(`at ${size.label}: Transactions and the Book show "Travel" at rest, with no categories request`, async ({ page }) => {
+      const f = await open(page, size);
+      const ticket = page.locator('[data-txn="M-E2"]');
+      await expect(ticket).toContainText('Travel');
+      await expect(ticket).not.toContainText('travel');
+      await page.getByRole('tab', { name: 'Book', exact: true }).click();
+      const bookRow = page.locator('[data-test="book-row"]').filter({ hasText: 'Bahn Beispiel' });
+      await expect(bookRow).toContainText('Travel');
+      await expect(bookRow).not.toContainText('travel');
+      expect(f.categoryReads, 'no categories request at rest').toBe(0);
+    });
+  }
+});

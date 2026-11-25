@@ -345,7 +345,9 @@ test.describe('#10729 a Book row opens its edit dialog', () => {
     // cannot leave the Book over a category until the Book counts by category,
     // system_3 #10635.)
     await expect.poll(() => fake.requests.slice(before).some((r) => r.method === 'GET' && r.path === '/invoicing/expenses')).toBe(true);
-    await expect(page.locator('[data-test="book-row"][data-type="out"]:visible').first()).toContainText('travel');
+    // The Book has not read its list (it reads it with "Change what
+    // counts"), so the server's rule, mirrored, gives the capital (c77170).
+    await expect(page.locator('[data-test="book-row"][data-type="out"]:visible').first()).toContainText('Travel');
   });
 
   test('Save on a payment from the Book sends only what changed', async ({ page }) => {

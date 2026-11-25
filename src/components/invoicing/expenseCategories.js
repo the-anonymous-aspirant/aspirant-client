@@ -27,10 +27,38 @@ export const liveNames = (categories) => inCategoryOrder(categories.filter((c) =
 // starter, seeded lowercase, and Private take a capital first letter, as the
 // income categories have; a name ze typed keeps zir spelling. Display only:
 // the stored name stays the value everywhere (the server matches it
-// exactly), and before the list is read the stored name shows.
+// exactly). Before the list is read, the mirror below decides (c77170).
+// A mirror of aspirant-server's IsBuiltinExpenseCategory
+// (server/data_models/invoicing_expenses.go): the ten starters of
+// DefaultExpenseCategories and Private, spelled exactly as the server stores
+// them. The match is exact, as the server's is, not findCategory's folded
+// one. The ten are fixed because they carry the report's mapping (c63823),
+// so a starter shows with its capital from the first paint, before any list
+// is read (design_agent c77170 on system_3 #12288). A spec pins the eleven.
+export const BUILTIN_CATEGORY_NAMES = Object.freeze([
+  'materials and supplies',
+  'studio rent and energy',
+  'insurance and fees',
+  'advertising',
+  'travel',
+  'office and postage',
+  'phone and internet',
+  'advice',
+  'training',
+  'other',
+  'private',
+]);
+
+// Display only: the stored name stays the value everywhere a name is sent
+// or matched. Once the list has been read, its `builtin` decides; a
+// disagreement can only come from a server change not mirrored here, and
+// then the list is right.
 export function categoryDisplay(name, categories) {
-  const c = name && categories && categories.length ? findCategory(categories, name) : null;
-  if (!c || !c.builtin) return name;
+  if (!name) return name;
+  const read = categories && categories.length > 0;
+  const c = read ? findCategory(categories, name) : null;
+  const builtin = read ? !!(c && c.builtin) : BUILTIN_CATEGORY_NAMES.includes(name);
+  if (!builtin) return name;
   return name.charAt(0).toLocaleUpperCase('de') + name.slice(1);
 }
 
