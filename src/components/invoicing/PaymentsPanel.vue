@@ -234,7 +234,7 @@
     />
     <template v-else>
     <!-- Nothing to filter or select before the first movement of money. -->
-    <div v-if="rows.length" class="toolbar">
+    <div v-if="listRows.length" class="toolbar">
       <!-- §3.143 Decision 3: the direction, then a category select whose
            options follow it. -->
       <div :ref="watchFilters" class="filters">
@@ -423,7 +423,7 @@
     </template>
 
     <AspEmptyState
-      v-if="rows.length === 0"
+      v-if="listRows.length === 0"
       heading="Nothing recorded yet"
       message="Enter a payment or an expense by hand, or import a PayPal CSV or Excel file, or an N26 CSV export or PDFs."
       data-test="payments-empty"
@@ -459,14 +459,26 @@
       :data-group="group.key"
       @toggle="onGroupToggle(group.key, $event)"
     >
-    <summary class="fold-summary ledger-group__summary" data-test="ledger-group-summary">{{ group.label }} · {{ transactionCount(group.rows.length) }}</summary>
+    <summary class="fold-summary ledger-group__summary" data-test="ledger-group-summary">{{ group.label }} · {{ transactionCount(rowCount(group)) }}</summary>
     <!-- §3.114 card in §3.143 Decision 3's order: the checkbox, who top-left,
          the amount top-right, then the date and source muted, then what it
          was for, then the controls. -->
     <ul v-if="narrow" class="payment-cards" :aria-label="`Money in and out: ${group.label}`">
+      <template v-for="row in group.rows" :key="row.key">
+      <!-- An act's line in its row's place, a card of the list (system_3
+           #12301 ruling 8). -->
+      <li v-if="row.line" class="payment-card payment-card--line" data-test="payment-line" :data-line-for="row.rowKey">
+        <RowLine
+          :text="row.line.text"
+          :line-key="row.key"
+          :restorable="row.line.restorable"
+          :restore-name="`Restore ${row.who || row.what || row.transaction_id}`"
+          :busy="restoringLine === row.key"
+          @restore="restoreLine(row)"
+        />
+      </li>
       <li
-        v-for="row in group.rows"
-        :key="row.key"
+        v-else
         class="payment-card"
         :class="{ 'payment-card--tap': !!(row.payment || row.expense) }"
         :data-test="row.direction === 'in' ? 'payment-row' : 'expense-row'"
@@ -598,6 +610,7 @@
              and not the card (`onCardTap`). -->
         <AspButton v-if="row.expense" variant="ghost" size="sm" class="card-receipt" data-test="expense-receipt" @click="openReceipt(row)">{{ receiptLabel(row) }}</AspButton>
       </li>
+      </template>
     </ul>
     <AspDataTable
       v-else
@@ -606,8 +619,20 @@
       row-key="key"
       density="compact"
       :caption="`Money in and out: ${group.label}`"
-      :row-attrs="(row) => ({ 'data-test': row.direction === 'in' ? 'payment-row' : 'expense-row', 'data-txn': row.transaction_id, 'data-direction': row.direction, 'data-row-key': row.key })"
+      :full-row="isLine"
+      :row-attrs="(row) => (row.line ? { 'data-test': 'payment-line', 'data-line-for': row.rowKey } : { 'data-test': row.direction === 'in' ? 'payment-row' : 'expense-row', 'data-txn': row.transaction_id, 'data-direction': row.direction, 'data-row-key': row.key })"
     >
+      <!-- An act's line, one row across every column (ruling 8). -->
+      <template #full-row="{ row }">
+        <RowLine
+          :text="row.line.text"
+          :line-key="row.key"
+          :restorable="row.line.restorable"
+          :restore-name="`Restore ${row.who || row.what || row.transaction_id}`"
+          :busy="restoringLine === row.key"
+          @restore="restoreLine(row)"
+        />
+      </template>
       <template #cell-select="{ row }">
         <AspCheckbox
           v-if="selectable(row)"
@@ -749,7 +774,14 @@
       @open-payment="openLookAlike"
     />
     <!-- The same dialog edits a payment (§3.143 Decision 5, system_3 #10694). -->
-    <ManualPaymentDialog v-model:open="editOpen" :payment="editPayment" :clients="clients" @changed="changed" />
+    <ManualPaymentDialog
+      v-model:open="editOpen"
+      :payment="editPayment"
+      :clients="clients"
+      @changed="changed"
+      @removed="onRowsRemoved([rowOf('p', $event.id)])"
+      @edited="onRowEdited(rowOf('p', $event.id))"
+    />
     <ManualExpenseDialog
       v-model:open="expenseOpen"
       :categories="expenseCategories"
@@ -766,6 +798,8 @@
       :categories="expenseCategories"
       :book="bookForDialogs"
       @changed="changed"
+      @removed="onRowsRemoved([rowOf('e', $event.id)])"
+      @edited="onRowEdited(rowOf('e', $event.id))"
       @category-updated="onCategoryUpdated"
       @categories-changed="loadExpenseCategories"
     />
@@ -807,6 +841,7 @@
     countPrior,
     errorOf,
     writtenDay,
+    rowAction,
     formatMoney,
     importPayPalCSV,
     listExpenseCategories,
@@ -825,6 +860,8 @@
   import { invoiceState, receiptButtonLabel, rowName, transactionRows } from './ledgerRows.js';
   import { groupByMonth, landedRows, monthKey, monthSpanLabel, openGroupKeys } from './listGroups.js';
   import { REFUND_PAID, REVERSAL_RETURNED } from './refundRows.js';
+  import RowLine from './RowLine.vue';
+  import { ALREADY_RESTORED, DELETED_FOR_GOOD, SAVED_HIDDEN, isLine, lineRow, removedText, savedMovedText, withLines } from './rowLines.js';
   import { countsInBook } from './bookSelection.js';
   import { categoryOptions, inCategoryOrder, liveNames, withCategory } from './expenseCategories.js';
   import { PROXY_MAX_BYTES, refusalOf } from './refusals.js';
@@ -879,7 +916,7 @@
   // payers, so they are only ever rendered as text interpolation.
   export default {
     name: 'PaymentsPanel',
-    components: { AspButton, AspCard, AspCheckbox, AspDataTable, AspEmptyState, AspSegmented, AspSelect, ExpenseReceiptDialog, ManualExpenseDialog, ManualPaymentDialog, N26ImportDialog, PayPalExpensesDialog, PayersDialog, RemovedRows },
+    components: { AspButton, AspCard, AspCheckbox, AspDataTable, AspEmptyState, AspSegmented, AspSelect, ExpenseReceiptDialog, ManualExpenseDialog, ManualPaymentDialog, N26ImportDialog, PayPalExpensesDialog, PayersDialog, RemovedRows, RowLine },
     props: {
       payments: { type: Array, required: true },
       // Money out, in the same list (§3.143 Decision 3, system_3 #10630).
@@ -984,6 +1021,12 @@
         removedPayments: [],
         removedExpenses: [],
         removedOpen: false,
+        // The lines acts left in their rows' places, as pseudo-rows
+        // (system_3 #12301, rowLines.js). Gone when ze leaves the tab.
+        lines: [],
+        restoringLine: '',
+        // A saved row, as it stood, until the refetch says where it went.
+        editedFrom: null,
         removedDirection: 'all',
         // The last read of the removed rows failed: no ghost, and the view
         // keeps what it showed (system_3 #12289 amendment 1).
@@ -1182,6 +1225,10 @@
       rows() {
         return transactionRows(this.incoming, this.expenses, this.expenseCategories);
       },
+      // The rows with the lines merged in, in the list's order (#12301).
+      listRows() {
+        return withLines(this.rows, this.lines);
+      },
       // Open while the list is empty, where adding is the only next step
       // (Design ack c69874 item 1, D1); closed otherwise, until touched.
       foldOpen() {
@@ -1190,7 +1237,7 @@
       // The rows the direction and category filters let through, before the
       // invoice filter: what the invoice filter's counts are out of.
       shownByCategory() {
-        return this.rows.filter(
+        return this.listRows.filter(
           (r) =>
             (this.direction === 'all' || r.direction === this.direction) &&
             (this.categoryFilter === 'all' || r.category === this.categoryFilter),
@@ -1206,7 +1253,7 @@
       // ack c73490 item 2, D2).
       invoiceFilterOptions() {
         const counts = { none: 0, draft: 0, issued: 0, not_needed: 0 };
-        for (const r of this.shownByCategory) if (r.payment) counts[this.invoiceStateOf(r.payment)] += 1;
+        for (const r of this.shownByCategory) if (r.payment && !r.line) counts[this.invoiceStateOf(r.payment)] += 1;
         return [
           { value: 'all', label: 'All invoice statuses' },
           { value: 'none', label: `Not invoiced (${counts.none})` },
@@ -1598,7 +1645,7 @@
       },
       // The rows ze can see: a folded month's rows are not shown (§3.129).
       visibleRows() {
-        return this.groups.filter((g) => this.openKeys.has(g.key)).flatMap((g) => g.rows);
+        return this.groups.filter((g) => this.openKeys.has(g.key)).flatMap((g) => g.rows.filter((r) => !r.line));
       },
       selectableShown() {
         return this.visibleRows.filter((r) => this.selectable(r));
@@ -1676,15 +1723,18 @@
       direction(d) {
         this.filterOpen = {};
         this.$nextTick(this.fitCategory);
+        this.dropSavedLines();
         // Money out has no invoice: the filter is not offered under Out.
         if (d === 'out') this.invoiceFilter = 'all';
       },
       categoryFilter() {
         this.filterOpen = {};
         this.$nextTick(this.fitCategory);
+        this.dropSavedLines();
       },
       invoiceFilter() {
         this.filterOpen = {};
+        this.dropSavedLines();
       },
       // After a save, an import or a restore: every month that holds a new
       // row, or a row whose date moved it there, opens, and the newest of
@@ -1693,6 +1743,8 @@
       // and the two reloads that follow one change (payments, then
       // expenses) give the same answer.
       rows(now) {
+        this.placeSavedLine(now);
+        this.restoredBack(now);
         if (!this.revealFrom) return;
         const landed = landedRows(this.revealFrom, groupByMonth(now, (r) => r.paid_on), (r) => r.key);
         if (this.importPending) this.landedIn = monthSpanLabel(landed.map((l) => l.group));
@@ -1837,6 +1889,8 @@
         if (p.status === 'fulfilled') this.removedPayments = p.value.filter((r) => r.removed_at);
         if (e.status === 'fulfilled') this.removedExpenses = e.value.filter((r) => r.removed_at);
         this.removedReadFailed = p.status !== 'fulfilled' || e.status !== 'fulfilled';
+        // Lines whose rows changed state elsewhere settle (#12301 review point 4).
+        if (!this.removedReadFailed) this.settleLines();
       },
       // The rows a restore or a delete went through for leave the removed
       // view at once, whether or not the reread after it succeeds.
@@ -1914,6 +1968,7 @@
       // covers (§3.129 Decisions 4 and 6, §3.143 Decision 4): every action
       // on the selection would be refused for an issued invoice's payment.
       selectable(row) {
+        if (row.line) return false;
         return row.direction === 'out' || !row.payment.on_issued_invoice;
       },
       // A payment's invoice state (system_3 #11020, design ack c73490 item
@@ -2395,6 +2450,127 @@
         this.importPending = false;
         this.$emit('changed');
       },
+      // --- The lines acts leave (system_3 #12301) ---------------------------
+      isLine,
+      // A month's count is of rows; a line is not one (review point 2).
+      rowCount(group) {
+        return group.rows.filter((r) => !r.line).length;
+      },
+      rowOf(prefix, id) {
+        return this.rows.find((r) => r.key === `${prefix}${id}`) || null;
+      },
+      // Each removed row leaves its own line, a bulk Remove one per row
+      // (ruling 1). Focus goes to the first (review point 1).
+      onRowsRemoved(rows) {
+        const gone = rows.filter(Boolean);
+        if (!gone.length) return;
+        const keys = new Set(gone.map((r) => r.key));
+        const made = gone.map((r) => lineRow(r, { kind: 'removed', text: removedText(r), restorable: true }));
+        this.lines = [...this.lines.filter((l) => !keys.has(l.rowKey)), ...made];
+        this.focusLine(made[0].key);
+      },
+      // A saved row: where it went is known once the refetch lands
+      // (placeSavedLine, from the `rows` watcher).
+      onRowEdited(row) {
+        this.editedFrom = row ? { ...row } : null;
+      },
+      // Ruling 5: no line while the row stays where it is. Its old place says
+      // where it went: hidden by a filter, or under another month. The
+      // refetch comes in two parts (payments, then expenses), so this waits
+      // until the edited row itself has changed.
+      placeSavedLine(rows) {
+        const was = this.editedFrom;
+        if (!was) return;
+        const now = rows.find((r) => r.key === was.key);
+        if (!now) return;
+        if (JSON.stringify(now.payment || now.expense) === JSON.stringify(was.payment || was.expense)) return;
+        this.editedFrom = null;
+        let text = '';
+        if (!this.shown.some((r) => r.key === now.key)) text = SAVED_HIDDEN;
+        else if (monthKey(now.paid_on) !== monthKey(was.paid_on)) text = savedMovedText(now.paid_on);
+        if (!text) return;
+        const line = lineRow(was, { kind: 'saved', text, restorable: false });
+        this.lines = [...this.lines.filter((l) => l.key !== line.key), line];
+        this.focusLine(line.key);
+      },
+      // A "Saved. …" line goes on the next change of a filter (review point 3).
+      dropSavedLines() {
+        if (this.lines.some((l) => l.line.kind === 'saved')) this.lines = this.lines.filter((l) => l.line.kind !== 'saved');
+      },
+      // After each fresh read of the removed rows (review point 4). A
+      // removed line is settled once its row is seen removed; a settled line
+      // whose row is no longer removed (restored or deleted for good from the
+      // removed view, or elsewhere) goes. A refused Restore says instead what
+      // is true. A line not yet seen removed is left alone: the read may
+      // predate the act.
+      settleLines() {
+        const removed = new Set([...this.removedPayments.map((p) => `p${p.id}`), ...this.removedExpenses.map((e) => `e${e.id}`)]);
+        const live = new Set(this.rows.map((r) => r.key));
+        const next = [];
+        for (const l of this.lines) {
+          const line = l.line;
+          if (line.kind !== 'removed' || line.restoring) {
+            next.push(l);
+            continue;
+          }
+          const isRemoved = removed.has(l.rowKey);
+          if (line.refused) {
+            if (isRemoved) next.push({ ...l, line: { ...line, refused: false } });
+            else next.push({ ...l, line: { kind: 'note', text: live.has(l.rowKey) ? ALREADY_RESTORED : DELETED_FOR_GOOD, restorable: false } });
+          } else if (isRemoved) {
+            next.push(line.settled ? l : { ...l, line: { ...line, settled: true } });
+          } else if (!line.settled) {
+            next.push(l);
+          }
+        }
+        this.lines = next;
+      },
+      // Ruling 2: "Restore" on the line puts the row back in its place. The
+      // line holds focus until the row is back, then the row's door takes it
+      // (restoredBack), so focus never falls to the page body.
+      async restoreLine(row) {
+        if (this.restoringLine) return;
+        this.restoringLine = row.key;
+        const focusHere = this.$el.querySelector(`[data-line-key="${row.key}"]`);
+        if (focusHere) focusHere.focus();
+        let ok = false;
+        try {
+          await rowAction(row.direction === 'in' ? 'payments' : 'expenses', 'restore', [row.id]);
+          ok = true;
+        } catch {
+          // Refused: the fresh read says why (settleLines).
+        } finally {
+          this.lines = this.lines.map((l) => (l.key === row.key ? { ...l, line: { ...l.line, ...(ok ? { restoring: true } : { refused: true }) } } : l));
+          this.restoringLine = '';
+          this.changed();
+        }
+      },
+      // A restored row is back in the list: its line goes and the row's door
+      // takes focus.
+      restoredBack(rows) {
+        const live = new Set(rows.map((r) => r.key));
+        const back = this.lines.filter((l) => l.line.restoring && live.has(l.rowKey));
+        if (!back.length) return;
+        this.lines = this.lines.filter((l) => !back.includes(l));
+        const key = back[0].rowKey;
+        this.$nextTick(() => {
+          const row = this.$el.querySelector(`[data-row-key="${key}"]`);
+          const door = row && row.querySelector('[data-test="payment-edit"], [data-test="expense-edit"], [data-test="card-body"]');
+          if (door) door.focus();
+        });
+      },
+      // The line takes focus once drawn, also after a dialog has handed focus
+      // back to the button that opened it, which the line has replaced.
+      focusLine(key) {
+        const go = () => {
+          const el = this.$el && this.$el.querySelector(`[data-line-key="${key}"]`);
+          if (el && document.activeElement !== el) el.focus();
+        };
+        this.$nextTick(() => {
+          go();
+          setTimeout(go, 0);
+        });
+      },
       // An import's reload also names the months its rows went to. A second
       // step of the same import (the PayPal expenses) keeps the first step's
       // snapshot, so the line names both.
@@ -2470,8 +2646,10 @@
           this.confirmingRemove = true;
           return;
         }
-        const paymentIds = this.selectedPayments.map((r) => r.id);
-        const expenseIds = this.selectedExpenses.map((r) => r.id);
+        const paymentRows = this.selectedPayments;
+        const expenseRows = this.selectedExpenses;
+        const paymentIds = paymentRows.map((r) => r.id);
+        const expenseIds = expenseRows.map((r) => r.id);
         const plural = (n, word) => `${n} ${word}${n === 1 ? '' : 's'}`;
         this.removing = true;
         this.bulkError = '';
@@ -2483,9 +2661,11 @@
           }
           if (expenseIds.length) await removeExpenses(expenseIds);
           this.selected = [];
+          this.onRowsRemoved([...paymentRows, ...expenseRows]);
         } catch (err) {
           const reason = errorOf(err).message;
           if (paymentsRemoved) {
+            this.onRowsRemoved(paymentRows);
             this.selected = this.selectedExpenses.map((r) => r.key);
             this.bulkError = `${plural(paymentIds.length, 'payment')} removed; ${plural(expenseIds.length, 'expense')} kept: ${reason}`;
           } else {

@@ -299,7 +299,9 @@
       clients: { type: Array, default: () => [] },
       payment: { type: Object, default: null },
     },
-    emits: ['update:open', 'saved', 'changed', 'open-payment'],
+    // `removed` and `edited` name the payment, so the list can leave a line
+    // where its row stood (system_3 #12301).
+    emits: ['update:open', 'saved', 'changed', 'open-payment', 'removed', 'edited'],
     data() {
       return {
         form: blankForm(),
@@ -687,6 +689,7 @@
         try {
           await patchPayment(this.payment.id, patch);
           this.$emit('update:open', false);
+          this.$emit('edited', this.payment);
           this.$emit('changed');
         } catch (err) {
           this.refuseAnswer(err);
@@ -705,6 +708,7 @@
         try {
           await removePayment(this.payment.id);
           this.$emit('update:open', false);
+          this.$emit('removed', this.payment);
           this.$emit('changed');
         } catch (err) {
           this.refuseAnswer(err, 'removeButton');

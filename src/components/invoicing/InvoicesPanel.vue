@@ -182,7 +182,12 @@
     >
     <summary class="fold-summary invoice-group__summary" data-test="invoice-group-summary">{{ summaryOf(group) }}</summary>
     <ul v-if="narrow" class="invoice-cards" :aria-label="`Invoices: ${group.label}`">
-      <li v-for="row in group.rows" :key="row.id" class="invoice-cards__item">
+      <template v-for="row in group.rows" :key="row.id">
+      <!-- A deleted draft's line where it stood (system_3 #12301 ruling 4). -->
+      <li v-if="row.line" class="invoice-cards__item invoice-cards__item--line" data-test="invoice-line" :data-invoice-id="row.rowId">
+        <RowLine :text="row.line.text" :line-key="row.id" />
+      </li>
+      <li v-else class="invoice-cards__item">
         <span class="invoice-card__select">
           <AspCheckbox
             v-if="row.status === 'issued'"
@@ -234,6 +239,7 @@
           </span>
         </button>
       </li>
+      </template>
     </ul>
     <AspDataTable
       v-else
@@ -243,9 +249,13 @@
       density="compact"
       :caption="`Invoices: ${group.label}`"
       interactive
-      :row-attrs="(row) => ({ 'data-test': 'invoice-row', 'data-status': row.status, 'data-invoice-id': row.id })"
+      :full-row="isLine"
+      :row-attrs="(row) => (row.line ? { 'data-test': 'invoice-line', 'data-invoice-id': row.rowId } : { 'data-test': 'invoice-row', 'data-status': row.status, 'data-invoice-id': row.id })"
       @row-click="(row) => $emit('open', row.id)"
     >
+      <template #full-row="{ row }">
+        <RowLine :text="row.line.text" :line-key="row.id" />
+      </template>
       <!-- The checkbox swallows its own click and key, so a tick never opens
            the invoice; the rest of the row still does. -->
       <template #cell-select="{ row }">
@@ -343,6 +353,8 @@
   import { AspBadge, AspButton, AspCheckbox, AspDataTable, AspDateInput, AspEmptyState, AspInput, AspSelect } from '@aspirant/design-system';
   import ValidationScreen from './ValidationScreen.vue';
   import InvoicesChart from './InvoicesChart.vue';
+  import RowLine from './RowLine.vue';
+  import { draftDeletedText, isLine } from './rowLines.js';
   import {
     STATUS_LABELS,
     STATUS_TIPS,
@@ -367,7 +379,7 @@
   // searched by client on the server.
   export default {
     name: 'InvoicesPanel',
-    components: { AspBadge, AspButton, AspCheckbox, AspDataTable, AspDateInput, AspEmptyState, AspInput, AspSelect, InvoicesChart, ValidationScreen },
+    components: { AspBadge, AspButton, AspCheckbox, AspDataTable, AspDateInput, AspEmptyState, AspInput, AspSelect, InvoicesChart, RowLine, ValidationScreen },
     props: {
       // Bumped by the page after any change, so the list reloads.
       refreshKey: { type: Number, default: 0 },
@@ -378,11 +390,18 @@
       generating: { type: Boolean, default: false },
       generateError: { type: String, default: '' },
       reviewSummary: { type: String, default: '' },
+      // A draft the editor just deleted, { id, payments, n }: it leaves a
+      // line where it stood (system_3 #12301 ruling 4). `n` makes each
+      // delete a change.
+      deletedDraft: { type: Object, default: null },
     },
     emits: ['open', 'generate', 'status-seen'],
     data() {
       return {
         rows: [],
+        // The lines deleted drafts left, as pseudo-rows; gone when ze leaves
+        // the tab.
+        lines: [],
         // Every invoice, unfiltered, for the export captions (null until read).
         allRows: null,
         loadError: '',
@@ -493,9 +512,14 @@
       // issued in it: an October payment invoiced in November is October's,
       // and its draft has no issue date at all. Filtered here, on the rows
       // the server sent, since the work date is on every row.
+      // The rows of the chosen month, with each line in its draft's place. A
+      // line follows the filters as its draft would (review point 3); the
+      // server filtered the rows, so a line is checked here.
       monthRows() {
-        if (!this.month) return this.rows;
-        return this.rows.filter((r) => workMonth(r) === this.month);
+        const gone = new Set(this.lines.map((l) => l.rowId));
+        const rows = [...this.rows.filter((r) => !gone.has(r.id)), ...this.lines.filter((l) => this.lineShown(l))];
+        if (!this.month) return rows;
+        return rows.filter((r) => workMonth(r) === this.month);
       },
       // "All months", then every month with paid work or an invoice, newest
       // first. The chosen month stays listed even if its last row went.
@@ -574,7 +598,7 @@
       },
       // The rows ze can see: a folded group's rows are not shown (§3.129).
       shownRows() {
-        return this.groups.filter((g) => this.openKeys.has(g.key)).flatMap((g) => g.rows);
+        return this.groups.filter((g) => this.openKeys.has(g.key)).flatMap((g) => g.rows.filter((r) => !r.line));
       },
       // Only an issued invoice has a stored PDF the merge accepts: a draft has
       // none yet, and a cancelled one's PDF carries no cancellation mark.
@@ -638,6 +662,23 @@
         this.filterOpen = {};
         this.$emit('status-seen');
       },
+      // The draft's row, as it stood, becomes its line; focus goes to the
+      // line (review point 1), after the dialog has handed it back.
+      deletedDraft(d) {
+        if (!d) return;
+        const row = this.rows.find((r) => r.id === d.id);
+        if (!row) return;
+        const key = `line:${d.id}`;
+        this.lines = [...this.lines.filter((l) => l.rowId !== d.id), { ...row, id: key, rowId: d.id, line: { kind: 'deleted', text: draftDeletedText(d.payments) } }];
+        const go = () => {
+          const el = this.$el && this.$el.querySelector(`[data-line-key="${key}"]`);
+          if (el && document.activeElement !== el) el.focus();
+        };
+        this.$nextTick(() => {
+          go();
+          setTimeout(go, 0);
+        });
+      },
       status: 'onFilterChange',
       issuedFrom: 'onFilterChange',
       issuedTo: 'onFilterChange',
@@ -698,11 +739,20 @@
       showAllMonths() {
         this.pickMonth('');
       },
+      isLine,
+      // A deleted draft's line is shown while the filters would show the
+      // draft: a draft has no issue date and only the Draft status.
+      lineShown(l) {
+        if (this.status && this.status !== 'draft') return false;
+        if (this.issuedFrom || this.issuedTo) return false;
+        const q = this.search.trim().toLowerCase();
+        return !q || String(l.client_name || '').toLowerCase().includes(q);
+      },
       // "Issued November 2026 · 4 invoices", "Drafts · 2": a month head names
       // which month it is, the issue month (#12278 ruling 1, amending §3.145
       // Decision 4). The count is the rows the group renders.
       summaryOf(group) {
-        const n = group.rows.length;
+        const n = group.rows.filter((r) => !r.line).length;
         if (group.key === DRAFTS_GROUP) return `${group.label} · ${n}`;
         return `Issued ${group.label} · ${n} ${n === 1 ? 'invoice' : 'invoices'}`;
       },
@@ -723,12 +773,12 @@
       },
       groupOfRow() {
         const map = new Map();
-        for (const g of this.groups) for (const r of g.rows) map.set(r.id, g.key);
+        for (const g of this.groups) for (const r of g.rows) if (!r.line) map.set(r.id, g.key);
         return map;
       },
       reveal(before) {
         const moved = [];
-        for (const g of this.groups) for (const r of g.rows) if (before.get(r.id) !== g.key) moved.push({ id: r.id, key: g.key });
+        for (const g of this.groups) for (const r of g.rows) if (!r.line && before.get(r.id) !== g.key) moved.push({ id: r.id, key: g.key });
         if (!moved.length) return;
         const open = { ...this.openGroups };
         for (const m of moved) open[m.key] = true;

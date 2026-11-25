@@ -264,7 +264,9 @@
     // category-updated: a category Remove or Restore changed, as the server
     // now has it, for the page's list. categories-changed: a Save added or
     // restored a category, so the page reloads its list.
-    emits: ['update:open', 'changed', 'category-updated', 'categories-changed', 'open-expense'],
+    // `removed` and `edited` name the expense, so the list can leave a line
+    // where its row stood (system_3 #12301).
+    emits: ['update:open', 'changed', 'category-updated', 'categories-changed', 'open-expense', 'removed', 'edited'],
     data() {
       return {
         form: blankForm(),
@@ -690,6 +692,7 @@
           await patchExpense(this.expense.id, patch);
           if (patch.create_category) this.$emit('categories-changed');
           this.$emit('update:open', false);
+          this.$emit('edited', this.expense);
           this.$emit('changed');
         } catch (err) {
           this.showRefusal(err);
@@ -709,6 +712,7 @@
         try {
           await removeExpense(this.expense.id);
           this.$emit('update:open', false);
+          this.$emit('removed', this.expense);
           this.$emit('changed');
         } catch (err) {
           this.showRefusal(err, 'removeButton');

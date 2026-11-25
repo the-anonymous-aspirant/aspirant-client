@@ -149,7 +149,13 @@ test.describe('#10633 Removed rows on Transactions', () => {
       { path: '/invoicing/payments/purge', body: { ids: [2] } },
       { path: '/invoicing/expenses/purge', body: { ids: [2, 3] } },
     ]);
-    // Nothing removed is left: the view closes and the ghost is gone.
+    // Nothing removed is left. Each row left its line, so the view stays
+    // until Back (system_3 #12301 ruling 3, review point 5); then the
+    // ghost is gone.
+    await expect(view.locator('[data-test="removed-payment-row"], [data-test="removed-expense-row"]')).toHaveCount(0);
+    await expect(view.locator('[data-test="removed-line"]')).toHaveCount(3);
+    await expect(view.locator('[data-test="removed-line"]').first()).toHaveText('Deleted from your book; the change is kept in its history.');
+    await view.locator('[data-test="removed-back"]').click();
     await expect(view).toHaveCount(0);
     await expect(page.locator('[data-test="removed-show"]')).toHaveCount(0);
   });
