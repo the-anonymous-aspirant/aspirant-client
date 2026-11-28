@@ -1,4 +1,4 @@
-import { test, expect, type Locator, type Page, type Route } from '@playwright/test';
+import { test, expect, type Download, type Locator, type Page, type Route } from '@playwright/test';
 import { seedTrustedSessionAs, dismissMobileSidebarIfPresent } from './helpers/mockBackend';
 import { openWaysIn } from './helpers/waysIn';
 
@@ -617,6 +617,11 @@ test.describe('#8367 Invoices app — draft, issue, Storno', () => {
 // when the server cannot make the copy the dialog says that instead of a new
 // tab showing an error. The Storno's day is the Berlin day.
 test.describe('#12267 a cancelled invoice downloads marked', () => {
+  // The dialog's preview is an iframe of a blob: PDF, and headless Chromium,
+  // which has no PDF viewer, saves it as "<uuid>.pdf" instead of showing it.
+  // Only an invoice's own file counts as a download here.
+  const isInvoiceFile = (d: Download) => d.suggestedFilename().startsWith('Rechnung-');
+
   async function issueAndCancel(page: Page): Promise<void> {
     await createFromTwo(page);
     await page.locator('[data-test="draft-issue"]').click();
@@ -639,7 +644,7 @@ test.describe('#12267 a cancelled invoice downloads marked', () => {
     await expect(page.locator('[data-test="invoice-cancelled"]')).toHaveText('Cancelled on 2026-10-22: Falsche Adresse');
     const link = page.locator('[data-test="invoice-pdf"]');
     await expect(link).toHaveText('Download PDF (marked cancelled)');
-    const file = page.waitForEvent('download');
+    const file = page.waitForEvent('download', { predicate: isInvoiceFile });
     await link.click();
     expect((await file).suggestedFilename()).toBe('Rechnung-2026-001-storniert.pdf');
     await expect(page.locator('[data-test="invoice-pdf-error"]')).toHaveCount(0);
@@ -653,8 +658,8 @@ test.describe('#12267 a cancelled invoice downloads marked', () => {
     fake.pdf = { status: 500, body: { error: { code: 'cancelled_mark_failed', message: 'The marked copy could not be made.' } } };
 
     let downloaded = false;
-    page.on('download', () => {
-      downloaded = true;
+    page.on('download', (d) => {
+      if (isInvoiceFile(d)) downloaded = true;
     });
     await page.locator('[data-test="invoice-pdf"]').click();
     const error = page.locator('[data-test="invoice-pdf-error"]');
