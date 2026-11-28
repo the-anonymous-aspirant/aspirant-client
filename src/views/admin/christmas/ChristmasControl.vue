@@ -507,7 +507,7 @@ export default {
   font-size: var(--text-sm);
 }
 .native-field input {
-  height: var(--asp-input-height, 44px);
+  height: var(--asp-input-height, 34px);
   padding: 0 var(--space-sm, 12px);
   font: inherit;
   color: inherit;
