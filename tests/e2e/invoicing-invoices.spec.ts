@@ -619,8 +619,10 @@ test.describe('#8367 Invoices app — draft, issue, Storno', () => {
 test.describe('#12267 a cancelled invoice downloads marked', () => {
   // The dialog's preview is an iframe of a blob: PDF, and headless Chromium,
   // which has no PDF viewer, saves it as "<uuid>.pdf" instead of showing it.
-  // Only an invoice's own file counts as a download here.
+  // That is the only download these specs allow besides an invoice's own file.
   const isInvoiceFile = (d: Download) => d.suggestedFilename().startsWith('Rechnung-');
+  const isPreviewSave = (d: Download) =>
+    d.url().startsWith('blob:') && /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\.pdf$/.test(d.suggestedFilename());
 
   async function issueAndCancel(page: Page): Promise<void> {
     await createFromTwo(page);
@@ -657,15 +659,17 @@ test.describe('#12267 a cancelled invoice downloads marked', () => {
     await issueAndCancel(page);
     fake.pdf = { status: 500, body: { error: { code: 'cancelled_mark_failed', message: 'The marked copy could not be made.' } } };
 
-    let downloaded = false;
+    // Any download but the preview's own save fails this: the marked copy,
+    // and the error body saved under any other name.
+    const downloads: string[] = [];
     page.on('download', (d) => {
-      if (isInvoiceFile(d)) downloaded = true;
+      if (!isPreviewSave(d)) downloads.push(d.suggestedFilename());
     });
     await page.locator('[data-test="invoice-pdf"]').click();
     const error = page.locator('[data-test="invoice-pdf-error"]');
     await expect(error).toHaveText('The marked copy could not be made.');
     await expect(error).toHaveAttribute('role', 'alert');
-    expect(downloaded).toBe(false);
+    expect(downloads).toEqual([]);
     expect(page.context().pages()).toHaveLength(1);
   });
 });
