@@ -255,8 +255,11 @@
         return String(this.form.invoice_number_prefix || '').trim();
       },
       // The app's next number while the prefix in the field is in use, else 0.
+      // The server counts a prefix in any case as one (LOWER(prefix)), so
+      // "r" is in use when "R" is, and its next number is the highest.
       appNextNumber() {
-        return Number(this.nextNumbers[this.prefixTyped]) || 0;
+        const typed = this.prefixTyped.toLowerCase();
+        return Object.entries(this.nextNumbers).reduce((max, [prefix, n]) => (prefix.toLowerCase() === typed ? Math.max(max, Number(n) || 0) : max), 0);
       },
       // What Save sends: the app's number while the prefix is in use (the
       // server sets it anyway), else the field's.

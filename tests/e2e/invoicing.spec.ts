@@ -338,14 +338,18 @@ test.describe('#8367 Invoices app — profile, clients, import, categorisation',
     await page.locator('[data-test="profile-edit"]').click();
     const form = page.locator('[data-test="profile-form"]');
     const prefix = form.getByLabel(/^Invoice number prefix/);
-    // data-test sits on the input; its hint is on the field around it.
-    const locked = form.locator('[data-test="profile-next-number-locked"]');
-    const own = form.locator('[data-test="profile-next-number"]');
-    const fieldOf = (input: ReturnType<Page['locator']>) => form.locator('.field').filter({ has: input });
+    // data-test sits on the input; its hint is on the field around it. A
+    // filter's `has` is queried inside each match, so it takes the bare
+    // selector, not a locator chained from the form.
+    const LOCKED = '[data-test="profile-next-number-locked"]';
+    const OWN = '[data-test="profile-next-number"]';
+    const locked = form.locator(LOCKED);
+    const own = form.locator(OWN);
+    const fieldOf = (selector: string) => form.locator('.field').filter({ has: page.locator(selector) });
 
     await expect(locked).toBeDisabled();
     await expect(locked).toHaveValue('8');
-    await expect(fieldOf(locked)).toContainText('Set by the app: invoices are already issued under “2026”.');
+    await expect(fieldOf(LOCKED)).toContainText('Set by the app: invoices are already issued under “2026”.');
     await expect(own).toHaveCount(0);
 
     // Leaving the prefixes in use opens the field at 1, once: the next
@@ -353,7 +357,7 @@ test.describe('#8367 Invoices app — profile, clients, import, categorisation',
     await prefix.press('End');
     await prefix.press('Backspace');
     await expect(own).toHaveValue('1');
-    await expect(fieldOf(own)).toContainText('The first invoice with this prefix gets this number.');
+    await expect(fieldOf(OWN)).toContainText('The first invoice with this prefix gets this number.');
     await prefix.press('7');
     await expect(prefix).toHaveValue('2027');
     await own.fill('5');
@@ -368,7 +372,11 @@ test.describe('#8367 Invoices app — profile, clients, import, categorisation',
     // Another prefix in use shows its own number.
     await prefix.fill('R');
     await expect(locked).toHaveValue('3');
-    await expect(fieldOf(locked)).toContainText('“R”');
+    await expect(fieldOf(LOCKED)).toContainText('“R”');
+    // The server counts a prefix in any case as one: "r" is "R" in use.
+    await prefix.fill('r');
+    await expect(locked).toHaveValue('3');
+    await expect(own).toHaveCount(0);
 
     // Saving under a prefix in use sends the app's number.
     await prefix.fill('2026');
@@ -399,7 +407,7 @@ test.describe('#8367 Invoices app — profile, clients, import, categorisation',
     await expect(note).toHaveText('Not printed on invoices.');
     const order = await group.evaluate((g) => [...g.querySelectorAll('legend, [data-test="profile-social-note"], [data-test="profile-instagram"], [data-test="profile-telegram"]')].map((e) => e.getAttribute('data-test') || e.tagName));
     expect(order).toEqual(['LEGEND', 'profile-social-note', 'profile-instagram', 'profile-telegram']);
-    const telegramField = group.locator('.field').filter({ has: group.locator('[data-test="profile-telegram"]') });
+    const telegramField = group.locator('.field').filter({ has: page.locator('[data-test="profile-telegram"]') });
     await expect(telegramField).not.toContainText('Not printed on invoices.');
   });
 
