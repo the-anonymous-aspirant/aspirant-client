@@ -287,10 +287,10 @@ export default {
 }
 .opens {
   text-align: center;
-  padding: var(--space-6, 32px) 0;
+  padding: var(--space-xl) 0;
 }
 .opens-line {
-  margin: 0 0 var(--space-2, 8px);
+  margin: 0 0 var(--space-xs);
 }
 .countdown {
   margin: 0;
@@ -300,7 +300,7 @@ export default {
 }
 .answer-row {
   display: flex;
-  gap: var(--space-2, 8px);
+  gap: var(--space-xs);
   align-items: flex-end;
 }
 .answer-row > :first-child {
@@ -309,7 +309,7 @@ export default {
 }
 .status {
   min-height: 1.5em;
-  margin: var(--space-2, 8px) 0 0;
+  margin: var(--space-xs) 0 0;
 }
 .finale {
   text-align: center;
@@ -317,7 +317,7 @@ export default {
 .sentence {
   font-size: clamp(1.5rem, 5vw, 2.5rem);
   line-height: 1.25;
-  margin: var(--space-6, 32px) auto;
+  margin: var(--space-xl) auto;
   max-width: 24ch;
 }
 .thumbs {
@@ -326,7 +326,7 @@ export default {
   margin: 0;
   display: flex;
   flex-wrap: wrap;
-  gap: var(--space-2, 8px);
+  gap: var(--space-xs);
   justify-content: center;
 }
 .thumbs img {

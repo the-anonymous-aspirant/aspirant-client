@@ -504,7 +504,7 @@ export default {
   gap: var(--space-2xs, 4px);
 }
 .native-label {
-  font-size: var(--font-size-sm, 0.875rem);
+  font-size: var(--text-sm);
 }
 .native-field input {
   height: var(--asp-input-height, 44px);
@@ -514,11 +514,15 @@ export default {
   background: var(--surface-elevated);
   border: 1px solid var(--border-control);
   border-radius: var(--radius-md, 8px);
-  color-scheme: light dark;
 }
+/* LuddeAnalytics' native field focus, so the app has one look for it. The
+   picker follows the app's theme through the `color-scheme` the design
+   system gives `[data-theme]` (system_3 #11585): a local `color-scheme`
+   here would make it follow the OS instead (design ack c79778). */
 .native-field input:focus-visible {
-  outline: 2px solid var(--focus-ring-color, currentColor);
-  outline-offset: 2px;
+  outline: none;
+  border-color: var(--text-body);
+  box-shadow: var(--shadow-focus);
 }
 .sentence-preview {
   margin: 0 0 var(--space-2xs, 4px);
