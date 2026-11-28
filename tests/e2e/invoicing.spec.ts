@@ -361,13 +361,19 @@ test.describe('#8367 Invoices app — profile, clients, import, categorisation',
     await prefix.press('7');
     await expect(prefix).toHaveValue('2027');
     await own.fill('5');
+    // Back in the prefix field the caret goes to the end first: a focus
+    // alone may leave it at the start.
+    await prefix.press('End');
     await prefix.press('Backspace');
+    await expect(prefix).toHaveValue('202');
     await expect(own).toHaveValue('5');
     // Back to a prefix in use: the app's number; away again: zirs.
     await prefix.press('6');
+    await expect(prefix).toHaveValue('2026');
     await expect(locked).toHaveValue('8');
     await prefix.press('Backspace');
     await prefix.press('8');
+    await expect(prefix).toHaveValue('2028');
     await expect(own).toHaveValue('5');
     // Another prefix in use shows its own number.
     await prefix.fill('R');
