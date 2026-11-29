@@ -444,6 +444,8 @@ export default {
    picture inverted and screened onto it. The <img> sits directly in it. */
 .as-play-frame {
   display: block;
+  /* Hug the picture: as a block it would stretch to the caption's width. */
+  width: fit-content;
   isolation: isolate;
   background: var(--surface-card);
   border: 1px solid var(--border-subtle);

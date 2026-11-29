@@ -569,5 +569,9 @@ test.describe('#12780 the pictures are drawn inverted on the dark card', () => {
     const preview = row.locator('[data-test="christmas-row-preview"]');
     await expect(preview).toContainText('As Play shows it');
     expect(await preview.locator('img').evaluate((el) => getComputedStyle(el).filter)).toBe('invert(1) hue-rotate(180deg)');
+    // The dark frame hugs the picture: no strip beside it out to the caption's width.
+    const frame = await preview.locator('.as-play-frame').boundingBox();
+    const img = await preview.locator('img').boundingBox();
+    expect(frame && img && frame.width - img.width).toBeLessThanOrEqual(2);
   });
 });
