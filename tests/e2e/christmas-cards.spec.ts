@@ -34,6 +34,9 @@ type Fake = {
   opensAt: (string | null)[];
   now: string;
   opensPuts: unknown[];
+  // #12780: a slow picture (ms), and a hold on Play's answer while set.
+  pictureDelay: number;
+  playHold: Promise<void> | null;
 };
 
 function newFake(solved = 0): Fake {
@@ -47,6 +50,8 @@ function newFake(solved = 0): Fake {
     opensAt: Array.from({ length: 7 }, () => null),
     now: '2026-12-01T12:00:00Z',
     opensPuts: [],
+    pictureDelay: 0,
+    playHold: null,
   };
 }
 
@@ -83,6 +88,7 @@ async function install(page: Page, f: Fake): Promise<void> {
     const m = path.match(/\/cards\/(\d+)\//);
     const n = m ? Number(m[1]) : 0;
     if (req.method() === 'GET' && path === '/play') {
+      if (f.playHold) await f.playHold;
       if (f.solved === 7) {
         return json(route, 200, {
           total: 7,
@@ -105,6 +111,7 @@ async function install(page: Page, f: Fake): Promise<void> {
       if (!path.startsWith('/control') && (n > f.solved + 1 || (n === f.solved + 1 && !isOpen(f, n)))) {
         return json(route, 404, { error: { code: 'not_found' } });
       }
+      if (f.pictureDelay && !path.startsWith('/control')) await new Promise((r) => setTimeout(r, f.pictureDelay));
       return route.fulfill({ status: 200, contentType: 'image/png', body: PNG });
     }
     if (req.method() === 'POST' && path.endsWith('/answer')) {
@@ -196,7 +203,8 @@ test.describe('/admin/christmas: Play', () => {
     await expect(cardLine(page)).toHaveText('Card 2 of 7');
     await expect(cardLine(page)).toBeFocused();
     await expect(field(page)).toHaveValue('');
-    await expect(status(page)).toHaveText('');
+    // #12780: the message stays until the next Try.
+    await expect(status(page)).toHaveText('Right! On to card 2.');
   });
 
   test('a failed check is not a wrong word; an empty field sends nothing', async ({ page }) => {
@@ -246,6 +254,10 @@ test.describe('/admin/christmas: Play', () => {
     await field(page).fill('golf');
     await tryButton(page).click();
     await expect(page.locator('[data-test="christmas-sentence"]')).toHaveText(SENTENCE);
+    // #12780: no message after card 7; the sentence is the reward, and its
+    // heading has focus.
+    await expect(page.locator('[data-test="christmas-sentence"]')).toBeFocused();
+    await expect(status(page)).toHaveCount(0);
     await expect(page.locator('[data-test="christmas-thumb"]')).toHaveCount(7);
     // The thumbnails are pictures, not controls.
     await expect(page.locator('[data-test="christmas-finale"]').locator('button, a')).toHaveCount(0);
@@ -323,6 +335,9 @@ test.describe('#12780 the cards open one at a time', () => {
   test('a card before its time shows when it opens and counts down on the server\'s clock, then opens', async ({ page }) => {
     // The browser's clock is a day off: the countdown must run on the server's.
     await page.clock.install({ time: new Date('2026-12-18T09:00:00Z') });
+    // Paused: the page's time moves only when the test moves it, however
+    // slow the host is.
+    await page.clock.pauseAt(new Date('2026-12-18T09:00:00Z'));
     await seedAdminSession(page);
     const f = newFake(1);
     f.opensAt[1] = '2026-12-19T23:00:00Z';
@@ -346,6 +361,11 @@ test.describe('#12780 the cards open one at a time', () => {
     await page.clock.fastForward(61000);
     await expect(page.locator('[data-test="christmas-picture"]')).toBeVisible();
     await expect(field(page)).toBeVisible();
+    // #12780: it fades from the countdown on the page's (faked) clock, with
+    // no confetti and no message.
+    await expect(page.locator('[data-test="christmas-confetti"]')).toHaveCount(0);
+    await expect(status(page)).toHaveText('');
+    await page.clock.runFor(2000);
     await expect(page.locator('[data-test="christmas-opens"]')).toHaveCount(0);
   });
 
@@ -388,5 +408,166 @@ test.describe('#12780 the cards open one at a time', () => {
     ]);
     await expect(opens.nth(0)).toContainText('Now');
     await expect(opens.nth(6)).toContainText('Fri 25 Dec, 00:00');
+  });
+});
+
+/** #12780, design c79778 and c79810: the right word's sequence, and the
+ *  pictures inverted onto the dark card in both themes. */
+const picture = (page: Page) => page.locator('[data-test="christmas-picture"]');
+const leaving = (page: Page) => page.locator('[data-test="christmas-picture-leaving"]');
+const confetti = (page: Page) => page.locator('[data-test="christmas-confetti"] i');
+
+// `el`'s computed background against the card token, both resolved by the page.
+const onCard = (page: Page, selector: string) =>
+  page.locator(selector).first().evaluate((el) => {
+    const probe = document.createElement('div');
+    probe.style.background = 'var(--surface-card)';
+    document.body.appendChild(probe);
+    const want = getComputedStyle(probe).backgroundColor;
+    probe.remove();
+    return { got: getComputedStyle(el).backgroundColor, want, isolation: getComputedStyle(el).isolation };
+  });
+
+test.describe('#12780 a right word, then the next card', () => {
+  test('the field waits, confetti falls over the solved picture, the message names the next card, then the pictures cross-fade', async ({ page }) => {
+    await seedAdminSession(page);
+    const f = newFake();
+    await install(page, f);
+    await page.goto('/admin/christmas');
+    await expect(picture(page)).toBeVisible();
+
+    // The server's next state is held, so the solved card stays however long
+    // the checks below take.
+    let release = () => {};
+    f.playHold = new Promise<void>((r) => (release = r));
+    await field(page).fill('Alpha');
+    await tryButton(page).click();
+    await expect(status(page)).toHaveText('Right! On to card 2.');
+    await expect(page.locator('[data-test="christmas-word"] input, input[data-test="christmas-word"]').first()).toBeDisabled();
+    await expect(tryButton(page)).toBeDisabled();
+    const pieces = await confetti(page).count();
+    expect(pieces).toBeGreaterThanOrEqual(40);
+    expect(pieces).toBeLessThanOrEqual(60);
+    // Confetti stays inside the box, and nothing is clickable through it.
+    const layer = page.locator('[data-test="christmas-confetti"]');
+    await expect(layer).toHaveAttribute('aria-hidden', 'true');
+    expect(await layer.evaluate((el) => getComputedStyle(el).pointerEvents)).toBe('none');
+    // The solved card stays until the next one is there.
+    await expect(cardLine(page)).toHaveText('Card 1 of 7');
+    await expect(picture(page)).toBeVisible();
+    f.playHold = null;
+    release();
+
+    // Mid-fade: both pictures, each fading itself, directly in the box.
+    await expect(leaving(page)).toHaveCount(1);
+    await expect(cardLine(page)).toHaveText('Card 2 of 7');
+    const parents = await page.locator('.picture-box > img').count();
+    expect(parents).toBe(2);
+    expect(await leaving(page).evaluate((el) => getComputedStyle(el).transitionDuration)).toBe('1.2s');
+
+    await expect(leaving(page)).toHaveCount(0);
+    await expect(cardLine(page)).toBeFocused();
+    await expect(field(page)).toHaveValue('');
+    await expect(tryButton(page)).toBeEnabled();
+    await expect(confetti(page)).toHaveCount(0);
+    await expect(status(page)).toHaveText('Right! On to card 2.');
+
+    // The next Try clears it.
+    await field(page).fill('nope');
+    await tryButton(page).click();
+    await expect(status(page)).toHaveText('Not this one. Try again.');
+  });
+
+  test('under reduced motion: no confetti, no fade, and the message stays', async ({ page }) => {
+    await page.emulateMedia({ reducedMotion: 'reduce' });
+    await seedAdminSession(page);
+    await install(page, newFake());
+    await page.goto('/admin/christmas');
+    await expect(picture(page)).toBeVisible();
+    await field(page).fill('Alpha');
+    await tryButton(page).click();
+    await expect(cardLine(page)).toHaveText('Card 2 of 7');
+    await expect(cardLine(page)).toBeFocused();
+    await expect(status(page)).toHaveText('Right! On to card 2.');
+    await expect(page.locator('[data-test="christmas-confetti"]')).toHaveCount(0);
+    await expect(leaving(page)).toHaveCount(0);
+  });
+
+  test('a slow next picture: at most 3s on the solved one, then the box\'s own loading state', async ({ page }) => {
+    await seedAdminSession(page);
+    const f = newFake();
+    await install(page, f);
+    await page.goto('/admin/christmas');
+    await expect(picture(page)).toBeVisible();
+    f.pictureDelay = 6000;
+    await field(page).fill('Alpha');
+    const tried = Date.now();
+    await tryButton(page).click();
+    await expect(cardLine(page)).toHaveText('Card 2 of 7', { timeout: 5000 });
+    expect(Date.now() - tried).toBeGreaterThan(2500);
+    await expect(page.locator('.picture-box').getByText('Loading the picture…')).toBeVisible();
+    await expect(cardLine(page)).toBeFocused();
+    await expect(picture(page)).toBeVisible({ timeout: 8000 });
+    await expect(page.locator('.picture-box').getByText('Loading the picture…')).toHaveCount(0);
+  });
+
+  test('a next card not open yet: the fade goes into the locked box, with no field', async ({ page }) => {
+    await seedAdminSession(page);
+    const f = newFake();
+    f.opensAt[1] = '2026-12-02T23:00:00Z';
+    await install(page, f);
+    await page.goto('/admin/christmas');
+    await expect(picture(page)).toBeVisible();
+    await field(page).fill('Alpha');
+    await tryButton(page).click();
+    await expect(page.locator('[data-test="christmas-opens"]')).toBeVisible();
+    await expect(page.locator('[data-test="christmas-opens-at"]')).toHaveText('Opens on Thu 3 Dec, 00:00');
+    await expect(leaving(page)).toHaveCount(0);
+    await expect(cardLine(page)).toHaveText('Card 2 of 7');
+    await expect(cardLine(page)).toBeFocused();
+    await expect(field(page)).toHaveCount(0);
+    await expect(status(page)).toHaveText('Right! On to card 2.');
+    // The locked box is the same dark card as a picture's.
+    const box = await onCard(page, '.picture-box');
+    expect(box.got).toBe(box.want);
+  });
+});
+
+test.describe('#12780 the pictures are drawn inverted on the dark card', () => {
+  for (const theme of ['light', 'dark']) {
+    test(`Play's box and the final thumbnails, ${theme} theme`, async ({ page }) => {
+      await page.addInitScript((t) => localStorage.setItem('theme', t), theme);
+      await seedAdminSession(page);
+      const f = newFake();
+      await install(page, f);
+      await page.goto('/admin/christmas');
+      await expect(picture(page)).toBeVisible();
+      const box = await onCard(page, '.picture-box');
+      expect(box.got).toBe(box.want);
+      expect(box.isolation).toBe('isolate');
+      const img = await picture(page).evaluate((el) => ({ filter: getComputedStyle(el).filter, blend: getComputedStyle(el).mixBlendMode }));
+      expect(img).toEqual({ filter: 'invert(1) hue-rotate(180deg)', blend: 'screen' });
+
+      f.solved = 7;
+      await page.reload();
+      await expect(page.locator('[data-test="christmas-thumb"]')).toHaveCount(7);
+      const thumb = await onCard(page, '.thumb');
+      expect(thumb.got).toBe(thumb.want);
+      expect(thumb.isolation).toBe('isolate');
+      expect(await page.locator('[data-test="christmas-thumb"]').first().evaluate((el) => getComputedStyle(el).filter)).toBe('invert(1) hue-rotate(180deg)');
+    });
+  }
+
+  test('Control keeps the original and shows it as Play does beside it', async ({ page }) => {
+    await seedAdminSession(page);
+    await install(page, newFake());
+    await page.goto('/admin/christmas/control');
+    const row = page.locator('[data-test="christmas-row-1"]');
+    const original = row.locator('[data-test="christmas-row-thumb"]');
+    await expect(original).toBeVisible();
+    expect(await original.evaluate((el) => getComputedStyle(el).filter)).toBe('none');
+    const preview = row.locator('[data-test="christmas-row-preview"]');
+    await expect(preview).toContainText('As Play shows it');
+    expect(await preview.locator('img').evaluate((el) => getComputedStyle(el).filter)).toBe('invert(1) hue-rotate(180deg)');
   });
 });
