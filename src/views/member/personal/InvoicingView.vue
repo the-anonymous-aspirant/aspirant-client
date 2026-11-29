@@ -42,6 +42,10 @@
            c69874's "Edit profile: {name}", plus what is missing. -->
       <p v-if="profileComplete" class="issuer-quiet" data-test="profile-line">
         <span class="issuer-quiet__text">Invoices are issued as <span class="issuer-quiet__name" data-test="profile-name">{{ profile.full_name }}</span></span>
+        <!-- From 1 January in Berlin, while the prefix is an earlier year
+             (system_3 #12306 ruling 2): muted, with this line's "Edit" as
+             the way to change it. -->
+        <span v-if="issuerYearLine" class="issuer-quiet__text" data-test="issuer-year-line">{{ issuerYearLine }}</span>
         <AspButton variant="secondary" size="sm" class="issuer-edit" data-test="profile-edit" :aria-label="issuerLabel" @click="profileOpen = true">Edit</AspButton>
       </p>
       <!-- padding md, not sm: the card's text stays on the cards' shared
@@ -55,6 +59,7 @@
                  system_3 #11027). -->
             <span class="issuer-line__name"><span v-if="!profileSaved" class="muted" data-test="profile-unsaved">No profile yet. Add who issues your invoices</span><span v-else-if="profile.full_name" data-test="profile-name">{{ profile.full_name }}</span><span v-else class="muted" data-test="profile-name">No name yet</span>&nbsp;<span class="muted" aria-hidden="true">·</span></span>
             <AspBadge status="caution" data-test="profile-missing">{{ missingLine }}</AspBadge>
+            <span v-if="issuerYearLine" class="muted" data-test="issuer-year-line">{{ issuerYearLine }}</span>
           </span>
           <AspButton variant="secondary" size="sm" class="issuer-edit" data-test="profile-edit" :aria-label="issuerLabel" @click="profileOpen = true">Edit</AspButton>
         </div>
@@ -139,7 +144,7 @@
   import BookPanel from '../../../components/invoicing/BookPanel.vue';
   import InvoiceEditor from '../../../components/invoicing/InvoiceEditor.vue';
   import ProfileEditor from '../../../components/invoicing/ProfileEditor.vue';
-  import { issueYearSentence, stalePrefixYear } from '../../../components/invoicing/yearPrefix.js';
+  import { issueYearSentence, issuerYearSentence, stalePrefixYear } from '../../../components/invoicing/yearPrefix.js';
   import { errorOf, generateInvoices, getBookSelection, getProfile, listClients, listExpenses, listInvoices, listPayments, listRemovedExpenses, listRemovedPayments } from '../../../components/invoicing/api.js';
   import { monthLabel, workMonth } from '../../../components/invoicing/listGroups.js';
 
@@ -255,6 +260,10 @@
       },
       issueYearLine() {
         return issueYearSentence(this.stalePrefix);
+      },
+      // The same condition on the Issuer line (system_3 #12306 ruling 2).
+      issuerYearLine() {
+        return issuerYearSentence(this.stalePrefix);
       },
     },
     watch: {
