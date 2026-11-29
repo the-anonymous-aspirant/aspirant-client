@@ -219,6 +219,10 @@ test.describe('#8367 Invoices app — draft, issue, Storno', () => {
       fake.prefix = c.prefix;
       await page.clock.setFixedTime(new Date(c.when));
       await open(page, fake);
+      // The Issuer line says it too, muted, beside its own Edit.
+      const issuerYear = page.locator('[data-test="profile-line"] [data-test="issuer-year-line"]');
+      if (c.shows) await expect(issuerYear).toHaveText('Invoice numbers still start with 2026.');
+      else await expect(page.locator('[data-test="issuer-year-line"]')).toHaveCount(0);
       await createFromTwo(page);
       await page.locator('[data-test="draft-issue"]').click();
       const confirm = page.locator('[data-test="issue-confirm"]');
@@ -231,6 +235,18 @@ test.describe('#8367 Invoices app — draft, issue, Storno', () => {
       }
     });
   }
+
+  // The same sentence on the card form of the Issuer line, which an
+  // incomplete profile gets (system_3 #12306 ruling 2).
+  test('an incomplete profile\'s Issuer card says the numbers still start with last year', async ({ page }) => {
+    const fake = newFake();
+    fake.steuernummer = '';
+    await page.clock.setFixedTime(new Date('2027-01-01T10:00:00Z'));
+    await open(page, fake);
+    const card = page.locator('[data-test="profile-card"]');
+    await expect(card.locator('[data-test="profile-missing"]')).toBeVisible();
+    await expect(card.locator('[data-test="issuer-year-line"]')).toHaveText('Invoice numbers still start with 2026.');
+  });
 
   // #9934-B1 (operator c61373): Save draft closes the modal.
   test('saving a draft closes the editor modal', async ({ page }) => {
