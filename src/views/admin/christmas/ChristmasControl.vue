@@ -27,12 +27,15 @@
               <span class="cell-label">Card </span>{{ card.number }}
             </th>
             <td class="pic">
-              <img
-                v-if="thumbs[card.number]"
-                :src="thumbs[card.number]"
-                :alt="`Card ${card.number}`"
-                data-test="christmas-row-thumb"
-              />
+              <div v-if="thumbs[card.number]" class="pic-pair">
+                <img :src="thumbs[card.number]" :alt="`Card ${card.number}`" data-test="christmas-row-thumb" />
+                <!-- #12780: the same picture as Play draws it, inverted onto
+                     its dark frame; the stored file stays as uploaded. -->
+                <figure class="as-play" data-test="christmas-row-preview">
+                  <span class="as-play-frame"><img :src="thumbs[card.number]" alt="" /></span>
+                  <figcaption>As Play shows it</figcaption>
+                </figure>
+              </div>
               <span v-else class="muted">No picture</span>
               <label class="replace">
                 <input
@@ -419,6 +422,11 @@ export default {
   padding: var(--space-xs, 8px);
   border-bottom: 1px solid var(--border-subtle);
 }
+.pic-pair {
+  display: flex;
+  gap: var(--space-xs);
+  align-items: flex-start;
+}
 .pic img {
   display: block;
   height: 72px;
@@ -428,6 +436,35 @@ export default {
   background: #fff;
   border: 1px solid var(--border-subtle);
   border-radius: var(--radius-sm, 4px);
+}
+.as-play {
+  margin: 0;
+}
+/* Play's frame (ChristmasPlay.vue): the card colour, isolated, with the
+   picture inverted and screened onto it. The <img> sits directly in it. */
+.as-play-frame {
+  display: block;
+  /* Hug the picture: as a block it would stretch to the caption's width. */
+  width: fit-content;
+  isolation: isolate;
+  background: var(--surface-card);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-sm, 4px);
+  overflow: hidden;
+}
+.pic .as-play-frame img {
+  height: 48px;
+  max-width: 80px;
+  background: none;
+  border: 0;
+  border-radius: 0;
+  filter: invert(1) hue-rotate(180deg);
+  mix-blend-mode: screen;
+}
+.as-play figcaption {
+  margin-top: var(--space-2xs);
+  font-size: var(--text-sm);
+  color: var(--text-muted);
 }
 .replace {
   display: inline-block;
