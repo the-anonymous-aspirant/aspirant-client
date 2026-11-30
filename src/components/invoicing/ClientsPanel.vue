@@ -69,7 +69,7 @@
       v-bind="flat ? { 'data-test': 'client-list' } : { open: isOpen(group.key), 'data-test': 'client-group', 'data-letter': group.key }"
       @toggle="!flat && onToggle(group.key, $event)"
     >
-    <summary v-if="!flat" class="fold-summary client-group__summary" data-test="client-group-summary">{{ group.key }} · {{ clientCount(group.rows.length) }}</summary>
+    <summary v-if="!flat" class="fold-summary client-group__summary" data-test="client-group-summary" @click.prevent="setOpen(group.key, !isOpen(group.key))">{{ group.key }} · {{ clientCount(group.rows.length) }}</summary>
     <!-- Below 640px each client is a card (§3.114 decision 6): the name,
          then the address and emails at the card's edge. A tap on the card's
          body opens Edit client, as a card opens on the other three tabs, so
@@ -655,14 +655,20 @@
         if (key in this.openLetters) return this.openLetters[key];
         return this.groups.length === 1 || this.rows.length <= OPEN_MAX;
       },
-      // A letter rendered open fires "toggle" too. Only a change against what
-      // the state already says is zirs: recording the rest would freeze the
-      // default, and a book that grows past OPEN_MAX would stay open.
-      onToggle(key, event) {
-        const open = event.target.open;
-        if (open === this.isOpen(key)) return;
+      // A press on a letter's head (a click, or Enter or Space on it) is
+      // recorded at once, so it lands in the state it was made in. "toggle"
+      // is queued and could arrive after a search began.
+      setOpen(key, open) {
         if (this.query) this.searchLetters = { ...this.searchLetters, [key]: open };
         else this.openLetters = { ...this.openLetters, [key]: open };
+      },
+      // "toggle" still records what the browser opens by itself, such as
+      // find-in-page. A letter rendered open fires it too. Only a change
+      // against what the state already says is zirs: recording the rest would
+      // freeze the default, and a book that grows past OPEN_MAX would stay open.
+      onToggle(key, event) {
+        const open = event.target.open;
+        if (open !== this.isOpen(key)) this.setOpen(key, open);
       },
       // After a save, the clients that are new since it started are shown:
       // their letters open and the first scrolls into view. A client an edit

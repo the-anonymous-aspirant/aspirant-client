@@ -270,6 +270,22 @@ test.describe('#12285 Clients opens with names on the screen (§3.173 Decision 4
     await expect(group(page, 'A')).not.toHaveAttribute('open', '');
   });
 
+  // The browser queues "toggle" after the click. Typing in the same moment
+  // must not take the open away from the letter (CI flake on PR 598).
+  test('a letter opened in the same moment a search starts is open after it', async ({ page }) => {
+    await open(page, { clients: book(['Zeller', 'Anna']) });
+    await page.evaluate(() => {
+      (document.querySelector('[data-test="client-group"][data-letter="Z"] [data-test="client-group-summary"]') as HTMLElement).click();
+      const input = document.querySelector('[data-test="clients-search"] input, input[data-test="clients-search"]') as HTMLInputElement;
+      input.value = 'muster';
+      input.dispatchEvent(new Event('input', { bubbles: true }));
+    });
+    await expect(group(page, 'Z')).toHaveCount(0);
+    await search(page).fill('');
+    await expect(group(page, 'Z')).toHaveAttribute('open', '');
+    await expect(group(page, 'A')).not.toHaveAttribute('open', '');
+  });
+
   test('an email or PayPal email matches as typed, its dots kept', async ({ page }) => {
     const clients = book([], 40);
     clients[0] = { ...clients[0], name: 'Aylin Örnek', paypal_email: 'aylin.oe@example.test' };
