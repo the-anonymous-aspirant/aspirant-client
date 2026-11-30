@@ -279,7 +279,9 @@ test.describe('#10550 Add payers to your client book', () => {
     const button = page.locator('[data-test="clients-add-from-payments"]');
     await expect(button).toHaveText('Add from payments');
     await expect(button).toHaveClass(/btn--secondary/);
-    await expect(page.locator('[data-test="client-add"]')).toHaveClass(/btn--primary/);
+    // Both ways in are secondary: Clients has no primary (§3.173 Decision
+    // 40, system_3 #12285).
+    await expect(page.locator('[data-test="client-add"]')).toHaveClass(/btn--secondary/);
     await button.click();
     await expect(rows(page)).toHaveCount(3);
     for (let i = 0; i < 3; i++) await check(page, i).check();

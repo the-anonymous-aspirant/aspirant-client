@@ -85,7 +85,7 @@
   import { unsentGuard } from './unsentGuard.js';
   import PayerBookLine from './PayerBookLine.vue';
   import SuggestField from './SuggestField.vue';
-  import { looksLikeCardPaymentOrService, matchPayer, normalizeName } from './payerMatch.js';
+  import { looksLikeCardPaymentOrService, matchPayer, nameContains, normalizeName } from './payerMatch.js';
   import { addPayers, errorOf, formatDay, formatMoney } from './api.js';
   import { focusAfterRefusal } from './refusalFocus.js';
   import { refusalOf } from './refusals.js';
@@ -253,9 +253,8 @@
         return matchPayer(this.stateOf(row).name, this.clients);
       },
       optionsFor(typed) {
-        const q = normalizeName(typed);
         const names = this.clients.map((c) => c.name);
-        return q ? names.filter((n) => normalizeName(n).includes(q)) : names;
+        return names.filter((n) => nameContains(n, typed));
       },
       totalLine(row) {
         const totals = (row.totals || []).map((t) => formatMoney(t.cents, t.currency)).join(' + ');

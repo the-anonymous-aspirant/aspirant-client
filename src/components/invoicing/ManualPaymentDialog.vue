@@ -228,7 +228,7 @@
   import UnsentAsk from './UnsentAsk.vue';
   import { unsentGuard } from './unsentGuard.js';
   import { FIELD_HINTS } from './fieldHints.js';
-  import { matchPayer, normalizeName, tidyName } from './payerMatch.js';
+  import { matchPayer, nameContains, tidyName } from './payerMatch.js';
   import { historyLines } from './auditHistory.js';
   import { armedNow, pressTooSoon } from './armedPress.js';
   import {
@@ -398,9 +398,8 @@
       // Decision 2), not a plain substring match: accents, case and the
       // dropped punctuation marks never keep a real match out of the list.
       payerOptions() {
-        const q = normalizeName(this.form.sender_name);
         const names = this.clients.map((c) => c.name);
-        return q ? names.filter((n) => normalizeName(n).includes(q)) : names;
+        return names.filter((n) => nameContains(n, this.form.sender_name));
       },
       // §3.142 Decision 4, against the client book as loaded.
       payerMatch() {

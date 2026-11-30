@@ -322,6 +322,22 @@ export function safeSocialUrl(kind, url) {
   return typeof url === 'string' && url.startsWith(prefix) && url.length > prefix.length ? url : '';
 }
 
+// A client's email as a link to write to them (system_3 #12285; security,
+// c81313 on that task): "mailto:" and the address, each side of its last "@"
+// percent-encoded, so a "?", "&", "#" or "%" the address may legally hold
+// can add no header, subject or body. No query is ever added. null, shown as
+// plain text, for anything that is not one address: no "@", or nothing on
+// one side of it, or a control character or whitespace anywhere (a mail app
+// would decode an encoded line break back into its To: field). The safety
+// is the encoding's; it does not lean on the server's check of the address.
+const MAILTO_REFUSED = /[\u0000-\u0020\u007f]/;
+export function mailtoHref(email) {
+  if (typeof email !== 'string' || MAILTO_REFUSED.test(email)) return null;
+  const at = email.lastIndexOf('@');
+  if (at <= 0 || at === email.length - 1) return null;
+  return `mailto:${encodeURIComponent(email.slice(0, at))}@${encodeURIComponent(email.slice(at + 1))}`;
+}
+
 // An IBAN as a statement prints it, in groups of four, so it can be checked
 // against one (system_3 #12086). The server stores it without spaces and
 // strips them again on save; "" stays "".
