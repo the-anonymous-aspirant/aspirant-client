@@ -491,6 +491,17 @@
     justify-content: flex-end;
     align-items: center;
   }
+  /* A running flow's Cancel stacks under its Start below 768px, the width
+     at which the Flow column above takes its 16ch floor (system_3 #11008,
+     design c80712). Side by side, the two buttons widened the Actions
+     column of every row to about 197px. At 390 that pushed the newest runs
+     under the sticky name, so no row showed a run. */
+  @media (max-width: 767.98px) {
+    .row-actions {
+      flex-direction: column;
+      align-items: flex-end;
+    }
+  }
   .legend {
     margin-top: 1.5rem;
     font-size: 0.8rem;
