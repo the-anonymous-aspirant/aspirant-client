@@ -200,19 +200,28 @@
                of a line the card already has, so no card grows. It is part of
                the card's one tap, not a second door (§3.159 Decision 3); a
                screen reader and a keyboard are #11661's. -->
-          <span class="invoice-card__row">
-            <strong class="invoice-identity">{{ identityOf(row) }}</strong>
+          <span v-if="row.invoice_number" class="invoice-card__row">
+            <strong class="invoice-identity">{{ row.invoice_number }}</strong>
             <span class="invoice-card__end">
               <AspBadge :status="statusTone(row.status)">{{ statusLabel(row.status) }}</AspBadge>
               <span class="muted card-door" aria-hidden="true" data-test="card-door">Open</span>
             </span>
           </span>
-          <!-- A draft has no number yet, so its identity above is already its
-               client (identityOf): this line would only repeat it. -->
           <span v-if="row.invoice_number" class="invoice-card__client">{{ row.client_name || '—' }}</span>
+          <!-- A draft has no number, so its client leads, alone on the card's
+               full width, and the badge with the door word takes the next
+               line: a long name never shares its line with them (system_3
+               #12280, §3.173 Decision 33). -->
+          <template v-else>
+            <strong class="invoice-identity" data-test="draft-client">{{ identityOf(row) }}</strong>
+            <span class="invoice-card__row">
+              <AspBadge :status="statusTone(row.status)">{{ statusLabel(row.status) }}</AspBadge>
+              <span class="muted card-door" aria-hidden="true" data-test="card-door">Open</span>
+            </span>
+          </template>
           <span class="invoice-card__row">
             <span class="invoice-card__dates muted">{{ dateLineOf(row) }}</span>
-            <span class="amount nowrap">{{ formatMoney(row.total_cents, row.currency) }}</span>
+            <span class="amount nowrap" :class="{ 'total--cancelled': row.status === 'cancelled' }" data-test="invoice-total">{{ formatMoney(row.total_cents, row.currency) }}</span>
           </span>
         </button>
       </li>
@@ -240,16 +249,24 @@
             @update:model-value="toggle(row.id, $event)"
           />
         </span>
+        <!-- A row with no tick keeps the tick's height, so every row is one
+             height (system_3 #12280, §3.167's empty gutter). -->
+        <span v-else class="select-cell select-cell--empty" aria-hidden="true" data-test="select-gutter"></span>
       </template>
+      <!-- A draft has no number yet: "—", and "Draft" is its status badge
+           only; the client is in the Client column, once (§3.173 Decision
+           33, system_3 #12280). This amends #11021, which named a draft by
+           its client here; identityOf still names it for the door. -->
       <template #cell-invoice_number="{ row }">
-        <span class="invoice-identity">{{ identityOf(row) }}</span>
+        <span v-if="row.invoice_number" class="invoice-identity nowrap">{{ row.invoice_number }}</span>
+        <span v-else class="muted" data-test="draft-number">—</span>
       </template>
       <template #cell-status="{ row }">
         <AspBadge :status="statusTone(row.status)">{{ statusLabel(row.status) }}</AspBadge>
       </template>
       <template #cell-service="{ row }"><span class="nowrap">{{ serviceLabel(row) }}</span></template>
       <template #cell-issue_date="{ row }"><span class="nowrap">{{ formatDay(row.issue_date) || '—' }}</span></template>
-      <template #cell-total_cents="{ row }"><span class="nowrap">{{ formatMoney(row.total_cents, row.currency) }}</span></template>
+      <template #cell-total_cents="{ row }"><span class="nowrap" :class="{ 'total--cancelled': row.status === 'cancelled' }" data-test="invoice-total">{{ formatMoney(row.total_cents, row.currency) }}</span></template>
       <!-- The row's door, in the last column on every tab (§3.159 Decision
            3, system_3 #11501). "Open", not "Edit": an issued invoice opens
            read-only. The whole row still opens it too, so the button stops
@@ -391,22 +408,31 @@
           { value: '', label: 'All statuses' },
           ...Object.entries(STATUS_LABELS).map(([value, label]) => ({ value, label })),
         ],
-        // A fixed width on every column, the same in every group's table, so
-        // the columns line up from month to month (§3.145 Decision 6).
-        columns: [
-          { key: 'select', label: '', sortable: false, width: '2.5rem' },
-          { key: 'invoice_number', label: 'Number', width: '14%' },
-          { key: 'status', label: 'Status', width: '13%' },
-          { key: 'client_name', label: 'Client', width: '27%' },
-          { key: 'service', label: 'Work done', sortable: false, width: '19%' },
-          { key: 'issue_date', label: 'Issued', width: '13%' },
-          { key: 'total_cents', label: 'Total', align: 'right', width: '14%' },
-          // The row's door (§3.159 Decision 3, system_3 #11501).
-          { key: 'actions', label: '', sortable: false, align: 'right', width: '5.5rem' },
-        ],
       };
     },
     computed: {
+      // A fixed width on every column, the same in every group's table, so
+      // the columns line up from month to month (§3.145 Decision 6). Client
+      // is the identity and takes what the fixed columns leave; below its
+      // 24ch floor the design system shows its cards (§3.165 Decision 1).
+      // Total is the figure. Number fits the longest number in the whole
+      // book, not the rows shown, so a filter never moves it; 8ch at least.
+      // system_3 #12280, design ruling c81030.
+      columns() {
+        const book = this.allRows || this.rows;
+        const longest = book.reduce((n, r) => Math.max(n, String(r.invoice_number || '').length), 8);
+        return [
+          { key: 'select', label: '', sortable: false, role: 'select', width: '2.5rem' },
+          { key: 'invoice_number', label: 'Number', width: `calc(${longest}ch + 1.5rem)` },
+          { key: 'status', label: 'Status', width: '7rem' },
+          { key: 'client_name', label: 'Client', role: 'identity' },
+          { key: 'service', label: 'Work done', sortable: false, width: '12.5rem' },
+          { key: 'issue_date', label: 'Issued', width: '7.5rem' },
+          { key: 'total_cents', label: 'Total', align: 'right', role: 'figure', width: '7.5rem' },
+          // The row's door (§3.159 Decision 3, system_3 #11501).
+          { key: 'actions', label: '', sortable: false, align: 'right', width: '5.5rem' },
+        ];
+      },
       filtered() {
         return !!(this.month || this.status || this.issuedFrom || this.issuedTo || this.search.trim());
       },
@@ -769,10 +795,11 @@
         const to = formatDay(row.service_date_to);
         return to && to !== from ? `${from} – ${to}` : from || '—';
       },
-      // A draft has no number yet; naming it by its client (UX walk AM4,
-      // system_3 #11021) replaces one "Draft" of the two the row used to
-      // read (the other is the status badge), with a client the rare one
-      // missing both falls back to.
+      // A draft has no number yet, so it is named by its client (UX walk
+      // AM4, system_3 #11021), with "Draft" for the rare one missing both.
+      // The table's Number cell no longer shows it (a draft reads "—" there
+      // and its client sits in Client, system_3 #12280); it names the
+      // door's accessible name and leads the phone draft card.
       identityOf(row) {
         return row.invoice_number || row.client_name || 'Draft';
       },
@@ -961,6 +988,14 @@
     align-items: center;
   }
 
+  /* A row with no tick box holds the box's 44px, so a draft or cancelled
+     row is as tall as an issued one (system_3 #12280). */
+  .select-cell--empty {
+    min-width: 44px;
+    min-height: 44px;
+    vertical-align: middle;
+  }
+
   /* The row's last column: the door, flush with the row's right edge
      (§3.159 Decision 3). */
   .row-actions {
@@ -1133,6 +1168,13 @@
 
   .amount {
     font-variant-numeric: tabular-nums;
+  }
+
+  /* A cancelled invoice's total is not owed: muted and struck through, in
+     the table and on the card (system_3 #12280). */
+  .total--cancelled {
+    color: var(--text-muted);
+    text-decoration: line-through;
   }
 
   /* "Go to Export" scrolls the heading to the top; below 768px it clears

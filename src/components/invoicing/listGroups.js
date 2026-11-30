@@ -95,7 +95,10 @@ export const DRAFTS_GROUP = 'drafts';
 // Invoices grouped for the list (§3.145 Decision 1): a "Drafts" group first,
 // for rows with no issue date, then one group per month of the issue date,
 // newest month first, and newest first within a month. A cancelled invoice
-// keeps its issue date, so it stays in its month. Returns
+// keeps its issue date, so it stays in its month. Drafts run newest work
+// first (§3.173 Decision 33, system_3 #12280): by the work's first day, the
+// day that files it under its month (workMonth) and that "Work done" prints
+// first, then newest made first, and a draft with no work date last. Returns
 // `[{ key, label, rows }]`; `key` is "drafts" or "YYYY-MM".
 export function groupInvoicesByMonth(rows) {
   const drafts = [];
@@ -118,8 +121,21 @@ export function groupInvoicesByMonth(rows) {
   const groups = [...months.keys()]
     .sort((a, b) => (a < b ? 1 : a > b ? -1 : 0))
     .map((key) => ({ key, label: monthLabel(key), rows: months.get(key).sort(newestFirst) }));
-  if (drafts.length) groups.unshift({ key: DRAFTS_GROUP, label: 'Drafts', rows: drafts });
+  if (drafts.length) groups.unshift({ key: DRAFTS_GROUP, label: 'Drafts', rows: drafts.sort(newestWorkFirst) });
   return groups;
+}
+
+// A draft's first day of work, as workMonth reads it. '' when it has none,
+// which sorts it last.
+function firstWorkDay(row) {
+  return String(row.service_date_from || '').slice(0, 10);
+}
+
+function newestWorkFirst(a, b) {
+  const da = firstWorkDay(a);
+  const db = firstWorkDay(b);
+  if (da !== db) return da < db ? 1 : -1;
+  return (b.id || 0) - (a.id || 0);
 }
 
 // Rows grouped by the month of `dateOf(row)` (§3.145 Decision 1): newest month
