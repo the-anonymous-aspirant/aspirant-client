@@ -98,6 +98,7 @@
         :expenses="expenses"
         :clients="clients"
         :book-selection="book && book.selection"
+        :book-presets="book ? book.presets : []"
         :initial-filter="transactionsFilter"
         :generating="generating && reviewOrigin === 'transactions'"
         :generate-error="reviewOrigin === 'transactions' ? generateError : ''"

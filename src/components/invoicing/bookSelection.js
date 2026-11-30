@@ -32,6 +32,31 @@ export function selectionName(selection, presets) {
   return selection.changed ? `${preset.name} (changed)` : preset.name;
 }
 
+// What the Book does with a category Save is about to add (system_3 #12284,
+// §3.143 Decision 7, D2). `book` is { selection, presets } as the server
+// sent it, or null when it could not be read. Returns:
+//   null   the selection is unread: the dialog says nothing about the Book,
+//          neither that it counts the category nor that it does not;
+//   { counts: true }  the selection counts every expense (untouched Work
+//          only), so the new category counts too;
+//   { counts: false, name, afterSave }  the selection is a list, which
+//          counts only the categories ticked in it. `name` is how the line
+//          names it ("Quarterly", "Quarterly, changed", "Custom");
+//          `afterSave` is what a tick does, and how long it lasts.
+export function newCategoryInBook(book) {
+  if (!book || !book.selection) return null;
+  const { selection, presets = [] } = book;
+  if (selection.expense_all) return { counts: true };
+  const preset = presets.find((p) => p.id === selection.preset);
+  let name = 'Custom';
+  if (preset) name = selection.changed ? `${preset.name}, changed` : preset.name;
+  // A preset of zir own can be updated to keep the tick; choosing it again
+  // drops it. Work only cannot be updated, and choosing it again counts
+  // every expense anyway; a Custom selection has no preset to choose.
+  const keep = preset && !preset.builtin ? ' To keep it, update the preset.' : '';
+  return { counts: false, name, afterSave: `Counted while the Book's selection stays as it is.${keep}` };
+}
+
 // "a", "a or b", "a, b or c".
 function orList(items) {
   if (items.length <= 1) return items.join('');

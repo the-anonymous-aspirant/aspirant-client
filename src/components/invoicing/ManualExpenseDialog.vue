@@ -75,7 +75,20 @@
         >
           {{ categoryUnder.action.label }}
         </AspButton>
-        <p class="manual-form__hint" data-test="expense-category-hint">{{ categoryUnder.line }}</p>
+        <p class="manual-form__hint" data-test="expense-category-hint">{{ categoryLine }}</p>
+        <!-- A new category the Book's list would leave out (system_3 #12284):
+             the line says so and the tick offers to count it, saved with the
+             expense. Ticked, the line under it says how long that lasts. -->
+        <template v-if="offersCountInBook">
+          <AspCheckbox
+            v-model="countInBook"
+            label="Count it in the Book"
+            :disabled="saving"
+            class="category-field__count"
+            data-test="expense-count-in-book"
+          />
+          <p v-if="countInBook" class="manual-form__hint" data-test="expense-count-in-book-line">{{ bookForNew.afterSave }}</p>
+        </template>
         <p v-if="categoryError" class="manual-form__error" role="alert" data-test="expense-category-error">{{ categoryError }}</p>
       </div>
 
@@ -173,7 +186,7 @@
 </template>
 
 <script>
-  import { AspButton, AspInput, AspModal, AspSelect } from '@aspirant/design-system';
+  import { AspButton, AspCheckbox, AspInput, AspModal, AspSelect } from '@aspirant/design-system';
   import LineDescriptionInput from './LineDescriptionInput.vue';
   import ModalActions from './ModalActions.vue';
   import UnsentAsk from './UnsentAsk.vue';
@@ -181,6 +194,7 @@
   import { historyLines } from './auditHistory.js';
   import { armedNow, pressTooSoon } from './armedPress.js';
   import { categoryState, findCategory, namesWithOwn } from './expenseCategories.js';
+  import { newCategoryInBook } from './bookSelection.js';
   import {
     SOURCE_LABELS,
     centsFromEuros,
@@ -255,12 +269,15 @@
   // for change (aspirant-server invoicing_edit.go refuses the rest).
   export default {
     name: 'ManualExpenseDialog',
-    components: { AspButton, AspInput, AspModal, AspSelect, LineDescriptionInput, ModalActions, UnsentAsk },
+    components: { AspButton, AspCheckbox, AspInput, AspModal, AspSelect, LineDescriptionInput, ModalActions, UnsentAsk },
     mixins: [unsentGuard],
     props: {
       open: { type: Boolean, default: false },
       categories: { type: Array, default: () => [] },
       expense: { type: Object, default: null },
+      // What the Book counts, { selection, presets }, or null when it could
+      // not be read (system_3 #12284).
+      book: { type: Object, default: null },
     },
     // category-updated: a category Remove or Restore changed, as the server
     // now has it, for the page's list. categories-changed: a Save added or
@@ -281,6 +298,9 @@
         // action offers the removed one back (§3.161 Decision 4).
         justRemoved: '',
         justRemovedField: '',
+        // "Count it in the Book", for a new category the Book's list leaves
+        // out (system_3 #12284). Unticked until ze ticks it.
+        countInBook: false,
         categoryBusy: false,
         categoryError: '',
         history: [],
@@ -367,6 +387,22 @@
           justRemoved: this.form.category === this.justRemovedField ? this.justRemoved : '',
         });
       },
+      // What the Book does with the new category in the field, or null when
+      // there is none (bookSelection.js newCategoryInBook).
+      bookForNew() {
+        return this.categoryUnder.isNew ? newCategoryInBook(this.book) : null;
+      },
+      offersCountInBook() {
+        return !!this.bookForNew && !this.bookForNew.counts;
+      },
+      categoryLine() {
+        const line = this.categoryUnder.line;
+        return this.offersCountInBook ? `${line} The Book (${this.bookForNew.name}) does not count it yet.` : line;
+      },
+      // The tick is sent only while it is offered and ticked.
+      sendsCountInBook() {
+        return this.sendsNewCategory && this.offersCountInBook && this.countInBook;
+      },
       // Save sends the name as a new category only while the field holds it.
       sendsNewCategory() {
         return !!this.added && this.form.category === this.added;
@@ -410,6 +446,7 @@
       },
       'form.category'(value) {
         if (this.added && value !== this.added) this.added = '';
+        if (!this.added) this.countInBook = false;
         if (this.justRemoved && value !== this.justRemovedField) this.justRemoved = '';
         this.categoryError = '';
       },
@@ -422,6 +459,7 @@
           this.error = '';
           this.fieldErrors = noFieldErrors();
           this.added = '';
+          this.countInBook = false;
           this.justRemoved = '';
           this.justRemovedField = '';
           this.categoryError = '';
@@ -451,6 +489,7 @@
       },
       // The add row hands over the trimmed text; nothing is sent until Save.
       addCategory(name) {
+        if (name !== this.added) this.countInBook = false;
         this.added = name;
         this.form.category = name;
       },
@@ -521,6 +560,7 @@
         const patch = {};
         if (now.category !== was.category) patch.category = now.category;
         if (patch.category && this.sendsNewCategory) patch.create_category = true;
+        if (patch.create_category && this.sendsCountInBook) patch.count_in_book = true;
         if (now.note.trim() !== was.note) patch.note = now.note.trim();
         if (this.imported) return patch;
         if (now.paid_on !== was.paid_on) patch.paid_on = now.paid_on;
@@ -606,6 +646,8 @@
         this.saving = true;
         this.categoryError = '';
         const newCategory = this.sendsNewCategory;
+        const countIt = this.sendsCountInBook;
+        const afterSave = countIt ? this.bookForNew.afterSave : '';
         try {
           let expense;
           try {
@@ -614,6 +656,7 @@
               amount_cents: centsFromEuros(this.form.amount),
               category: this.form.category,
               ...(newCategory ? { create_category: true } : {}),
+              ...(countIt ? { count_in_book: true } : {}),
               payee: this.form.payee.trim(),
               reference: this.form.reference.trim(),
               note: this.form.note.trim(),
@@ -636,7 +679,7 @@
           // form never removes it again, and a second Save would make a twin.
           // So the dialog closes either way and the tab says what happened;
           // a receipt that failed is added from the expense's row.
-          const outcome = { receipt: 'none' };
+          const outcome = { receipt: 'none', ...(afterSave ? { counted: afterSave } : {}) };
           if (this.receiptFile) {
             try {
               await uploadExpenseReceipt(expense.id, this.receiptFile);

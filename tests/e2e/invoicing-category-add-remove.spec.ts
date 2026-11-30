@@ -17,7 +17,19 @@ interface Fake {
   nextCategoryId: number;
   // A Remove or Restore the server refuses, with this message.
   actionRefusal?: string;
+  // What the Book counts (system_3 #12284); untouched Work only when unset.
+  book?: Json;
+  // The Book's selection read answers this status instead.
+  bookStatus?: number;
 }
+
+const WORK_ONLY_PRESET = { id: 'work_only', name: 'Work only', builtin: true, income: ['paid_work'], expense_all: true, expense: [] };
+
+// Zir preset "Quarterly", counting Travel, selected as it is.
+const quarterly = (): Json => ({
+  selection: { preset: '7', changed: false, income: ['paid_work'], expense_all: false, expense: ['travel'] },
+  presets: [WORK_ONLY_PRESET, { id: '7', name: 'Quarterly', builtin: false, income: ['paid_work'], expense_all: false, expense: ['travel'] }],
+});
 
 const exp = (over: Json): Json => ({
   currency: 'EUR', payee: '', reference: '', note: '', removed_at: null, created_at: '2026-10-01T09:00:00Z', ...over,
@@ -67,7 +79,15 @@ function resolveCategory(fake: Fake, body: Json, current: string): { refusal?: J
     } else {
       fake.categories.splice(fake.categories.length - 1, 0, cat(fake.nextCategoryId++, body.category));
     }
+    // count_in_book ticks it in a list selection, in the same save; the
+    // preset is not changed, so the selection reads changed (#12284).
+    const sel = fake.book && fake.book.selection;
+    if (body.count_in_book && sel && !sel.expense_all && !sel.expense.includes(body.category)) {
+      sel.expense = [...sel.expense, body.category];
+      sel.changed = true;
+    }
     delete body.create_category;
+    delete body.count_in_book;
     return {};
   }
   const chosen = fake.categories.find((c) => c.name === body.category);
@@ -90,7 +110,10 @@ async function mock(page: Page, fake: Fake): Promise<void> {
     if (path === '/invoicing/expenses' && method === 'GET') return json(route, 200, { expenses: fake.expenses });
     if (path === '/invoicing/invoices' && method === 'GET') return json(route, 200, { invoices: [] });
     if (path === '/invoicing/audit-events') return json(route, 200, { events: [] });
-    if (path === '/invoicing/book/selection' && method === 'GET') return json(route, 200, { selection: { preset: 'work_only', changed: false, income: ['paid_work'], expense_all: true, expense: [] }, presets: [{ id: 'work_only', name: 'Work only', builtin: true, income: ['paid_work'], expense_all: true, expense: [] }] });
+    if (path === '/invoicing/book/selection' && method === 'GET') {
+      if (fake.bookStatus) return json(route, fake.bookStatus, { error: { code: 'server_error', message: 'The selection could not be read.' } });
+      return json(route, 200, fake.book || { selection: { preset: 'work_only', changed: false, income: ['paid_work'], expense_all: true, expense: [] }, presets: [WORK_ONLY_PRESET] });
+    }
     if (path === '/invoicing/expense-categories' && method === 'GET') return json(route, 200, { categories: fake.categories });
     let m = path.match(/^\/invoicing\/expense-categories\/(\d+)\/(remove|restore)$/);
     if (m && method === 'POST') {
@@ -413,4 +436,110 @@ test('#11580 the Book lists a removed category only while an expense still has i
   expect(listed).toContain('Frames');
   expect(listed).toContain('Studio snacks');
   expect(listed).not.toContain('Old prints');
+});
+
+test.describe('#12284 a new category the Book\'s list leaves out: the dialog says so and offers the tick', () => {
+  test.use({ viewport: { width: 390, height: 844 } });
+
+  const countBox = (dialog: Locator) => dialog.locator('[data-test="expense-count-in-book"]');
+  const countLine = (dialog: Locator) => dialog.locator('[data-test="expense-count-in-book-line"]');
+  const NEW_LINE = 'New category. Save adds it to your categories.';
+
+  async function newWithTyped(page: Page, name: string): Promise<Locator> {
+    const dialog = await openNew(page);
+    await dialog.locator('[data-test="expense-date"]').fill('2026-11-02');
+    await dialog.locator('[data-test="expense-amount"]').fill('8,50');
+    await addTyped(page, dialog, name);
+    return dialog;
+  }
+
+  const posted = (fake: Fake) => JSON.parse(fake.requests.find((r) => r.method === 'POST' && r.path === '/invoicing/expenses/manual')!.body);
+
+  test('saved unticked: the Book leaves the expense out and its row says so', async ({ page }) => {
+    const fake = newFake();
+    fake.book = quarterly();
+    await open(page, fake);
+    const dialog = await newWithTyped(page, 'Gig snacks');
+    await expect(hint(dialog)).toHaveText(`${NEW_LINE} The Book (Quarterly) does not count it yet.`);
+    await expect(countBox(dialog)).toBeVisible();
+    await expect(countBox(dialog).getByRole('checkbox', { name: 'Count it in the Book' })).not.toBeChecked();
+    await expect(countLine(dialog)).toHaveCount(0);
+
+    await dialog.locator('[data-test="expense-save"]').click();
+    await expect(dialog).toBeHidden();
+    expect(posted(fake)).not.toHaveProperty('count_in_book');
+    await expect(row(page, 'M-new-e').locator('[data-test="row-not-in-book"]')).toHaveText('Not in the Book');
+    await expect(page.locator('[data-test="manual-summary-counted"]')).toHaveCount(0);
+    expect(fake.book!.selection.expense).toEqual(['travel']);
+  });
+
+  test('saved ticked: the Book counts it, the selection reads changed, and the line says how long', async ({ page }) => {
+    const fake = newFake();
+    fake.book = quarterly();
+    await open(page, fake);
+    const dialog = await newWithTyped(page, 'Gig snacks');
+    await countBox(dialog).getByRole('checkbox', { name: 'Count it in the Book' }).check();
+    const after = "Counted while the Book's selection stays as it is. To keep it, update the preset.";
+    await expect(countLine(dialog)).toHaveText(after);
+
+    await dialog.locator('[data-test="expense-save"]').click();
+    await expect(dialog).toBeHidden();
+    expect(posted(fake)).toMatchObject({ category: 'Gig snacks', create_category: true, count_in_book: true });
+    await expect(row(page, 'M-new-e')).toContainText('Gig snacks');
+    await expect(row(page, 'M-new-e').locator('[data-test="row-not-in-book"]')).toHaveCount(0);
+    await expect(page.locator('[data-test="manual-summary-counted"]')).toHaveText(after);
+
+    await page.getByRole('tab', { name: 'Book' }).click();
+    await expect(page.locator('[data-test="book-counting-line"]')).toContainText('Counting with Quarterly (changed)');
+  });
+
+  test('a changed Work only names itself and has no preset to update; another category drops the tick', async ({ page }) => {
+    const fake = newFake();
+    fake.book = { selection: { preset: 'work_only', changed: true, income: ['paid_work', 'gift'], expense_all: false, expense: ['travel'] }, presets: [WORK_ONLY_PRESET] };
+    await open(page, fake);
+    const dialog = await newWithTyped(page, 'Gig snacks');
+    await expect(hint(dialog)).toHaveText(`${NEW_LINE} The Book (Work only, changed) does not count it yet.`);
+    await countBox(dialog).getByRole('checkbox', { name: 'Count it in the Book' }).check();
+    await expect(countLine(dialog)).toHaveText("Counted while the Book's selection stays as it is.");
+
+    // Another category ends the offer; the same name typed again starts unticked.
+    await choose(page, dialog, 'travel');
+    await expect(countBox(dialog)).toHaveCount(0);
+    await addTyped(page, dialog, 'Gig snacks');
+    await expect(countBox(dialog).getByRole('checkbox', { name: 'Count it in the Book' })).not.toBeChecked();
+    await cancel(page, dialog);
+  });
+
+  test('untouched Work only counts it already, and an unread selection says nothing about the Book', async ({ page }) => {
+    const fake = newFake();
+    await open(page, fake);
+    let dialog = await newWithTyped(page, 'Gig snacks');
+    await expect(hint(dialog)).toHaveText(NEW_LINE);
+    await expect(countBox(dialog)).toHaveCount(0);
+    await cancel(page, dialog);
+
+    const unread = newFake();
+    unread.bookStatus = 500;
+    await page.unrouteAll({ behavior: 'ignoreErrors' });
+    await open(page, unread);
+    dialog = await newWithTyped(page, 'Gig snacks');
+    await expect(hint(dialog)).toHaveText(NEW_LINE);
+    await expect(countBox(dialog)).toHaveCount(0);
+    await cancel(page, dialog);
+  });
+
+  test('an edit offers the same tick and sends it with the typed category', async ({ page }) => {
+    const fake = newFake();
+    fake.book = quarterly();
+    await open(page, fake);
+    const dialog = await openEdit(page, 'M-hand-e');
+    await addTyped(page, dialog, 'Gig snacks');
+    await expect(hint(dialog)).toHaveText(`${NEW_LINE} The Book (Quarterly) does not count it yet.`);
+    await countBox(dialog).getByRole('checkbox', { name: 'Count it in the Book' }).check();
+    await dialog.locator('[data-test="expense-save"]').click();
+    await expect(dialog).toBeHidden();
+    const patch = fake.requests.find((r) => r.method === 'PATCH')!;
+    expect(JSON.parse(patch.body)).toEqual({ category: 'Gig snacks', create_category: true, count_in_book: true });
+    await expect(row(page, 'M-hand-e').locator('[data-test="row-not-in-book"]')).toHaveCount(0);
+  });
 });
