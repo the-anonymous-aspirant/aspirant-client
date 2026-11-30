@@ -42,6 +42,13 @@
           <p v-if="spaceTransferSkipped(file)" class="n26-file__none n26-file__space-transfer" data-test="n26-file-space-transfer">
             {{ spaceTransferLine(spaceTransferSkipped(file)) }}
           </p>
+          <!-- A row of 0.00 moved no money: the server counts it and leaves
+               it out (system_3 #12271). The file names it as it names the
+               other two, so its rows add up (system_3 #12388, §3.130
+               Decision 1). -->
+          <p v-if="zeroAmountSkipped(file)" class="n26-file__none n26-file__zero-amount" data-test="n26-file-zero-amount">
+            {{ zeroAmountLine(zeroAmountSkipped(file)) }}
+          </p>
           <!-- A recognised statement that read no row at all. A month with
                no activity reads zero rows too, so this says what is known
                and what ze can check, in the empty line's muted style, not
@@ -52,7 +59,7 @@
               {{ ' ' }}<span data-test="n26-file-copy-kept">{{ copyKept(file) }}</span></template>
           </p>
           <p
-            v-else-if="!(file.candidates || []).length && !paypalSkipped(file) && !spaceTransferSkipped(file)"
+            v-else-if="!(file.candidates || []).length && !paypalSkipped(file) && !spaceTransferSkipped(file) && !zeroAmountSkipped(file)"
             class="n26-file__none"
             data-test="n26-file-empty"
           >
@@ -267,15 +274,22 @@
       },
       // Rows of 0.00 the server counted and left out (system_3 #12271).
       zeroAmountTotal() {
-        return this.files.reduce((n, file) => n + ((file.skipped && file.skipped.zero_amount) || 0), 0);
+        return this.files.reduce((n, file) => n + this.zeroAmountSkipped(file), 0);
       },
       nothingLine() {
         if (this.rows.length || this.expenseRows.length) return 'Nothing new to import: every row is already imported.';
-        if (this.paypalTotal && this.spaceTransferTotal) {
-          return 'Nothing to import: every row read is a transfer from PayPal or a move between your account and your Spaces.';
+        // Each kind of left-out row present, in the files' order: PayPal,
+        // Spaces, 0.00 (system_3 #12388 ruling 3).
+        const kinds = [
+          this.paypalTotal && 'a transfer from PayPal',
+          this.spaceTransferTotal && 'a move between your account and your Spaces',
+          this.zeroAmountTotal && 'a row of €0.00',
+        ].filter(Boolean);
+        if (kinds.length === 1 && this.paypalTotal) return 'Nothing to import: every payment read is a transfer from PayPal.';
+        if (kinds.length) {
+          const joined = kinds.length === 1 ? kinds[0] : `${kinds.slice(0, -1).join(', ')} or ${kinds[kinds.length - 1]}`;
+          return `Nothing to import: every row read is ${joined}.`;
         }
-        if (this.paypalTotal) return 'Nothing to import: every payment read is a transfer from PayPal.';
-        if (this.spaceTransferTotal) return 'Nothing to import: every row read is a move between your account and your Spaces.';
         return 'Nothing to import: no payment could be read from these files.';
       },
     },
@@ -343,6 +357,12 @@
           ? '1 move between your account and a Space left out: it is your own money, not a payment or an expense.'
           : `${n} moves between your account and your Spaces left out: they are your own money, not payments or expenses.`;
       },
+      zeroAmountSkipped(file) {
+        return (file.skipped && file.skipped.zero_amount) || 0;
+      },
+      zeroAmountLine(n) {
+        return n === 1 ? '1 row of €0.00 left out: it moved no money.' : `${n} rows of €0.00 left out: they moved no money.`;
+      },
       // A statement/Kontoaktivität file that read cleanly but found nothing
       // in either direction: distinct from a file that legitimately has
       // only outgoing rows (then "No incoming payments" already says so
@@ -354,7 +374,7 @@
           !(file.expense_candidates || []).length &&
           !this.paypalSkipped(file) &&
           !this.spaceTransferSkipped(file) &&
-          !(file.skipped && file.skipped.zero_amount)
+          !this.zeroAmountSkipped(file)
         );
       },
       // Name the stored payment a look-alike row matches, when it is loaded.

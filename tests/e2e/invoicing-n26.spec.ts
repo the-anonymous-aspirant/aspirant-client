@@ -1322,3 +1322,83 @@ test.describe('#12271 N26 import — the line adds up to every row of the file',
     await expectSummaryAddsUp(page);
   });
 });
+
+// A row of 0.00 is the third kind of left-out row: each file names it in the
+// muted line's form and place, after PayPal and Spaces, and the footer names
+// it when nothing is left to import because of it (system_3 #12388, §3.130
+// Decision 1).
+test.describe('#12388 N26 import dialog — a file names its rows of €0.00', () => {
+  test('a statement whose only row is 0.00 says so, is not called empty, and the footer names the rule', async ({ page }) => {
+    const fake = newFake();
+    fake.parsed['statement.pdf'] = { filename: 'statement.pdf', document_kind: 'n26_account_statement', candidates: [], skipped: { zero_amount: 1 } };
+    await open(page, fake);
+    await upload(page, ['statement.pdf']);
+
+    const file = page.locator('[data-test="n26-file"]').nth(0);
+    await expect(file.locator('[data-test="n26-file-zero-amount"]')).toHaveText('1 row of €0.00 left out: it moved no money.');
+    await expect(file.locator('[data-test="n26-file-zero-amount"]')).toHaveClass(/n26-file__none/);
+    await expect(file.locator('[data-test="n26-file-zero-amount"]')).not.toHaveAttribute('role', 'alert');
+    await expect(file.locator('[data-test="n26-file-empty"]')).toHaveCount(0);
+    await expect(file.locator('[data-test="n26-file-unreadable"]')).toHaveCount(0);
+    await expect(page.locator('[data-test="n26-confirm"]')).toHaveCount(0);
+    await expect(page.locator('[data-test="n26-nothing"]')).toHaveText('Nothing to import: every row read is a row of €0.00.');
+
+    await page.locator('[data-test="n26-close"]').click();
+    expect(confirmRequests(fake)).toHaveLength(0);
+    await expect(summary(page)).toHaveText('N26: read 1 row from 1 file: 0 imported, 0 already imported, 0 skipped, 1 row of €0.00 left out.');
+  });
+
+  test('a file with a payment and two rows of 0.00 lists the payment and names the rows after it', async ({ page }) => {
+    const fake = newFake();
+    fake.parsed['statement.pdf'] = {
+      filename: 'statement.pdf',
+      document_kind: 'n26_account_statement',
+      candidates: [statementRow(1)],
+      skipped: { zero_amount: 2 },
+    };
+    await open(page, fake);
+    await upload(page, ['statement.pdf']);
+
+    const file = page.locator('[data-test="n26-file"]').nth(0);
+    await expect(file.locator('[data-test="n26-row"]')).toHaveCount(1);
+    await expect(file.locator('[data-test="n26-file-zero-amount"]')).toHaveText('2 rows of €0.00 left out: they moved no money.');
+    await expect(file.locator('[data-test="n26-file-empty"]')).toHaveCount(0);
+    await expect(page.locator('[data-test="n26-nothing"]')).toHaveCount(0);
+
+    await page.locator('[data-test="n26-confirm"]').click();
+    await expect(page.locator('[data-test="n26-review"]')).toBeHidden();
+    await expect(summary(page)).toHaveText('N26: read 3 rows from 1 file: 1 imported, 0 already imported, 0 skipped, 2 rows of €0.00 left out.');
+    await expectSummaryAddsUp(page);
+  });
+
+  test('all three kinds left out: one line each, in order, and the footer names each kind', async ({ page }) => {
+    const fake = newFake();
+    fake.parsed['statement.pdf'] = {
+      filename: 'statement.pdf',
+      document_kind: 'n26_account_statement',
+      candidates: [],
+      skipped: { paypal_transfer: 1, space_transfer: 2, zero_amount: 1 },
+    };
+    await open(page, fake);
+    await upload(page, ['statement.pdf']);
+
+    const file = page.locator('[data-test="n26-file"]').nth(0);
+    await expect(file.locator('.n26-file__none')).toHaveText([
+      '1 transfer from PayPal left out: its payments come in through your PayPal import.',
+      '2 moves between your account and your Spaces left out: they are your own money, not payments or expenses.',
+      '1 row of €0.00 left out: it moved no money.',
+    ]);
+    await expect(page.locator('[data-test="n26-nothing"]')).toHaveText(
+      'Nothing to import: every row read is a transfer from PayPal, a move between your account and your Spaces or a row of €0.00.',
+    );
+  });
+
+  test('a row of 0.00 beside a transfer from PayPal: the footer names both', async ({ page }) => {
+    const fake = newFake();
+    fake.parsed['paypal.pdf'] = { filename: 'paypal.pdf', document_kind: 'n26_transfer_confirmation', skipped: { paypal_transfer: 1, zero_amount: 1 } };
+    await open(page, fake);
+    await upload(page, ['paypal.pdf']);
+
+    await expect(page.locator('[data-test="n26-nothing"]')).toHaveText('Nothing to import: every row read is a transfer from PayPal or a row of €0.00.');
+  });
+});
