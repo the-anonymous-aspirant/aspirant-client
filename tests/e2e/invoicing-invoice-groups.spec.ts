@@ -2,6 +2,14 @@ import { test, expect, type Page, type Route } from '@playwright/test';
 import { seedTrustedSessionAs, dismissMobileSidebarIfPresent } from './helpers/mockBackend';
 import { groupInvoicesByMonth } from '../../src/components/invoicing/listGroups.js';
 
+// Below 640px Status and the issue dates sit behind "More filters" (system_3
+// #12279 ruling 1); open it where it is drawn.
+async function openMoreFilters(page: Page): Promise<void> {
+  await page.locator('[data-test="more-filters"]').waitFor({ state: 'attached' });
+  const door = page.locator('[data-test="more-filters-summary"]');
+  if (await door.isVisible() && !(await page.locator('details.more-filters').evaluate((d) => (d as HTMLDetailsElement).open))) await door.click();
+}
+
 /** The invoice list folds by month, drafts first (design_conventions §3.145,
  *  system_3 #10622-A2 / #10818). The module half runs with no page. The page
  *  half uses an in-memory fake that applies the server's own filters (status,
@@ -165,6 +173,7 @@ test.describe('#10818 the invoice list folds by month', () => {
 
   test('a status filter opens every group too', async ({ page }) => {
     await open(page, newFake());
+    await openMoreFilters(page);
     await page.locator('[data-test="filter-status"]').click();
     await page.getByRole('option', { name: 'Issued', exact: true }).click();
     await expect(groups(page)).toHaveCount(3);

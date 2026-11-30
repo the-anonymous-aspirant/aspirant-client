@@ -2,6 +2,14 @@ import { test, expect, type Page, type Locator, type Route } from '@playwright/t
 import { seedTrustedSessionAs, dismissMobileSidebarIfPresent } from './helpers/mockBackend';
 import { openWaysIn } from './helpers/waysIn';
 
+// Below 640px Status and the issue dates sit behind "More filters" (system_3
+// #12279 ruling 1); open it where it is drawn.
+async function openMoreFilters(page: Page): Promise<void> {
+  await page.locator('[data-test="more-filters"]').waitFor({ state: 'attached' });
+  const door = page.locator('[data-test="more-filters-summary"]');
+  if (await door.isVisible() && !(await page.locator('details.more-filters').evaluate((d) => (d as HTMLDetailsElement).open))) await door.click();
+}
+
 /** Invoices app (system_3 #9968/#9965, operator c61550): "make sure that
  *  buttons like (Set category of selected rows), and banuberviesning
  *  (bank transfer) are big enough that we don't have text wrapping".
@@ -68,6 +76,7 @@ for (const width of [1440, 1024, 768, 700, 390]) {
       await page.getByRole('button', { name: 'Cancel', exact: true }).click();
 
       await page.getByRole('tab', { name: 'Invoices' }).click();
+      await openMoreFilters(page);
       const status = page.locator('.filter-field--status [role="combobox"]');
       await expect(status).toContainText('All statuses');
       expect(await lines(status), 'All statuses').toBe(1);
@@ -105,6 +114,7 @@ for (const width of [1440, 1024, 768, 700, 390]) {
     test('the Invoices filters sit in one row, or Client | Status above the date pair', async ({ page }) => {
       await open(page);
       await page.getByRole('tab', { name: 'Invoices' }).click();
+      await openMoreFilters(page);
       const top = async (sel: string) => Math.round((await page.locator(sel).boundingBox())!.y);
       const [search, status, from, until] = await Promise.all([
         top('[data-test="filter-search"]'), top('.filter-field--status [role="combobox"]'),

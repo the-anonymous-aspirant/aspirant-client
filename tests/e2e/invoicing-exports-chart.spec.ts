@@ -2,6 +2,14 @@ import { test, expect, type Page, type Route } from '@playwright/test';
 import { seedTrustedSessionAs, dismissMobileSidebarIfPresent } from './helpers/mockBackend';
 import { berlinMonthKey } from '../../src/components/invoicing/api.js';
 
+// Below 640px Status and the issue dates sit behind "More filters" (system_3
+// #12279 ruling 1); open it where it is drawn.
+async function openMoreFilters(page: Page): Promise<void> {
+  await page.locator('[data-test="more-filters"]').waitFor({ state: 'attached' });
+  const door = page.locator('[data-test="more-filters-summary"]');
+  if (await door.isVisible() && !(await page.locator('details.more-filters').evaluate((d) => (d as HTMLDetailsElement).open))) await door.click();
+}
+
 /** Invoices app, E3 (system_3 #8367-E3, #9897): the issued-invoices ZIP
  *  download (behind the §5 validation screen) and the invoices-per-month
  *  chart. Catch-all /api/ → 404 first. */
@@ -255,6 +263,7 @@ test.describe('#9948 Invoices app — the exports say what they hold', () => {
     fake.issued = mixed();
     await open(page, fake);
     await expect(page.locator('[data-test="export-csv-scope"]')).toContainText('3 invoices');
+    await openMoreFilters(page);
     await page.getByRole('combobox', { name: 'Status' }).click();
     await page.getByRole('option', { name: 'Draft' }).click();
     // Positive control: the list itself did filter down to the one draft.

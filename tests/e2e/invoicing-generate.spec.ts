@@ -2,6 +2,14 @@ import { test, expect, type Page, type Route } from '@playwright/test';
 import { seedTrustedSessionAs, dismissMobileSidebarIfPresent } from './helpers/mockBackend';
 import { candidateMonths, invoiceCandidates, openingMonth, uninvoicedCandidates } from '../../src/components/invoicing/listGroups.js';
 
+// Below 640px Status and the issue dates sit behind "More filters" (system_3
+// #12279 ruling 1); open it where it is drawn.
+async function openMoreFilters(page: Page): Promise<void> {
+  await page.locator('[data-test="more-filters"]').waitFor({ state: 'attached' });
+  const door = page.locator('[data-test="more-filters-summary"]');
+  if (await door.isVisible() && !(await page.locator('details.more-filters').evaluate((d) => (d as HTMLDetailsElement).open))) await door.click();
+}
+
 /** The month view on Invoices and the one-at-a-time review (system_3 #11505,
  *  epic #11497 items 1 and 2d; design_conventions §3.159 Decisions 4 and 5).
  *  A month picker leads the toolbar, "Generate invoices for {month}" drafts
@@ -399,6 +407,7 @@ test.describe('#12278 the month says which month, and nothing waiting is hidden'
 
   test('a filter with no search text says "these filters", in the month and everywhere', async ({ page }) => {
     await open(page, newFake());
+    await openMoreFilters(page);
     await page.getByRole('combobox', { name: 'Status' }).click();
     await page.getByRole('option', { name: 'Issued' }).click();
     await expect(page.locator('[data-test="invoices-filtered-elsewhere"]').getByRole('heading'))
@@ -1612,6 +1621,132 @@ test.describe('#12263 on a phone, the draft line stands under "As 1 invoice"', (
       await tickBox(page, 1).uncheck();
       await expect(barCaption(page)).toHaveText('The 2 selected are already on one draft. Open it from its “Draft” link.');
       await fits(page, height, 'all ticked on one draft');
+    });
+  }
+});
+
+// system_3 #12279: on a phone the filters set once wait behind "More filters",
+// and a selection says so where ze ticks. Design recommendations c80911.
+// The first card's top with "All months" at 390×844: 734 before on the
+// served build's data, 625 measured after on an e2e fake. 640, not the task's
+// 600, by design_agent's ruling c80962: 600 was set for an order the review
+// addendum withdrew (Generate stays first), and 640 leaves room for fonts
+// and wrapping without hiding a lost control (44px or more).
+const FIRST_CARD_TOP_MAX = 640;
+
+test.describe('#12279 Invoices on a phone: the first screen and the selection', () => {
+  const issuedNovember = (id: number, num: string, client = 'Galerie Nord') => ({
+    ...issuedSeptember(), id, client_name: client, invoice_number: num, number: Number(num.slice(5)),
+    issue_date: '2026-11-10T00:00:00Z', service_date_from: '2026-10-08T00:00:00Z', service_date_to: '2026-10-08T00:00:00Z', payment_ids: [],
+  });
+  const withIssued = () => {
+    const fake = newFake();
+    fake.invoices.push(issuedNovember(11, '2026-002'), issuedNovember(12, '2026-003', 'Studio Weiss'), issuedNovember(13, '2026-004'));
+    return fake;
+  };
+  const door = (page: Page) => page.locator('[data-test="more-filters-summary"]');
+  const namesLine = (page: Page) => page.locator('[data-test="more-filters-set"]');
+  const pageTop = (page: Page, sel: string) => page.locator(sel).first().evaluate((el) => el.getBoundingClientRect().top + window.scrollY);
+
+  test('at 390×844 Status and the dates wait behind a closed "More filters", and an invoice starts on the first screen', async ({ page }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    await open(page, withIssued());
+    await chooseMonth(page, 'All months');
+    await expect(door(page)).toHaveText('More filters');
+    await expect(page.getByRole('combobox', { name: 'Status' })).toBeHidden();
+    await expect(page.locator('[data-test="filter-from"]')).toBeHidden();
+    await expect(page.locator('[data-test="filter-search"]')).toBeVisible();
+    await expect(namesLine(page)).toHaveCount(0);
+    expect(await pageTop(page, '[data-test="invoice-row"]'), 'the first invoice card starts on the first screen').toBeLessThan(FIRST_CARD_TOP_MAX);
+  });
+
+  test('the door counts what it holds, each date as one, and names them while closed', async ({ page }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    let lastRead: string | null = null;
+    page.on('request', (r) => { if (r.method() === 'GET' && /\/api\/invoicing\/invoices(\?|$)/.test(r.url())) lastRead = r.url(); });
+    const fake = withIssued();
+    fake.invoices.push(draftInvoice(21, '2026-10-20'));
+    await open(page, fake);
+    await chooseMonth(page, 'All months');
+    // Counted in the DOM, not on screen: an older month's fold may be shut.
+    const draftRows = page.locator('[data-test="invoice-row"]').filter({ hasText: 'Draft' });
+    await expect(draftRows).not.toHaveCount(0);
+    await door(page).click();
+    await page.getByRole('combobox', { name: 'Status' }).click();
+    await page.getByRole('option', { name: 'Issued', exact: true }).click();
+    await expect(door(page)).toHaveText('More filters · 1 set');
+    await page.locator('[data-test="filter-from"]').fill('2026-11-01');
+    await expect(door(page)).toHaveText('More filters · 2 set');
+    // Open, the controls say it; the line would repeat them.
+    await expect(namesLine(page)).toHaveCount(0);
+    await door(page).click();
+    await expect(page.getByRole('combobox', { name: 'Status' })).toBeHidden();
+    await expect(namesLine(page)).toHaveText('Status: Issued · Issued from 2026-11-01');
+    // Closed, the filters still filter: the last read sent both, and the
+    // draft is gone from the list. (This file's fake filters by status and
+    // search, not by date, so the date is read off the request.)
+    expect(new URL(lastRead!).searchParams.get('status')).toBe('issued');
+    expect(new URL(lastRead!).searchParams.get('issued_from')).toBe('2026-11-01');
+    await expect(draftRows).toHaveCount(0);
+    await expect(page.locator('[data-test="invoice-row"]')).not.toHaveCount(0);
+    await door(page).click();
+    await expect(namesLine(page)).toHaveCount(0);
+  });
+
+  test('from 640px up there is no door: the filter row is as before', async ({ page, isMobile }) => {
+    test.skip(isMobile, 'a desktop width on a desktop browser');
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await open(page, withIssued());
+    await expect(door(page)).toHaveCount(0);
+    await expect(page.getByRole('combobox', { name: 'Status' })).toBeVisible();
+    await expect(page.locator('[data-test="filter-from"]')).toBeVisible();
+    await expect(namesLine(page)).toHaveCount(0);
+  });
+
+  for (const [width, height] of [[390, 844], [1440, 900]] as const) {
+    test(`at ${width} a selection says so beside Select all, and Go to Export lands on the one-PDF button`, async ({ page, isMobile }) => {
+      test.skip(isMobile && width > 640, 'a desktop width on a desktop browser');
+      await page.setViewportSize({ width, height });
+      await open(page, withIssued());
+      await chooseMonth(page, 'All months');
+      const line = page.locator('[data-test="selected-line"]');
+      await expect(line).toHaveCount(0);
+      for (const n of ['2026-002', '2026-003', '2026-004']) await page.getByRole('checkbox', { name: `Select invoice ${n}` }).check();
+      await expect(page.locator('[data-test="selected-count"]')).toHaveText('3 selected for one PDF');
+      // Inside the Select all row, and the count and its link on one line.
+      await expect(page.locator('[data-test="select-all-shown"] [data-test="selected-line"]')).toHaveCount(1);
+      const count = (await page.locator('[data-test="selected-count"]').boundingBox())!;
+      const go = (await page.locator('[data-test="go-to-export"]').boundingBox())!;
+      expect(Math.abs(count.y + count.height / 2 - (go.y + go.height / 2)), 'the count and its link share a line').toBeLessThan(8);
+      await page.locator('[data-test="go-to-export"]').click();
+      await expect(page.locator('[data-test="download-merged"]')).toBeFocused();
+      // Export is in view: its heading below the phone bar, the button on
+      // screen. (This page is short, so the heading cannot reach the top.)
+      const heading = (await page.locator('#export-heading').boundingBox())!;
+      const merged = (await page.locator('[data-test="download-merged"]').boundingBox())!;
+      expect(heading.y, 'Export\'s heading is in view, below the phone bar').toBeGreaterThanOrEqual(width < 768 ? 58 : 0);
+      expect(merged.y + merged.height, 'the one-PDF button is on screen').toBeLessThanOrEqual(height);
+      // Select all counts every issued row shown, and clearing it takes the
+      // line away. (How many are shown depends on which month folds are open.)
+      const selectAll = page.getByRole('checkbox', { name: /^Select all/ });
+      const shown = Number(/Select all (\d+) issued shown/.exec(await page.locator('[data-test="select-all-shown"]').innerText())![1]);
+      await selectAll.check();
+      await expect(page.locator('[data-test="selected-count"]')).toHaveText(`${shown} selected for one PDF`);
+      await selectAll.uncheck();
+      await expect(line).toHaveCount(0);
+    });
+
+    test(`at ${width} the three Export buttons are one width, ticked or not`, async ({ page, isMobile }) => {
+      test.skip(isMobile && width > 640, 'a desktop width on a desktop browser');
+      await page.setViewportSize({ width, height });
+      await open(page, withIssued());
+      await chooseMonth(page, 'All months');
+      const widths = () => page.evaluate(() => ['export-all-csv', 'export-zip', 'download-merged']
+        .map((t) => Math.round(document.querySelector(`[data-test="${t}"]`)!.getBoundingClientRect().width)));
+      expect(new Set(await widths()).size, `nothing ticked: ${await widths()}`).toBe(1);
+      await page.getByRole('checkbox', { name: 'Select invoice 2026-002' }).check();
+      await expect(page.locator('[data-test="download-merged"]')).toBeEnabled();
+      expect(new Set(await widths()).size, `one ticked: ${await widths()}`).toBe(1);
     });
   }
 });
