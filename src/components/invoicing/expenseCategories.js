@@ -46,7 +46,8 @@ const HINT = 'To add a category, type its name in the list.';
 //   justRemoved a category removed from this dialog while the expense is not
 //               saved with it; the field returned to `saved` and the action
 //               offers it back until the field changes ('' when none)
-// Returns { action: { kind, name, label, aria } | null, line }.
+// Returns { action: { kind, name, label, aria } | null, line }, and isNew
+// when Save adds the field's name as a new category (system_3 #12284).
 export function categoryState({ field, saved, categories, added, justRemoved }) {
   if (justRemoved) {
     return {
@@ -57,7 +58,7 @@ export function categoryState({ field, saved, categories, added, justRemoved }) 
   const category = findCategory(categories, field);
   if (added && field === added) {
     if (isRemoved(category)) return { action: null, line: 'You removed this category. Save restores it.' };
-    return { action: null, line: 'New category. Save adds it to your categories.' };
+    return { action: null, line: 'New category. Save adds it to your categories.', isNew: true };
   }
   if (!category || category.builtin) return { action: null, line: HINT };
   const name = category.name;

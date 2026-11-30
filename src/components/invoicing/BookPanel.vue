@@ -342,6 +342,7 @@
       v-model:open="expenseEditOpen"
       :expense="editExpense"
       :categories="expenseCategories"
+      :book="book"
       @changed="changed"
       @category-updated="onCategoryUpdated"
       @categories-changed="reloadExpenseCategories"

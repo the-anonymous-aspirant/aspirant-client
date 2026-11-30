@@ -174,6 +174,7 @@
         <template v-if="manualSummary.receipt === 'attached'">By hand: 1 expense added to your book, with its receipt.</template>
         <template v-else-if="manualSummary.receipt === 'failed'">By hand: 1 expense added to your book. Its receipt was not attached. {{ manualSummary.reason }} Add it with Receipt on the expense's row.</template>
         <template v-else>By hand: 1 expense added to your book.</template>
+        <span v-if="manualSummary.counted" data-test="manual-summary-counted">{{ ' ' }}{{ manualSummary.counted }}</span>
       </p>
       <p v-else class="summary__line">
         By hand: saved {{ formatMoney(manualSummary.gross_cents, manualSummary.currency) }}<template v-if="manualSummary.sender_name"> from {{ manualSummary.sender_name }}</template>.<template v-if="manualSummary.client_name">
@@ -715,6 +716,7 @@
     <ManualExpenseDialog
       v-model:open="expenseOpen"
       :categories="expenseCategories"
+      :book="bookForDialogs"
       @changed="onExpenseSaved"
       @category-updated="onCategoryUpdated"
       @categories-changed="loadExpenseCategories"
@@ -725,6 +727,7 @@
       v-model:open="expenseEditOpen"
       :expense="editExpense"
       :categories="expenseCategories"
+      :book="bookForDialogs"
       @changed="changed"
       @category-updated="onCategoryUpdated"
       @categories-changed="loadExpenseCategories"
@@ -829,6 +832,9 @@
       clients: { type: Array, required: true },
       // What the Book counts, for the "Not in the Book" flag; null unread.
       bookSelection: { type: Object, default: null },
+      // The presets, for the name the expense dialog gives the selection
+      // (system_3 #12284).
+      bookPresets: { type: Array, default: () => [] },
       // `{ direction, category }` to open on, from the Book's "Review them".
       initialFilter: { type: Object, default: null },
       // Generating from rows (system_3 #11506): the view makes the call and
@@ -984,6 +990,11 @@
       };
     },
     computed: {
+      // What the Book counts, for the expense dialogs, or null when it could
+      // not be read (system_3 #12284).
+      bookForDialogs() {
+        return this.bookSelection ? { selection: this.bookSelection, presets: this.bookPresets } : null;
+      },
       // Only rows the server marks removed: a list read without the removed
       // flag counts zero, whatever answered it.
       removedCount() {
@@ -2024,7 +2035,8 @@
         // The reason is a sentence of its own, full stop included
         // (system_3 #12300), so it is shown as it comes.
         const reason = String((outcome && outcome.reason) || 'The server gave no reason.');
-        this.manualSummary = { expense: true, receipt, reason };
+        const counted = (outcome && outcome.counted) || '';
+        this.manualSummary = { expense: true, receipt, reason, counted };
         this.changed();
       },
       onManualSaved({ payment, client }) {
