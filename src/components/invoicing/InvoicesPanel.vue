@@ -213,7 +213,7 @@
                line: a long name never shares its line with them (system_3
                #12280, §3.173 Decision 33). -->
           <template v-else>
-            <strong class="invoice-identity" data-test="draft-client">{{ identityOf(row) }}</strong>
+            <strong class="invoice-identity" data-test="draft-card-client">{{ identityOf(row) }}</strong>
             <span class="invoice-card__row">
               <AspBadge :status="statusTone(row.status)">{{ statusLabel(row.status) }}</AspBadge>
               <span class="muted card-door" aria-hidden="true" data-test="card-door">Open</span>

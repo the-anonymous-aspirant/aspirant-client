@@ -381,13 +381,34 @@ test.describe('#12280 the list rows: a draft has no number, one row height, draf
     expect(cancelled.color).not.toBe(live.color);
   });
 
+  test('on desktop the columns take the ruled widths, and where Client cannot keep its floor the cards show with the tick and Open', async ({ page }, testInfo) => {
+    test.skip(testInfo.project.name !== 'chromium', 'tables are the desktop layout; a phone shows cards');
+    const fake = newFake();
+    fake.invoices = [inv(9, 'draft', null, null, LONG), inv(3, 'cancelled', '2026-003', '2026-11-02'), inv(7, 'issued', '2026-007', '2026-11-18')];
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await open(page, fake);
+    // c81030: tick 2.5rem, Number 8ch + padding, Status 7rem, Work done
+    // 12.5rem, Issued and Total 7.5rem, the door 5.5rem; Client the rest.
+    const widths = await group(page, '2026-11').locator('thead th').evaluateAll((els) => els.map((e) => Math.round(e.getBoundingClientRect().width)));
+    expect([widths[0], widths[1], widths[2], widths[4], widths[5], widths[6], widths[7]]).toEqual([40, 80, 112, 200, 120, 120, 88]);
+    expect(widths[3]).toBeGreaterThanOrEqual(168);
+    await expect(group(page, '2026-11').locator('thead th').nth(3)).toHaveClass(/data-table__th--identity/);
+    // A 1024px viewport leaves Client under its 24ch floor: the cards.
+    await page.setViewportSize({ width: 1024, height: 900 });
+    await expect(page.locator('.data-table--cards').first()).toBeVisible();
+    await expect(row(page, 7).getByRole('checkbox', { name: 'Select invoice 2026-007' })).toBeVisible();
+    await expect(row(page, 7).locator('[data-test="invoice-open"]')).toBeVisible();
+    await expect(row(page, 9).locator('[data-test="invoice-open"]')).toHaveAttribute('aria-label', `Open ${LONG}`);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
+  });
+
   test('on a phone a draft card gives its client the top line, then the badge and the door, then the dates and amount', async ({ page }, testInfo) => {
     test.skip(testInfo.project.name !== 'mobile-safari', 'cards are the phone layout; desktop shows a table');
     const fake = newFake();
     fake.invoices = [inv(9, 'draft', null, null, LONG), inv(3, 'cancelled', '2026-003', '2026-11-02')];
     await open(page, fake);
     const card = row(page, 9);
-    const client = card.locator('[data-test="draft-client"]');
+    const client = card.locator('[data-test="draft-card-client"]');
     const badge = card.locator('.badge').first();
     const door = card.locator('[data-test="card-door"]');
     const amount = card.locator('[data-test="invoice-total"]');
