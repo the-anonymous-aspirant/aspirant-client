@@ -318,6 +318,57 @@ test.describe('/admin/browser-flows — native matrix', () => {
     expect(pageOverflows).toBe(false);
   });
 
+  // system_3 #11008 (design c80712): a running flow shows Start and Cancel.
+  // Side by side they widened the Actions column of every row, and at 390
+  // the newest runs then sat under the sticky name, so no row showed a run.
+  // Below 768px Cancel stacks under Start.
+  const RUNNING_FLOWS = [FLOWS[0], FLOWS[1], FLOWS[2]];
+  const RUNNING_RUNS = [RUNS[0], RUNS[1], RUNS[2], RUNS[3]]; // run-a3, flow-a's newest, is running
+
+  test('at 390 with a flow running: every row shows its newest run beside the name, Cancel under Start', async ({ page }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    seedBrowserFlows(RUNNING_FLOWS);
+    seedBrowserFlowRuns(RUNNING_RUNS);
+    await page.goto('/admin/browser-flows');
+    await dismissMobileSidebarIfPresent(page);
+    const start = page.locator('[data-test="trigger-flow-a"]');
+    const cancel = page.locator('[data-test="cancel-flow-a"]');
+    await expect(cancel).toBeVisible();
+    const overflowed = await strip(page).evaluate((el) => el.scrollWidth > el.clientWidth + 1);
+    expect(overflowed, 'fixture must actually overflow the strip, or this test proves nothing').toBe(true);
+
+    const stripRight = await strip(page).evaluate((el) => el.getBoundingClientRect().right);
+    for (const flow of RUNNING_FLOWS) {
+      const row = page.locator(`[data-test="flow-row-${flow.id}"]`);
+      const [nameRight, newest] = await Promise.all([
+        row.locator('td.flow-col').evaluate((el) => el.getBoundingClientRect().right),
+        row.locator('.cell').last().evaluate((el) => { const r = el.getBoundingClientRect(); return { left: r.left, right: r.right }; }),
+      ]);
+      expect(newest.left, `${flow.id}: the newest cell starts at or right of the sticky name`).toBeGreaterThanOrEqual(nameRight - 0.5);
+      expect(newest.right, `${flow.id}: the newest cell ends inside the strip`).toBeLessThanOrEqual(stripRight + 0.5);
+    }
+
+    const [s, c] = await Promise.all([start.boundingBox(), cancel.boundingBox()]);
+    expect(c!.y, 'Cancel sits under Start').toBeGreaterThanOrEqual(s!.y + s!.height - 0.5);
+    expect(c!.x + c!.width, 'Cancel is whole inside the strip').toBeLessThanOrEqual(stripRight + 0.5);
+    await expect(cancel).toBeInViewport({ ratio: 1 });
+    const pageOverflows = await page.evaluate(() => document.documentElement.scrollWidth > window.innerWidth + 1);
+    expect(pageOverflows).toBe(false);
+  });
+
+  test('at 1440 with a flow running: Start and Cancel stay side by side', async ({ page }) => {
+    await page.setViewportSize({ width: 1440, height: 900 });
+    seedBrowserFlows(RUNNING_FLOWS);
+    seedBrowserFlowRuns(RUNNING_RUNS);
+    await page.goto('/admin/browser-flows');
+    await dismissMobileSidebarIfPresent(page);
+    const cancel = page.locator('[data-test="cancel-flow-a"]');
+    await expect(cancel).toBeVisible();
+    const [s, c] = await Promise.all([page.locator('[data-test="trigger-flow-a"]').boundingBox(), cancel.boundingBox()]);
+    expect(Math.abs(c!.y - s!.y), 'one line').toBeLessThanOrEqual(1);
+    expect(c!.x, 'Cancel right of Start').toBeGreaterThan(s!.x + s!.width);
+  });
+
   test('at 768 the Flow column keeps its 14rem', async ({ page }) => {
     await page.setViewportSize({ width: 768, height: 1024 });
     seedBrowserFlows([FLOWS[0]]);
