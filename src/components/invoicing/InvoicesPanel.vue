@@ -68,8 +68,10 @@
     <!-- Drafts the chosen month leaves out are never hidden without a word
          (system_3 #12278 ruling 3): one line under the toolbar, above the
          list where they would be. A draft with no work date has no month, so
-         it is counted here. Not drawn when the count could not be read. -->
-    <p v-if="draftsElsewhere" class="elsewhere" data-test="drafts-elsewhere">
+         it is counted here. Not drawn when the count could not be read, nor
+         while a search or filter's empty state answers (design ruling c80875):
+         that state gives its own count and way out. -->
+    <p v-if="draftsElsewhere && !filterEmptyShown" class="elsewhere" data-test="drafts-elsewhere">
       {{ draftsElsewhereLine }}
       <AspButton variant="link" data-test="show-all-months" @click="showAllMonths">Show all months</AspButton>
     </p>
@@ -387,6 +389,11 @@
       },
       searchText() {
         return this.search.trim();
+      },
+      // One of ruling 4's two empty states is showing: the chosen month has
+      // nothing for a search or a filter beyond the month.
+      filterEmptyShown() {
+        return !this.loadError && this.monthReady && this.monthRows.length === 0 && this.filtered && !this.onlyMonthFilter;
       },
       // Drafts that are waiting but not in the chosen month, from the whole
       // invoice list (#12278 ruling 3, review point 4). 0 when it is not read.

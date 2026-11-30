@@ -408,6 +408,27 @@ test.describe('#12278 the month says which month, and nothing waiting is hidden'
     await expect(page.locator('[data-test="invoices-filtered-empty"]').getByRole('heading')).toHaveText('No invoices match these filters.');
   });
 
+  test('while a search or filter empty state answers, the drafts line is not drawn; clearing the search brings it back', async ({ page }) => {
+    // Design ruling c80875 on #12278: the empty state gives its own count and
+    // way out, so the screen offers one "Show all months", not two.
+    const fake = newFake();
+    fake.invoices.push(draftInvoice(20, '2026-08-04'), draftInvoice(21, null));
+    await open(page, fake);
+    await expect(monthPicker(page)).toContainText('October 2026');
+    await expect(elsewhere(page)).toHaveText('2 drafts are waiting in other months. Show all months');
+    const search = page.getByLabel('Search by client name');
+    await search.fill('galerie');
+    await expect(page.locator('[data-test="invoices-filtered-elsewhere"]')).toBeVisible();
+    await expect(elsewhere(page)).toHaveCount(0);
+    await expect(page.getByRole('button', { name: 'Show all months' })).toHaveCount(1);
+    await search.fill('');
+    await expect(elsewhere(page)).toHaveText('2 drafts are waiting in other months. Show all months');
+    // Nothing anywhere: still no line, whose button would lead to an empty list.
+    await search.fill('zebra');
+    await expect(page.locator('[data-test="invoices-filtered-empty"]')).toBeVisible();
+    await expect(elsewhere(page)).toHaveCount(0);
+  });
+
   test('the empty states say where paid work comes from, and what Generate makes', async ({ page }) => {
     await open(page, newFake());
     await expect(page.locator('[data-test="invoices-month-empty"]')).toContainText(
