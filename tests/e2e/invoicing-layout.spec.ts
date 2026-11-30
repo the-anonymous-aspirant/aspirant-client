@@ -285,7 +285,7 @@ test.describe('#8400 Invoices app layout (spec #8399, §3.114)', () => {
   // tab whose first block draws its own edge (Transactions' "Add or import",
   // Clients' "Add client") starts 4px under the strip, as c73520 set. A tab
   // whose first block is plain text (Invoices' "Work done in", the Book's
-  // "Counting with" sentence) starts 8px under it, so the text does not hang
+  // quarter line since #12283) starts 8px under it, so the text does not hang
   // off the strip. Pinned so a later trim cannot take the 8px back.
   for (const theme of ['light', 'dark'] as const) {
     test(`on a 390×844 phone each tab's first block sits 4px under the tabs, 8px where it is plain text, ${theme}`, async ({ page }) => {

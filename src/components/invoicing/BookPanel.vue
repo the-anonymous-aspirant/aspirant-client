@@ -8,10 +8,32 @@
     <p v-if="rowError" class="error" role="alert" data-test="book-error">{{ rowError }}</p>
     <p v-if="bookError" class="error" role="alert" data-test="book-selection-error">{{ bookError }}</p>
 
-    <!-- §3.143 Decision 8: what counts, said first, then where to change it. -->
+    <!-- The totals lead (system_3 #12283 ruling 1, S2: the answer is the
+         biggest and boldest thing on the page). The period line heads the
+         tab (UX walk AM6, system_3 #11023): "what did I earn this quarter,
+         and this year?" was three month sums added by hand, or the CSV. Same
+         counted rows, same sum, same inks as a month head. A period sum, not
+         the running total report 886 §2 rules out. Where the table renders,
+         In, Out and Result stand in three columns over the table's In, Out
+         and last columns; where the list is cards, each period is its label
+         line and its figures line (rulings 2 and 3, after review 6). -->
+    <section v-if="book && rows.length" class="period" aria-label="This quarter and the year so far" data-test="book-period">
+      <p v-for="p in periods" :key="p.key" class="period__line" :data-test="`book-period-${p.key}`">
+        <span class="period__label">{{ p.label }}</span>
+        <span class="month__totals period__totals">
+          <span class="in-amount" data-test="total-in">In {{ formatMoney(p.inCents) }}</span>
+          <span class="out-amount" data-test="total-out">Out {{ formatMoney(p.outCents) }}</span>
+          <span class="result" :class="{ negative: p.resultCents < 0 }" data-test="total-result">Result {{ formatSignedMoney(p.resultCents) }}</span>
+        </span>
+      </p>
+    </section>
+
+    <!-- §3.143 Decisions 7 and 8 as #12283 amends them (after review 3):
+         the totals, then what counts with "Review them", muted and small,
+         then where to change it. -->
     <section v-if="book" class="counting" aria-label="What the Book counts" data-test="book-counting">
       <p class="muted counting__line">
-        <span data-test="book-counting-line">{{ sentence }}</span>
+        <span data-test="book-counting-line">{{ tabSentence }}</span>
         <!-- A total never adds two currencies: rows in another currency are
              listed but not counted, and this says how many (system_3 #12258,
              design ack c76261). -->
@@ -24,15 +46,24 @@
       <details class="change" data-test="book-change" @toggle="onChangeToggle">
         <summary class="fold-summary" data-test="book-change-summary">Change what counts</summary>
         <div class="change__body">
-          <div class="change__preset full-select">
-            <AspSelect
-              :model-value="selection.preset"
-              :options="presetOptions"
-              label="Preset"
-              :disabled="saving"
-              data-test="book-preset"
-              @update:model-value="choosePreset"
-            />
+          <!-- Reset is a named button (system_3 #12283 ruling 5, after review
+               5): the select's current entry stays as a disabled option, and
+               it lists the presets ze can switch to. A Custom selection has
+               no preset to go back to. -->
+          <div class="change__preset">
+            <div class="full-select">
+              <AspSelect
+                :model-value="selection.preset"
+                :options="presetOptions"
+                label="Preset"
+                :disabled="saving"
+                data-test="book-preset"
+                @update:model-value="choosePreset"
+              />
+            </div>
+            <AspButton v-if="resetTo" variant="link" :disabled="saving" data-test="book-preset-reset" @click="choosePreset(resetTo.id)">
+              Reset to {{ resetTo.name }}
+            </AspButton>
           </div>
           <fieldset class="ticks" data-test="book-ticks-in">
             <legend>Money in</legend>
@@ -84,30 +115,16 @@
       </details>
     </section>
 
+    <!-- Two empty states (system_3 #12283 ruling 6, after review 4): with
+         no box ticked it says where to tick; otherwise §3.143 Decision 7's. -->
     <AspEmptyState
       v-if="book && rows.length === 0"
-      heading="Nothing counted yet"
-      message="Payments and expenses in the categories you count appear here, by month."
+      :heading="nothingTicked ? 'Nothing is counted' : 'Nothing counted yet'"
+      :message="nothingTicked ? 'Select a category under Change what counts.' : 'Payments and expenses in the categories you count appear here, by month.'"
       data-test="book-empty"
     />
 
     <template v-else-if="book">
-      <!-- The period line heads the months (UX walk AM6, system_3 #11023):
-           "what did I earn this quarter, and this year?" was three month sums
-           added by hand, or the CSV. Same counted rows, same sum, same inks
-           as a month head. A period sum, not the running total report 886 §2
-           rules out. -->
-      <section class="period" aria-label="This quarter and the year so far" data-test="book-period">
-        <p v-for="p in periods" :key="p.key" class="period__line" :data-test="`book-period-${p.key}`">
-          <span class="period__label">{{ p.label }}</span>
-          <span class="month__totals">
-            <span class="in-amount">In {{ formatMoney(p.inCents) }}</span>
-            <span class="out-amount">Out {{ formatMoney(p.outCents) }}</span>
-            <span class="result" :class="{ negative: p.resultCents < 0 }">Result {{ formatSignedMoney(p.resultCents) }}</span>
-          </span>
-        </p>
-      </section>
-
       <!-- §3.145: months newest first, each a fold. The summary is the month
            line, so a folded month still shows its In, Out and Result
            (Decision 4: the month's totals are its glance, and never fold).
@@ -131,9 +148,9 @@
         <summary class="fold-summary month__head" data-test="month-head">
           <h3 class="month__label">{{ month.label }}</h3>
           <span class="month__totals">
-            <span class="in-amount">In {{ formatMoney(month.inCents) }}</span>
-            <span class="out-amount">Out {{ formatMoney(month.outCents) }}</span>
-            <span class="result" :class="{ negative: month.resultCents < 0 }">Result {{ formatSignedMoney(month.resultCents) }}</span>
+            <span class="in-amount" data-test="total-in">In {{ formatMoney(month.inCents) }}</span>
+            <span class="out-amount" data-test="total-out">Out {{ formatMoney(month.outCents) }}</span>
+            <span class="result" :class="{ negative: month.resultCents < 0 }" data-test="total-result">Result {{ formatSignedMoney(month.resultCents) }}</span>
           </span>
         </summary>
 
@@ -359,7 +376,7 @@
   import { bookInvoice, expenseParts, newestFirst, paymentParts, receiptButtonLabel, rowName } from './ledgerRows.js';
   import { fillEmptyMonths, groupByMonth, landedRows, monthKey, monthLabel, openGroupKeys } from './listGroups.js';
   import { BOOK_PDF_BUTTON, NOT_COUNTED_ROW, bookPdfCaption, bookPdfDoc, bookPdfFileName } from './bookPdf.js';
-  import { INCOME_ORDER, WORK_ONLY, countableExpenseNames, countingSentence, countsInBook, selectionName } from './bookSelection.js';
+  import { INCOME_ORDER, WORK_ONLY, countableExpenseNames, countingSentence, countsInBook, nothingTicked, selectionName } from './bookSelection.js';
   import { stillListed, withCategory } from './expenseCategories.js';
 
   // The income-and-expenses book (system_3 #10414-C): payments and
@@ -471,9 +488,11 @@
         receiptOpen: false,
         receiptExpenseId: null,
         receiptExpenseLabel: '',
-        // "Change what counts": zir expense categories are read the first
-        // time it opens, never with the panel.
+        // Zir expense categories are read with the Book (system_3 #12283,
+        // after review 2): the counting line's "7 of your 12" needs its 12.
+        // A failed read is tried again when "Change what counts" opens.
         categoriesLoaded: false,
+        categoriesLoading: false,
         categoriesError: '',
         saving: false,
         selectionError: '',
@@ -541,8 +560,19 @@
       name() {
         return selectionName(this.selection, this.presets);
       },
+      // The Book PDF's sentence: every counted category by name (§3.159
+      // Decision 2's PDF clause; system_3 #12283, after review 1).
       sentence() {
         return countingSentence(this.selection, this.presets, CATEGORY_LABELS);
+      },
+      // The tab's: it counts once more than three are ticked, and lists
+      // until zir categories are read (system_3 #12283 ruling 4).
+      tabSentence() {
+        const listed = this.categoriesLoaded ? stillListed(this.expenseCategories, this.expenses).map((c) => c.name) : null;
+        return countingSentence(this.selection, this.presets, CATEGORY_LABELS, listed);
+      },
+      nothingTicked() {
+        return nothingTicked(this.selection);
       },
       // §3.143 Decision 7: only what the selection counts. Removed rows never
       // reach these lists (the server leaves them out).
@@ -572,15 +602,17 @@
       uncategorisedSentence() {
         return uncategorisedText(this.uncountedUncategorised);
       },
-      // The active preset reads "(changed)" once a tick differs from it; a
-      // selection whose preset was deleted reads "Custom".
+      // The current entry first, disabled: the preset's name, "(changed)"
+      // once a tick differs from it, or "Custom" when its preset was deleted.
+      // Then only the presets ze can switch to (system_3 #12283 ruling 5).
       presetOptions() {
-        const options = this.presets.map((p) => ({
-          value: p.id,
-          label: p.id === this.selection.preset && this.selection.changed ? `${p.name} (changed)` : p.name,
-        }));
-        if (!this.presets.some((p) => p.id === this.selection.preset)) options.unshift({ value: this.selection.preset, label: 'Custom', disabled: true });
-        return options;
+        const others = this.presets.filter((p) => p.id !== this.selection.preset).map((p) => ({ value: p.id, label: p.name }));
+        return [{ value: this.selection.preset, label: this.name, disabled: true }, ...others];
+      },
+      // The preset a changed selection goes back to; none for Custom.
+      resetTo() {
+        if (!this.selection || !this.selection.changed) return null;
+        return this.presets.find((p) => p.id === this.selection.preset) || null;
       },
       // A tick before zir categories are read would turn "every expense" into
       // none, so the ticks wait for them.
@@ -759,6 +791,7 @@
     mounted() {
       // Ready before the first press; a failure is reported by the press.
       loadPdfMake().catch(() => {});
+      this.loadCategories();
       this.narrowQuery = window.matchMedia('(max-width: 640px)');
       this.narrow = this.narrowQuery.matches;
       this.onNarrowChange = (e) => {
@@ -875,14 +908,20 @@
           // The next dialog open or "Change what counts" loads it again.
         }
       },
-      async onChangeToggle(event) {
-        if (!event.target.open || this.categoriesLoaded) return;
+      onChangeToggle(event) {
+        if (event.target.open && !this.categoriesLoaded) this.loadCategories();
+      },
+      async loadCategories() {
+        if (this.categoriesLoading) return;
+        this.categoriesLoading = true;
         try {
           this.expenseCategories = await listExpenseCategories();
           this.categoriesLoaded = true;
           this.categoriesError = '';
         } catch (err) {
           this.categoriesError = `Your expense categories could not be loaded: ${errorOf(err).message}`;
+        } finally {
+          this.categoriesLoading = false;
         }
       },
       // The expense categories that count, as a list: the server takes
@@ -1113,8 +1152,12 @@
     margin-bottom: var(--space-md);
   }
 
+  /* Muted and small, under the totals, wrapping at a reading width
+     (system_3 #12283 ruling 1). */
   .counting__line {
     margin: 0 0 var(--space-xs);
+    max-width: 70ch;
+    font-size: var(--text-sm);
   }
 
   .change__body {
@@ -1123,6 +1166,19 @@
     gap: var(--space-sm);
     padding: var(--space-sm) 0;
     max-width: 40rem;
+  }
+
+  /* "Reset to …" beside the select, on the trigger's line; it wraps under
+     the select only where the row has no room (#12283 ruling 5). */
+  .change__preset {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: flex-end;
+    gap: var(--space-2xs) var(--space-sm);
+  }
+
+  .change__preset :deep(.btn--link) {
+    min-height: 44px;
   }
 
   .ticks {
@@ -1217,11 +1273,13 @@
 
   /* The period line (#11023): this quarter and the year so far, above the
      months, in the month heads' own totals and inks. */
+  /* First on the tab (#12283), so no top margin: plain text starts 8px
+     under the tabs, as the counting line did (c73534 on #11020). */
   .period {
     display: flex;
     flex-direction: column;
     gap: var(--space-2xs);
-    margin: var(--space-sm) 0 var(--space-md);
+    margin: 0 0 var(--space-sm);
   }
 
   .period__line {
@@ -1243,6 +1301,55 @@
     margin: 0 0 0 auto;
     font-size: var(--text-sm);
     font-variant-numeric: tabular-nums;
+  }
+
+  /* The quarter's and the year's figures are as large as their labels, and
+     Result is in the heading weight everywhere (system_3 #12283 rulings 2
+     and 3). */
+  .period__totals {
+    font-size: inherit;
+  }
+
+  .month__totals .result {
+    font-weight: 600;
+  }
+
+  /* Where the list is cards, each period is its label line and its figures
+     line (ruling 3). The month heads keep their run (§3.145 Decision 4 as
+     #12283 amends it). */
+  .period__line {
+    flex-direction: column;
+    align-items: flex-start;
+  }
+
+  .period__totals {
+    margin: 0;
+  }
+
+  /* Where the table renders (from 640px, and only while the open months show
+     a table, not the design system's cards), In, Out and Result are three
+     right-aligned columns: In and Out over the table's In and Out, Result
+     over its last column, each inset by the cell's own padding. The same
+     three positions on the quarter line, the year line and every month head
+     (rulings 2 and 6, §3.145 Decision 4 as #12283 amends it). */
+  @media (min-width: 641px) {
+    .book-panel:not(:has(.month[open] .data-table--cards)) .period__line {
+      flex-direction: row;
+      align-items: baseline;
+    }
+
+    .book-panel:not(:has(.month[open] .data-table--cards)) .month__totals {
+      display: grid;
+      grid-template-columns: 7.5rem 7.5rem 12rem;
+      gap: 0;
+      margin-inline-start: auto;
+    }
+
+    .book-panel:not(:has(.month[open] .data-table--cards)) .month__totals > span {
+      justify-self: end;
+      padding-inline: var(--space-sm);
+      white-space: nowrap;
+    }
   }
 
   /* Income in the default ink (black is the operator's own choice, "in the
