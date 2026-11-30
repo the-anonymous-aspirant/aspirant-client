@@ -1,6 +1,14 @@
 import { test, expect, type Page, type Route } from '@playwright/test';
 import { seedTrustedSessionAs, dismissMobileSidebarIfPresent } from './helpers/mockBackend';
 
+// Below 640px Status and the issue dates sit behind "More filters" (system_3
+// #12279 ruling 1); open it where it is drawn.
+async function openMoreFilters(page: Page): Promise<void> {
+  await page.locator('[data-test="more-filters"]').waitFor({ state: 'attached' });
+  const door = page.locator('[data-test="more-filters-summary"]');
+  if (await door.isVisible() && !(await page.locator('details.more-filters').evaluate((d) => (d as HTMLDetailsElement).open))) await door.click();
+}
+
 /** Invoices app, D2 (system_3 #8367-D2): the review list with filters and
  *  search, the issued-invoice detail (PDF preview, payments, history), and
  *  exports behind the §5 validation screen. Catch-all /api/ → 404 first. */
@@ -80,6 +88,7 @@ test.describe('#8367 Invoices app — review list, detail, validated exports', (
   test('status, date and client filters are sent to the server and narrow the list', async ({ page }) => {
     const fake = newFake();
     await openInvoicesTab(page, fake);
+    await openMoreFilters(page);
 
     await page.getByRole('combobox', { name: 'Status' }).click();
     await page.getByRole('option', { name: 'Issued' }).click();

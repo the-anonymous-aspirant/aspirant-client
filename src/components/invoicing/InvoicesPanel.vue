@@ -46,6 +46,20 @@
         <span class="filter-field__caption" aria-hidden="true">Client</span>
         <AspInput v-model="search" type="search" placeholder="Search client" aria-label="Search by client name" data-test="filter-search" />
       </div>
+      <!-- Below 640px the filters set once go behind one door (system_3
+           #12279 ruling 1, §3.122 P6), so the list reaches the first screen;
+           the month and the client search stay out. Its summary counts what
+           is set, and while it is closed a line names them. At 640px and up
+           it is a plain wrapper with display: contents, so the row and its
+           wrapping rule (#9968) are as before. -->
+      <component
+        :is="narrow ? 'details' : 'div'"
+        class="more-filters"
+        :open="narrow ? moreOpen : undefined"
+        data-test="more-filters"
+        @toggle="onMoreToggle"
+      >
+      <summary v-if="narrow" class="fold-summary more-filters__summary" data-test="more-filters-summary">{{ moreFiltersLabel }}</summary>
       <div class="filter-field filter-field--status full-select">
         <span class="filter-field__caption" aria-hidden="true">Status</span>
         <AspSelect v-model="status" :options="statusOptions" aria-label="Status" data-test="filter-status" />
@@ -62,6 +76,8 @@
           <input v-model="issuedTo" type="date" data-test="filter-to" />
         </label>
       </div>
+      </component>
+      <p v-if="narrow && !moreOpen && moreFiltersSet.length" class="more-filters__set muted" data-test="more-filters-set">{{ moreFiltersSet.join(' · ') }}</p>
     </div>
     </div>
 
@@ -133,6 +149,13 @@
         :disabled="mergeDownloading"
         @update:model-value="selectAllShown"
       />
+      <!-- A selection says so where ze ticks (system_3 #12279 ruling 3). The
+           file stays in Export (§3.159 Decision 2); the link takes ze there.
+           The count and its link wrap as one unit. -->
+      <p v-if="selected.length" class="selected-line" data-test="selected-line">
+        <span data-test="selected-count">{{ selected.length }} selected for one PDF</span>
+        <AspButton variant="link" data-test="go-to-export" @click="goToExport">Go to Export</AspButton>
+      </p>
     </div>
     <!-- Says what the tick governs, where the ticking happens, rather than a
          statement about the list above it that the first rows contradict
@@ -361,6 +384,9 @@
         // (§3.17 R2). Dropped whenever the filter changes or clears, so
         // clearing it brings back zir state from before.
         filterOpen: {},
+        // The "More filters" door below 640px, closed on each visit
+        // (#12279; design recommendation c80911 items 3 and 4).
+        moreOpen: false,
         statusOptions: [
           { value: '', label: 'All statuses' },
           ...Object.entries(STATUS_LABELS).map(([value, label]) => ({ value, label })),
@@ -389,6 +415,21 @@
       },
       searchText() {
         return this.search.trim();
+      },
+      // What the door holds that is not at its default, one entry per field,
+      // so each date counts as one (c80911 items 1 and 2). A day goes through
+      // formatDay, the list's own issued-date spelling, so this line never
+      // writes a day differently from the rows under it (c80912 item 1).
+      moreFiltersSet() {
+        const set = [];
+        if (this.status) set.push(`Status: ${STATUS_LABELS[this.status] || this.status}`);
+        if (this.issuedFrom) set.push(`Issued from ${formatDay(this.issuedFrom)}`);
+        if (this.issuedTo) set.push(`Issued until ${formatDay(this.issuedTo)}`);
+        return set;
+      },
+      moreFiltersLabel() {
+        const n = this.moreFiltersSet.length;
+        return n ? `More filters · ${n} set` : 'More filters';
       },
       // One of ruling 4's two empty states is showing: the chosen month has
       // nothing for a search or a filter beyond the month.
@@ -589,6 +630,8 @@
         this.narrow = e.matches;
       };
       this.narrowQuery.addEventListener('change', this.onNarrowChange);
+      // A filter already set when the tab mounts lands visible.
+      if (this.moreFiltersSet.length) this.moreOpen = true;
     },
     beforeUnmount() {
       clearTimeout(this.searchTimer);
@@ -658,6 +701,17 @@
           const el = this.$el.querySelector(`[data-invoice-id="${moved[0].id}"]`);
           if (el) el.scrollIntoView({ block: 'nearest' });
         });
+      },
+      onMoreToggle(e) {
+        if (this.narrow) this.moreOpen = e.target.open;
+      },
+      // To Export, focus on the one action the selection is for (c80911
+      // item 6). Focus scrolls it in; the heading leads so its caption shows.
+      goToExport() {
+        const heading = this.$el.querySelector('#export-heading');
+        if (heading) heading.scrollIntoView({ block: 'start' });
+        const button = this.$el.querySelector('[data-test="download-merged"]');
+        if (button) button.focus({ preventScroll: true });
       },
       async load() {
         const params = {};
@@ -953,6 +1007,27 @@
 
   .select-all {
     margin: 0;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    column-gap: var(--space-md);
+    row-gap: var(--space-2xs);
+  }
+
+  /* The count and its link wrap as one unit (c80911 item 6): beside Select
+     all where they fit, on the row under it where they do not. */
+  .selected-line {
+    margin: 0;
+    display: inline-flex;
+    align-items: baseline;
+    gap: var(--space-sm);
+    white-space: nowrap;
+  }
+
+  /* At 640px and up the door is a plain wrapper that takes no box, so Status
+     and the dates stay items of the filter row (#9968). */
+  div.more-filters {
+    display: contents;
   }
 
   .invoice-cards {
@@ -1060,16 +1135,24 @@
     font-variant-numeric: tabular-nums;
   }
 
+  /* "Go to Export" scrolls the heading to the top; below 768px it clears
+     the fixed 58px phone bar (App.vue, #11664). */
   .export-group h3 {
     margin: 0 0 var(--space-sm);
+    scroll-margin-top: calc(var(--space-lg) - 10px + 44px + var(--space-sm));
   }
 
-  /* flex-start: a button with a caption under it is taller than a bare one,
-     and must not stretch its neighbours to match. */
+  /* The three files are one width in every state (system_3 #12279 ruling
+     4): equal tracks, each button filling its own, so no label or caption
+     sizes a button. Before, each sized to its label (178, 178, 234px at
+     1440), and on a phone the one-PDF button shrank to its shorter caption
+     once something was ticked (358 to 313px). The tracks wrap where three
+     do not fit. start: a button with a caption under it is taller than a
+     bare one, and must not stretch its neighbours to match. */
   .exports {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: flex-start;
+    display: grid;
+    grid-template-columns: repeat(auto-fill, 20rem);
+    align-items: start;
     gap: var(--space-sm);
   }
 
@@ -1077,9 +1160,12 @@
   .export {
     display: flex;
     flex-direction: column;
-    align-items: flex-start;
+    align-items: stretch;
     gap: var(--space-2xs);
-    max-width: 22rem;
+  }
+
+  .exports :deep(button) {
+    width: 100%;
   }
 
   .export__scope {
@@ -1108,8 +1194,45 @@
 
     .filter-field--search,
     .filter-field--status,
-    .filter-dates {
+    .filter-dates,
+    .more-filters,
+    .more-filters__set {
       grid-column: 1 / -1;
+    }
+
+    /* The door: a full-width secondary-button skin on the global
+       .fold-summary (44px, the turning caret), as Transactions' "Add or
+       import" (PaymentsPanel.vue). Open, it stacks what it holds, spaced by
+       margins: a details element's own display does not lay out its
+       content on every engine. */
+    details[open] > .more-filters__summary,
+    details.more-filters > .filter-field--status {
+      margin-bottom: var(--space-sm);
+    }
+
+    .more-filters__summary {
+      justify-content: center;
+      padding: var(--space-xs) var(--space-md);
+      border: 1px solid var(--border-subtle);
+      border-radius: var(--radius-md);
+      background: var(--surface-elevated);
+      color: var(--text-body);
+      font-weight: var(--font-weight-medium);
+    }
+
+    .more-filters__summary:hover {
+      border-color: var(--brand-primary);
+      color: var(--brand-primary-hover);
+    }
+
+    .more-filters__summary:focus-visible {
+      outline: none;
+      box-shadow: var(--shadow-focus);
+    }
+
+    .more-filters__set {
+      margin: 0;
+      font-size: var(--text-sm);
     }
 
     .filter-field--status {
@@ -1117,16 +1240,7 @@
     }
 
     .exports {
-      flex-direction: column;
-    }
-
-    .export {
-      align-items: stretch;
-      max-width: none;
-    }
-
-    .exports :deep(button) {
-      width: 100%;
+      grid-template-columns: 1fr;
     }
   }
 </style>
