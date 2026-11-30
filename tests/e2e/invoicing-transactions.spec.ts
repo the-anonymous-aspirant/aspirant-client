@@ -1022,3 +1022,246 @@ test.describe('#11020 Transactions says which payments are not invoiced', () => 
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
   });
 });
+
+// system_3 #12286 (review #11498 W1-7, D1-1, D2-7, D2-8, D1-9; design
+// rulings c81378, c81385 and c81392): the selection bar says what Flowah can do with
+// the ticked rows, in its buttons' words, without covering the list. Each
+// reason stands under its own control; below 640px an invoice row no button
+// can act from is not drawn, a selection of both kinds keeps Set category's
+// caption alone, the pair has no lead line, and an armed Remove hides every
+// reason line. From 640px the hints reserve two lines, so a tick never moves
+// the list.
+test.describe('#12286 the selection bar on Transactions', () => {
+  // mixedFake with two Paid-work payments not yet invoiced.
+  const barFake = () => {
+    const f = mixedFake();
+    f.payments.push(
+      pay({
+        id: 5, transaction_id: 'PP-P5', source: 'paypal', entry: 'import', paid_on: '2026-10-20T00:00:00Z',
+        created_at: '2026-10-21T09:00:00Z', sender_name: 'Tomasz Zielinski', note: 'Poster', category: 'paid_work', client_id: 1, gross_cents: 20000,
+      }),
+      pay({
+        id: 6, transaction_id: 'PP-P6', source: 'paypal', entry: 'import', paid_on: '2026-10-22T00:00:00Z',
+        created_at: '2026-10-23T09:00:00Z', sender_name: 'Lena Maier', note: 'Logo', category: 'paid_work', client_id: 1, gross_cents: 30000,
+      }),
+    );
+    return f;
+  };
+  // With a Paid-work payment in US dollars: Create is held by #12258's line.
+  const dollarFake = () => {
+    const f = barFake();
+    f.payments.push(pay({
+      id: 10, transaction_id: 'PP-P10', source: 'paypal', entry: 'import', paid_on: '2026-10-26T00:00:00Z', currency: 'USD',
+      created_at: '2026-10-27T09:00:00Z', sender_name: 'Studio Esempio', note: 'Cover', category: 'paid_work', client_id: 1, gross_cents: 15000,
+    }));
+    return f;
+  };
+  const bar = (page: Page) => page.locator('[data-test="selection-bar"]');
+  const createInvoice = (page: Page) => page.locator('[data-test="create-invoice"]');
+  const generate = (page: Page) => page.locator('[data-test="generate-selected"]');
+  const lead = (page: Page) => page.locator('[data-test="bar-pair-lead"]');
+  const hint = (page: Page, id: string) => page.locator(`[data-test="${id}"]`);
+  // Every reason line and the lead, as "data-test=text", in the order drawn.
+  const lines = (page: Page) =>
+    page.locator('.create__hints p, [data-test="bar-pair-lead"]').evaluateAll((els) => els.map((e) => `${e.getAttribute('data-test')}=${(e.textContent || '').trim()}`));
+  const tickAll = async (page: Page, ids: string[]) => {
+    if (ids.length === 0) await page.locator('[data-test="select-all-shown"]').getByRole('checkbox').check();
+    for (const id of ids) await select(page, id).check();
+  };
+  const SET_CATEGORY = 'set-category-hint=Choose only money in or only money out to set a category';
+
+  // The states of the task and of the rulings, with what the phone bar says.
+  // No ids is Select all: five payments (two of them not Paid work) and three
+  // expenses. The top bar is a fixed 58px over the bar (task acceptance).
+  // `held` is a line that says why a drawn button does not act, or what a
+  // press will also do: the cap binds the bar without it (c81392 item 2).
+  const STATES: { name: string; ids: string[]; arm?: boolean; fake?: () => Fake; held?: string; phone: string[] }[] = [
+    { name: 'one payment', ids: ['PP-P5'], phone: [] },
+    { name: 'one expense', ids: ['M-e2'], phone: [] },
+    { name: 'three, one not Paid work', ids: ['PP-P5', 'PP-P6', 'M-p3'], phone: ['create-invoice-hint=1 of the 3 selected is not Paid work: Oma Esempio, €50.00. Deselect it to invoice these.'] },
+    { name: 'a payment and an expense', ids: ['PP-P5', 'M-e2'], phone: [SET_CATEGORY] },
+    { name: 'Select all', ids: [], phone: [SET_CATEGORY] },
+    { name: 'a payment and an expense, Remove armed', ids: ['PP-P5', 'M-e2'], arm: true, phone: [] },
+    { name: 'two Paid work', ids: ['PP-P5', 'PP-P6'], phone: [] },
+    {
+      name: 'three Paid work, one on a draft', ids: ['PP-P5', 'PP-P6', 'PP-P2'], held: 'create-invoice-hint',
+      phone: ['create-invoice-hint=1 of the 3 is on a draft. For 1 invoice, delete that draft from its “Draft” link.'],
+    },
+    {
+      name: 'three Paid work, one on a draft, Remove armed', ids: ['PP-P5', 'PP-P6', 'PP-P2'], arm: true, held: 'bulk-remove-consequence',
+      phone: ['bulk-remove-consequence=1 of them is also taken off its draft invoice.'],
+    },
+    {
+      name: 'two Paid work in two currencies', ids: ['PP-P5', 'PP-P10'], fake: dollarFake, held: 'create-currency-hint',
+      phone: ['create-currency-hint=The 2 selected are in different currencies (€ and US$), so they cannot go on one invoice.'],
+    },
+  ];
+  // A line's block in the bar's column: its box, its margins and the bar's
+  // gap above it; and its count of line boxes.
+  const block = (page: Page, id: string) =>
+    hint(page, id).evaluate((el) => {
+      const cs = getComputedStyle(el);
+      const gap = parseFloat(getComputedStyle(el.closest('[data-test="selection-bar"]')!).rowGap) || 0;
+      const range = document.createRange();
+      range.selectNodeContents(el);
+      const lines = new Set([...range.getClientRects()].map((r) => Math.round(r.top))).size;
+      return { height: el.getBoundingClientRect().height + parseFloat(cs.marginTop) + parseFloat(cs.marginBottom) + gap, lines };
+    });
+
+  for (const [width, height] of [[390, 844], [360, 740]] as const) {
+    // One test per state: a short test per state keeps WebKit inside its
+    // timeout, and a failure names its state.
+    for (const state of STATES) test(`at ${width}×${height}, ${state.name}: the bar and the top bar stay within a quarter of the screen, a held button's reason aside`, async ({ page }) => {
+      await page.setViewportSize({ width, height });
+      const cap = Math.floor(height / 4);
+      await open(page, (state.fake ?? barFake)());
+      await openAllMonths(page);
+      await tickAll(page, state.ids);
+      if (state.arm) await bulkRemove(page).click();
+      await expect(bar(page)).toBeVisible();
+      await expect.poll(() => lines(page), state.name).toEqual(state.phone);
+      // No lead line over the pair at any phone width (c81392 item 1).
+      await expect(lead(page)).toHaveCount(0);
+      const covered = (await bar(page).boundingBox())!.height + 58;
+      let bound = covered;
+      let note = '';
+      if (state.held) {
+        const held = await block(page, state.held);
+        expect(held.lines, `${state.name}: the held line is at most two lines`).toBeLessThanOrEqual(2);
+        bound = covered - held.height;
+        note = `, without its ${held.lines}-line reason ${Math.round(bound * 10) / 10}`;
+      }
+      console.log(`#12286 ${width}x${height} ${state.name}: bar + 58 = ${Math.round(covered * 10) / 10}${note} (cap ${cap})`);
+      test.info().annotations.push({ type: 'bar-height', description: `${width}×${height} ${state.name}: bar + 58 = ${Math.round(covered * 10) / 10}${note} (cap ${cap})` });
+      expect(bound, `${state.name}: bar + top bar${state.held ? ', less the held line' : ''}`).toBeLessThanOrEqual(cap);
+      expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth), state.name).toBe(true);
+    });
+  }
+
+  test('on a phone, an invoice row no button can act from is not drawn, and Set category\'s reason is its own', async ({ page }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    await open(page, barFake());
+    await openAllMonths(page);
+    // One payment: the primary alone, no lead line.
+    await select(page, 'PP-P5').check();
+    await expect(generate(page)).toHaveText('Generate invoice');
+    await expect(createInvoice(page)).toHaveCount(0);
+    await expect(lead(page)).toHaveCount(0);
+    // A row that is not Paid work: no button can act, so neither is drawn,
+    // and the reason uses the phone's words.
+    await select(page, 'M-p3').check();
+    await expect(generate(page)).toHaveCount(0);
+    await expect(createInvoice(page)).toHaveCount(0);
+    await expect(lead(page)).toHaveCount(0);
+    await expect(hint(page, 'create-invoice-hint')).toHaveText('1 of the 2 selected is not Paid work: Oma Esempio, €50.00. Deselect it to invoice these.');
+    // Deselecting it brings the row back on the same tick.
+    await select(page, 'M-p3').uncheck();
+    await expect(generate(page)).toHaveText('Generate invoice');
+    await expect(hint(page, 'create-invoice-hint')).toHaveCount(0);
+    // An expense makes it a selection of both kinds: Set category's caption
+    // alone, pointed at by the trigger (c81385).
+    await select(page, 'M-e2').check();
+    await expect(hint(page, 'set-category-hint')).toHaveText('Choose only money in or only money out to set a category');
+    await expect(bulkCategory(page)).toHaveAttribute('aria-describedby', 'set-category-hint');
+    await expect(hint(page, 'create-invoice-hint')).toHaveCount(0);
+    await expect(generate(page)).toHaveCount(0);
+    // Remove armed: no reason line; disarmed, the caption is back.
+    await bulkRemove(page).click();
+    await expect(page.locator('.create__hints p')).toHaveCount(0);
+    await select(page, 'M-e2').uncheck();
+    await expect(bulkRemove(page)).toHaveText('Remove (1)');
+    await select(page, 'M-e2').check();
+    await expect(hint(page, 'set-category-hint')).toBeVisible();
+  });
+
+  test('from 640px the buttons stay, each reason in the desktop\'s words, and no tick moves the first row', async ({ page, isMobile }) => {
+    test.skip(isMobile, 'a desktop width');
+    test.setTimeout(120_000);
+    await page.setViewportSize({ width: 1440, height: 900 });
+    const desktop: Record<string, string[]> = {
+      'one payment': [],
+      'one expense': ['create-invoice-hint=This transaction is money out. Only Paid work can be invoiced.'],
+      'three, one not Paid work': ['create-invoice-hint=1 of the 3 selected is not Paid work: Oma Esempio, €50.00. Deselect it to create or generate invoices.'],
+      'a payment and an expense': [SET_CATEGORY, 'create-invoice-hint=1 of the 2 selected is not Paid work: Deutsche Bahn, -€89.00. Deselect it to create or generate invoices.'],
+      'Select all': [SET_CATEGORY, 'create-invoice-hint=5 of the 8 selected are not Paid work. Deselect them to create or generate invoices.'],
+      'a payment and an expense, Remove armed': [SET_CATEGORY, 'create-invoice-hint=1 of the 2 selected is not Paid work: Deutsche Bahn, -€89.00. Deselect it to create or generate invoices.'],
+      'two Paid work': ['generate-pair-hint=Generate makes one invoice per payment. Create invoice puts all 2 on one.'],
+      'three Paid work, one on a draft': ['create-invoice-hint=1 of the 3 selected is already on a draft. To put them on one invoice, delete that draft first: open it from that payment\'s “Draft” link.'],
+      'three Paid work, one on a draft, Remove armed': [
+        'bulk-remove-consequence=1 of them is also taken off its draft invoice.',
+        'create-invoice-hint=1 of the 3 selected is already on a draft. To put them on one invoice, delete that draft first: open it from that payment\'s “Draft” link.',
+      ],
+      'two Paid work in two currencies': ['create-currency-hint=The 2 selected are in different currencies (€ and US$), so they cannot go on one invoice.'],
+    };
+    for (const state of STATES) {
+      await open(page, (state.fake ?? barFake)());
+      await openAllMonths(page);
+      const first = page.locator(ROWS).first();
+      const before = (await first.boundingBox())!.y;
+      await tickAll(page, state.ids);
+      if (state.arm) await bulkRemove(page).click();
+      await expect.poll(() => lines(page), state.name).toEqual(desktop[state.name]);
+      expect(Math.abs((await first.boundingBox())!.y - before), `${state.name}: the first row stays`).toBeLessThanOrEqual(1);
+      if (state.name === 'one payment') {
+        // One payment: the primary alone, with no line (ruling 5; c81378 item 6).
+        await expect(generate(page)).toHaveText('Generate invoice');
+        await expect(createInvoice(page)).toHaveCount(0);
+      } else {
+        // Drawn, held or not, from 640px (§3.129 Decision 2).
+        await expect(createInvoice(page)).toBeVisible();
+      }
+    }
+    // Not asserted (c81378): a selection of both kinds holding a payment on a
+    // draft, with Remove armed, draws three lines. Its height is reported.
+    await open(page, barFake());
+    await openAllMonths(page);
+    const first = page.locator(ROWS).first();
+    const before = (await first.boundingBox())!.y;
+    await tickAll(page, ['PP-P2', 'M-e2']);
+    await bulkRemove(page).click();
+    await expect(hint(page, 'bulk-remove-consequence')).toBeVisible();
+    const moved = Math.round((await first.boundingBox())!.y - before);
+    test.info().annotations.push({ type: 'first-row', description: `1440 a draft payment and an expense, Remove armed: ${(await lines(page)).length} lines, the first row moved ${moved}px` });
+  });
+
+  test('from 640px a selection that holds no payment, and one payment that is not Paid work, say why in one sentence', async ({ page, isMobile }) => {
+    test.skip(isMobile, 'a desktop width');
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await open(page, barFake());
+    await openAllMonths(page);
+    await select(page, 'M-e2').check();
+    await select(page, 'N26-E3').check();
+    await expect(hint(page, 'create-invoice-hint')).toHaveText('The 2 selected are money out. Only Paid work can be invoiced.');
+    await expect(createInvoice(page)).toBeDisabled();
+    await expect(generate(page)).toBeDisabled();
+    await select(page, 'M-e2').uncheck();
+    await select(page, 'N26-E3').uncheck();
+    // "1 of the 1" is retired for every one-row selection (c81378 item 5).
+    await select(page, 'M-p3').check();
+    await expect(hint(page, 'create-invoice-hint')).toHaveText('This payment is not Paid work. Set its category to Paid work to invoice it.');
+  });
+
+  test('the reason names a row as the list does: no name gives the amount and day, a long name is cut', async ({ page }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    const f = barFake();
+    f.payments.push(
+      pay({
+        id: 8, transaction_id: 'M-p8', source: 'manual', entry: 'manual', method: 'cash', paid_on: '2026-10-24T00:00:00Z',
+        created_at: '2026-10-24T18:00:00Z', sender_name: '', note: '', category: 'gift', gross_cents: 20000,
+      }),
+      pay({
+        id: 9, transaction_id: 'M-p9', source: 'manual', entry: 'manual', method: 'cash', paid_on: '2026-10-25T00:00:00Z',
+        created_at: '2026-10-25T18:00:00Z', sender_name: 'Internationale Gesellschaft für Zeitgenössische Kunst', note: '', category: 'gift', gross_cents: 7000,
+      }),
+    );
+    await open(page, f);
+    await openAllMonths(page);
+    await select(page, 'PP-P5').check();
+    await select(page, 'M-p8').check();
+    await expect(hint(page, 'create-invoice-hint')).toHaveText('1 of the 2 selected is not Paid work: €200.00 on 2026-10-24. Deselect it to invoice these.');
+    await select(page, 'M-p8').uncheck();
+    // 31 characters, the trailing space dropped, then "…" (c81378 item 4).
+    await select(page, 'M-p9').check();
+    await expect(hint(page, 'create-invoice-hint')).toHaveText('1 of the 2 selected is not Paid work: Internationale Gesellschaft für…, €70.00. Deselect it to invoice these.');
+  });
+});
