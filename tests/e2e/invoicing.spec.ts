@@ -816,8 +816,11 @@ test.describe('#9873 Payments: PayPal Excel, set the category of several at once
     if (!isMobile) await expect(caption).toHaveText('Select rows to set their category or remove them, or paid-work payments to invoice them.');
     await page.getByRole('checkbox', { name: 'Select TX1' }).check();
     await page.getByRole('checkbox', { name: 'Select TX3' }).check();
-    await expect(create).toBeDisabled();
-    await expect(caption).toHaveText('2 of the 2 selected are not Paid work. Untick them to create or generate invoices.');
+    // Not Paid work: held from 640px; below it the invoice row is not drawn
+    // and the line stands in its place (§3.173 Decision 50, #12286).
+    if (isMobile) await expect(create).toHaveCount(0);
+    else await expect(create).toBeDisabled();
+    await expect(caption).toHaveText(`2 of the 2 selected are not Paid work. Deselect them to ${isMobile ? 'invoice these' : 'create or generate invoices'}.`);
     await setBulkCategory(page, 'Paid work');
     // The rows that changed leave the selection; select them again.
     await page.getByRole('checkbox', { name: 'Select TX1' }).check();

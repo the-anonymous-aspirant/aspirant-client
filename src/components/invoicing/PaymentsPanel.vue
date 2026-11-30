@@ -309,14 +309,20 @@
           >
             {{ removeLabel }}
           </AspButton>
-          <!-- The phone's bar says the pair as one sentence, because the
-               desktop labels cannot fit half a row on any phone: "Invoice
-               the 4 selected:" then "As 1 invoice" and "As 4 invoices". With
-               one row ticked both would make the same single invoice, so
-               only the primary shows (ruling c71227 on system_3 #11019). -->
-          <p v-if="barPair" id="bar-pair-lead" class="bar-lead muted" data-test="bar-pair-lead">Invoice the {{ selected.length }} selected:</p>
+          <!-- The phone's bar labels the pair "As 1 invoice" and "As 4
+               invoices", because the desktop labels cannot fit half a row on
+               any phone; their accessible names carry the verb. No lead line
+               stands over them (design ruling c81392 on system_3 #12286).
+               With one row ticked both would make the same single invoice,
+               so only the primary shows (ruling c71227 on system_3 #11019),
+               and one payment shows it alone at every width. Below 640px an
+               invoice row no button can act from is not drawn (§3.173
+               Decision 50, system_3 #12286). In the bar the row is its own
+               flex line; from 640px it is no box, and the two buttons sit in
+               the toolbar's row as before. -->
+          <div v-if="!narrow || barInvoices" class="bar-invoices">
           <AspButton
-            v-if="!narrow || barPair"
+            v-if="createShown"
             variant="secondary"
             :disabled="!canCreateOne || removing || generating"
             :loading="creating"
@@ -342,6 +348,7 @@
           >
             {{ barPair ? `As ${selected.length} invoices` : generateLabel }}
           </AspButton>
+          </div>
         </div>
         <!-- The hints share one reserved line under the buttons, so the
              at-rest hint, the empty line at one tick and the pair hint from
@@ -350,7 +357,7 @@
         <div class="create__hints">
           <!-- Why Set category cannot act on this selection, in terms the
                owner can fix here (§3.114). -->
-          <p v-if="mixedSelection" id="set-category-hint" class="create__hint" data-test="set-category-hint">
+          <p v-if="mixedSelection && !barArmed" id="set-category-hint" class="create__hint" data-test="set-category-hint">
             Choose only money in or only money out to set a category
           </p>
           <!-- What else an armed Remove does, said before it acts. -->
@@ -360,18 +367,18 @@
           <!-- States why Create invoice and Generate invoices cannot act, in
                terms the owner can fix here; the server is still the rule (only
                paid work is invoiced). One line for the pair. -->
-          <p v-if="createCaption" id="create-invoice-hint" class="create__hint" data-test="create-invoice-hint">
+          <p v-if="createCaption && invoiceReasons" id="create-invoice-hint" class="create__hint" data-test="create-invoice-hint">
             {{ createCaption }}
           </p>
           <!-- Create invoice's own reason: one invoice holds one currency.
                Generate stays enabled, as it makes one draft per payment
                (system_3 #12258, design ack c76261). -->
-          <p v-if="currencyCaption" id="create-currency-hint" class="create__hint" data-test="create-currency-hint">
+          <p v-if="currencyCaption && invoiceReasons" id="create-currency-hint" class="create__hint" data-test="create-currency-hint">
             {{ currencyCaption }}
           </p>
           <!-- Generate's own reason, when the pair's line has nothing to say
                (§3.114; Design ack c71060). -->
-          <p v-if="generateCaption" id="generate-hint" class="create__hint" data-test="generate-hint">
+          <p v-if="generateCaption && invoiceReasons" id="generate-hint" class="create__hint" data-test="generate-hint">
             {{ generateCaption }}
           </p>
           <!-- With two or more ticked the two buttons do different things with
@@ -804,6 +811,21 @@
     } catch {
       return code;
     }
+  }
+
+  // How the bar's reason names one row (§3.173 Decision 50; design ack
+  // c81378 on system_3 #12286): what its "Who and what for" cell leads with
+  // and its amount as the row prints it, sign included: "Tomasz Zielinski,
+  // €200.00", "Deutsche Bahn, -€89.00". A name over 32 characters keeps its
+  // first 31 and "…", so the line keeps its count of lines; a row with
+  // neither is named by its amount and day.
+  const REASON_NAME_MAX = 32;
+  function reasonName(row) {
+    const amount = `${row.direction === 'out' ? '-' : ''}${formatMoney(row.amount_cents, row.currency)}`;
+    const name = String(row.who || row.what || '').trim();
+    if (!name) return `${amount} on ${formatDay(row.paid_on)}`;
+    const cut = name.length > REASON_NAME_MAX ? `${name.slice(0, REASON_NAME_MAX - 1).trimEnd()}\u2026` : name;
+    return `${cut}, ${amount}`;
   }
 
   function bulkFailureLine(failed, total) {
@@ -1280,8 +1302,40 @@
         return liveNames(this.expenseCategories);
       },
       // Not invoiceable: money out, or money in not marked Paid work.
+      notPaidWorkRows() {
+        return this.selectedRows.filter((r) => r.direction === 'out' || r.payment.category !== 'paid_work');
+      },
       notPaidWork() {
-        return this.selectedRows.filter((r) => r.direction === 'out' || r.payment.category !== 'paid_work').length;
+        return this.notPaidWorkRows.length;
+      },
+      // One payment and nothing else: its primary shows alone at every width,
+      // since both buttons would make the same single invoice (§3.173
+      // Decision 50, amending §3.157 Decision 2; system_3 #12286).
+      onePayment() {
+        return this.selected.length === 1 && this.selectedPayments.length === 1;
+      },
+      // In the phone's bar the invoice row is drawn only while a payment is
+      // selected: nothing there could make it act (§3.173 Decision 50; from
+      // 640px §3.129 Decision 2 stands and the buttons stay, held).
+      // Below 640px it is not drawn either while a ticked row is not Paid
+      // work: no button could act, and the reason line stands in its place.
+      // Keyed on the selection, never on a press in flight (design ack
+      // c81378 item 7 on system_3 #12286). A Create held by a currency or a
+      // draft leaves Generate enabled, so the row stays.
+      barInvoices() {
+        return this.narrow && this.selectedPayments.length > 0 && this.notPaidWork === 0;
+      },
+      // While Remove is armed in the phone's bar no reason line is drawn:
+      // the armed line and its consequence show alone (c81378 item 7).
+      barArmed() {
+        return this.narrow && this.confirmingRemove;
+      },
+      // The invoice reasons under the buttons. Not in the phone's bar while
+      // Remove is armed, nor for a selection of both kinds: there Set
+      // category's caption stands alone, since choosing one kind is the
+      // first fix for both acts (design ruling c81385 on system_3 #12286).
+      invoiceReasons() {
+        return !this.barArmed && !(this.narrow && this.mixedSelection);
       },
       canCreate() {
         return this.selected.length > 0 && this.notPaidWork === 0;
@@ -1303,6 +1357,8 @@
         return `The ${this.selected.length} selected are in different currencies (${list}), so they cannot go on one invoice.`;
       },
       createDescribedBy() {
+        // No line to point at while the invoice reasons are not drawn.
+        if (!this.invoiceReasons) return undefined;
         if (this.createCaption) return 'create-invoice-hint';
         return this.currencyCaption ? 'create-currency-hint' : undefined;
       },
@@ -1318,10 +1374,11 @@
       draftsInTheWay() {
         return new Set(this.selectedPayments.filter((r) => r.payment.invoice && r.payment.invoice.status === 'draft').map((r) => r.payment.invoice.id)).size;
       },
-      // Create invoice is drawn: always on a desktop, and in the phone's bar
-      // only as "As 1 invoice", with two or more ticked.
+      // Create invoice is drawn: on a desktop unless one payment alone is
+      // selected, and in the phone's bar only as "As 1 invoice", with two or
+      // more ticked and a payment among them.
       createShown() {
-        return !this.narrow || this.barPair;
+        return this.narrow ? this.barPair : !this.onePayment;
       },
       // Why Create invoice and Generate invoices cannot act, in terms the
       // owner can fix from the panel (§3.114); neither quietly invoices the
@@ -1330,9 +1387,23 @@
       createCaption() {
         const n = this.selected.length;
         if (n === 0) return 'Select rows to set their category or remove them, or paid-work payments to invoice them.';
+        // No payment selected: the phone's bar has no invoice row, so no
+        // line; from 640px the held buttons say why (§3.173 Decision 50).
+        if (!this.selectedPayments.length) {
+          if (this.narrow) return '';
+          const fact = n === 1 ? 'This transaction is money out.' : `The ${n} selected are money out.`;
+          return `${fact} Only Paid work can be invoiced.`;
+        }
         const k = this.notPaidWork;
         if (k) {
-          return `${k} of the ${n} selected ${k === 1 ? 'is' : 'are'} not Paid work. Untick ${k === 1 ? 'it' : 'them'} to create or generate invoices.`;
+          // One payment alone: what enables it is its category, set from here.
+          if (n === 1) return 'This payment is not Paid work. Set its category to Paid work to invoice it.';
+          // The reason starts with the count, names the row when there is
+          // one, and the hint says the buttons' own words (§3.173 Decision 50).
+          const which = k === 1 ? `: ${reasonName(this.notPaidWorkRows[0])}` : '';
+          const it = k === 1 ? 'it' : 'them';
+          const hint = this.narrow ? `Deselect ${it} to invoice these.` : `Deselect ${it} to create or generate invoices.`;
+          return `${k} of the ${n} selected ${k === 1 ? 'is' : 'are'} not Paid work${which}. ${hint}`;
         }
         // One reason at a time: the draft's comes once every ticked row is
         // Paid work, and only where Create invoice is drawn. It says the way
@@ -1343,7 +1414,9 @@
         // In the phone's bar an armed Remove's line shows alone: both
         // together are three lines, past the bar's cap (c76454 item 4).
         if (this.narrow && this.confirmingRemove) return '';
-        if (n === 1) return 'This payment is already on a draft. Open it from its “Draft” link.';
+        // One payment shows Generate alone, which opens its draft: nothing
+        // is held, so nothing is said (§3.173 Decision 50).
+        if (n === 1) return '';
         const drafts = this.draftsInTheWay;
         // All on one draft: they are on one invoice already (c76454 item 3).
         if (d === n && drafts === 1) return `The ${n} selected are already on one draft. Open it from its “Draft” link.`;
@@ -1366,10 +1439,11 @@
       barShown() {
         return this.narrow && this.selected.length > 0;
       },
-      // In the phone's bar, two or more ticked rows offer the pair under its
-      // lead line; one ticked row offers the primary alone.
+      // In the phone's bar, two or more ticked rows offer the pair, with no
+      // lead line (c81392 on system_3 #12286); one ticked row offers the
+      // primary alone.
       barPair() {
-        return this.narrow && this.selected.length > 1;
+        return this.barInvoices && this.selected.length > 1;
       },
       // Any import, hand entry or payers result showing in the status region.
       statusRegionBusy() {
@@ -1398,13 +1472,14 @@
       },
       pairHint() {
         const n = this.selected.length;
-        // On a phone the bar's lead line and labels already say it.
+        // On a phone the pair's labels already say it.
         // Not while Create invoice is held, by two currencies or a draft:
         // its own line says why.
         if (this.narrow || !this.generatable || n < 2 || this.currencyCaption || this.onDraft) return '';
         return `Generate makes one invoice per payment. Create invoice puts all ${n} on one.`;
       },
       generateDescribedBy() {
+        if (!this.invoiceReasons) return undefined;
         // The draft line is Create's alone: Generate still acts then.
         if (this.createCaption && !this.canCreate) return 'create-invoice-hint';
         if (this.generateCaption) return 'generate-hint';
@@ -2609,6 +2684,11 @@
     margin-left: auto;
   }
 
+  /* The invoice buttons' row in the phone's bar; elsewhere it is no box. */
+  .bar-invoices {
+    display: contents;
+  }
+
   .create__actions {
     display: flex;
     flex-wrap: nowrap;
@@ -2648,13 +2728,15 @@
     container: selection-bar / inline-size;
   }
 
-  /* One hint line's height is kept under the buttons whether or not a hint
+  /* Two hint lines' height is kept under the buttons whether or not a hint
      shows: the at-rest "Select rows to…", nothing at one ticked, the pair
-     hint from two ticked. Without it "Select all" and the list moved 24px on
-     the first tick. A hint that wraps, or a second hint, still grows it
-     (design ruling c73141 on system_3 #11753). */
+     hint from two ticked, and Set category's line above the invoice
+     buttons' for a mixed selection. With one line reserved a mixed
+     selection moved "Select all" and the list 24px (design ruling c73141 on
+     system_3 #11753; two lines, §3.173 Decision 50, #12286). */
   .create__hints {
-    min-height: calc(var(--space-2xs) + 1lh);
+    /* Each hint's own top margin, twice, and two lines. */
+    min-height: calc(2 * var(--space-2xs) + 2lh);
     font-size: var(--text-sm);
   }
 
@@ -2700,8 +2782,8 @@
 
   /* Two rows of controls (ruling c71227 on system_3 #11019). Row 1: "Set
      category of {n} selected" takes the room, Remove sits beside it at its
-     own width. Row 2: a lead line, then the pair in two equal columns, the
-     primary on the right. */
+     own width. Row 2: the pair in two equal columns, the primary on the
+     right, with no lead line (c81392 on system_3 #12286). */
   .selection-bar .create__actions {
     flex-direction: row;
     flex-wrap: wrap;
@@ -2730,10 +2812,10 @@
     flex: 1 1 100%;
   }
 
-  .selection-bar .bar-lead {
-    flex: 0 0 100%;
-    margin: 0;
-    font-size: var(--text-sm);
+  .selection-bar .bar-invoices {
+    display: flex;
+    flex: 1 1 100%;
+    gap: var(--space-xs);
   }
 
   .selection-bar .bar-pair {
@@ -2741,10 +2823,6 @@
     min-width: 0;
   }
 
-  /* One row ticked: the primary alone, at full width on its own row. */
-  .selection-bar .bar-remove + .bar-pair {
-    flex: 1 1 100%;
-  }
 
   /* In the phone's bar each hint stays its own row of the bar's column, with
      the bar's gap, and nothing is reserved: the bar shows only while a row

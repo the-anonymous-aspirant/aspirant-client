@@ -151,12 +151,14 @@ async function createFromTwo(page: Page): Promise<void> {
   await expect(page.locator('[data-test="invoice-editor"][data-status="draft"]')).toBeVisible();
 }
 
-// Below 640px one ticked row has no Create invoice (system_3 #11371): the
-// bar offers Generate invoice alone, which opens the same draft through the
-// one-at-a-time review instead of the plain POST /invoicing/invoices path.
-async function createFromOne(page: Page, isMobile: boolean, txn: string): Promise<void> {
+// One payment ticked has no Create invoice at any width (system_3 #11371
+// below 640px; #12286 from 640px, §3.173 Decision 50): Generate invoice
+// shows alone, and opens the same draft through the one-at-a-time review
+// instead of the plain POST /invoicing/invoices path.
+async function createFromOne(page: Page, txn: string): Promise<void> {
   await page.getByRole('checkbox', { name: `Select ${txn}` }).check();
-  await page.locator(isMobile ? '[data-test="generate-selected"]' : '[data-test="create-invoice"]').click();
+  await expect(page.locator('[data-test="create-invoice"]')).toHaveCount(0);
+  await page.locator('[data-test="generate-selected"]').click();
   await expect(page.locator('[data-test="invoice-editor"][data-status="draft"]')).toBeVisible();
 }
 
@@ -174,9 +176,12 @@ test.describe('#8367 Invoices app — draft, issue, Storno', () => {
     if (isMobile) await expect(page.locator('[data-test="create-invoice"]')).toHaveCount(0);
     else await expect(page.locator('[data-test="create-invoice"]')).toBeDisabled();
     await page.getByRole('checkbox', { name: 'Select TX3' }).check();
-    if (isMobile) await expect(page.locator('[data-test="create-invoice"]')).toHaveCount(0);
-    else await expect(page.locator('[data-test="create-invoice"]')).toBeDisabled();
-    await expect(page.locator('[data-test="create-invoice-hint"]')).toHaveText('1 of the 1 selected is not Paid work. Untick it to create or generate invoices.');
+    // One payment: Generate alone at every width (#12286). Not Paid work, it
+    // is held from 640px and not drawn below, and the line names the fix.
+    await expect(page.locator('[data-test="create-invoice"]')).toHaveCount(0);
+    if (isMobile) await expect(page.locator('[data-test="generate-selected"]')).toHaveCount(0);
+    else await expect(page.locator('[data-test="generate-selected"]')).toBeDisabled();
+    await expect(page.locator('[data-test="create-invoice-hint"]')).toHaveText('This payment is not Paid work. Set its category to Paid work to invoice it.');
     await page.getByRole('checkbox', { name: 'Select TX3' }).uncheck();
     await createFromTwo(page);
 
@@ -443,7 +448,7 @@ test.describe('#8367 Invoices app — draft, issue, Storno', () => {
       const long = 'Hinterhaus, dritter Stock links, Eingang über den Hof der Kulturbrauerei-Nebengebäude';
       const fake = withClients([{ ...nord, address: `${long}\n10435 Berlin` }]);
       await open(page, fake);
-      await createFromOne(page, true, 'TX1');
+      await createFromOne(page, 'TX1');
       await expect(lines(page)).toHaveText([long, '10435 Berlin']);
       const first = lines(page).first();
       const rects = await first.evaluate((el) => {
@@ -458,23 +463,22 @@ test.describe('#8367 Invoices app — draft, issue, Storno', () => {
     });
   });
 
-  test('a client without an address: a small invoice issues', async ({ page, isMobile }) => {
+  test('a client without an address: a small invoice issues', async ({ page }) => {
     const fake = newFake();
     fake.clients = [{ id: 1, name: 'Galerie Nord', address: '', email: '', paypal_email: '' }];
     await open(page, fake);
-    await createFromOne(page, isMobile, 'TX2');
+    await createFromOne(page, 'TX2');
 
     const note = page.locator('[data-test="draft-no-address"]');
     await expect(note).toHaveAttribute('data-level', 'neutral');
     await expect(note).toContainText('Needed over €250.00 gross. Add it under Clients.');
-    // draft-issue is a normal-draft action; one row's draft on a phone opens
-    // in the review instead (system_3 #11371), so leave it for later first
-    // and reopen it from the Invoices tab to reach the same controls.
-    if (isMobile) {
-      await page.locator('[data-test="review-later"]').click();
-      await page.getByRole('tab', { name: 'Invoices' }).click();
-      await page.locator('[data-test="invoice-row"][data-status="draft"]').click();
-    }
+    // draft-issue is a normal-draft action; one row's draft opens in the
+    // review instead (system_3 #11371 on a phone, #12286 at every width), so
+    // leave it for later first and reopen it from the Invoices tab to reach
+    // the same controls.
+    await page.locator('[data-test="review-later"]').click();
+    await page.getByRole('tab', { name: 'Invoices' }).click();
+    await page.locator('[data-test="invoice-row"][data-status="draft"]').click();
     await page.locator('[data-test="draft-issue"]').click();
     await page.locator('[data-test="issue-confirm-button"]').click();
     await expect(page.locator('[data-test="invoice-editor"][data-status="issued"]')).toBeVisible();
@@ -482,11 +486,11 @@ test.describe('#8367 Invoices app — draft, issue, Storno', () => {
 
   // #9949 (operator c61373): the note follows the draft's own gross as ze
   // edits, before any save, computed the way the server computes it at issue.
-  test('a client without an address: the note turns into a warning as the draft crosses 250 €', async ({ page, isMobile }) => {
+  test('a client without an address: the note turns into a warning as the draft crosses 250 €', async ({ page }) => {
     const fake = newFake();
     fake.clients = [{ id: 1, name: 'Galerie Nord', address: '', email: '', paypal_email: '' }];
     await open(page, fake);
-    await createFromOne(page, isMobile, 'TX2');
+    await createFromOne(page, 'TX2');
     const note = page.locator('[data-test="draft-no-address"]');
     const price = page.getByLabel('Unit price, line 1');
     await expect(note).toHaveAttribute('data-level', 'neutral');
@@ -506,12 +510,12 @@ test.describe('#8367 Invoices app — draft, issue, Storno', () => {
 
   // system_3 #12261: with VAT charged a draft is priced from what was
   // received, so the typed price already holds its VAT.
-  test('with VAT charged, the typed price is the gross the warning counts', async ({ page, isMobile }) => {
+  test('with VAT charged, the typed price is the gross the warning counts', async ({ page }) => {
     const fake = newFake();
     fake.kleinunternehmer = false;
     fake.clients = [{ id: 1, name: 'Galerie Nord', address: '', email: '', paypal_email: '' }];
     await open(page, fake);
-    await createFromOne(page, isMobile, 'TX2');
+    await createFromOne(page, 'TX2');
     const note = page.locator('[data-test="draft-no-address"]');
     const price = page.getByLabel('Unit price, line 1');
     await price.fill('250');
@@ -521,20 +525,25 @@ test.describe('#8367 Invoices app — draft, issue, Storno', () => {
     await expect(page.locator('[data-test="draft-no-address-text"]')).toContainText('totals €250.01 gross');
   });
 
-  test('an invoice in another currency needs the address at any total', async ({ page, isMobile }) => {
+  test('an invoice in another currency needs the address at any total', async ({ page }) => {
     const fake = newFake();
     fake.currency = 'USD';
     fake.clients = [{ id: 1, name: 'Galerie Nord', address: '', email: '', paypal_email: '' }];
     await open(page, fake);
-    await createFromOne(page, isMobile, 'TX2');
+    await createFromOne(page, 'TX2');
     await expect(page.locator('[data-test="draft-no-address"]')).toHaveAttribute('data-level', 'caution');
-    // Below 640px one ticked row opens a review, which has Later, not Save
-    // draft, so the note names the button that is on screen (ruling 4).
-    const step = isMobile
-      ? 'Press Later to keep this draft, then add the address under Clients.'
-      : 'Save the draft, then add it under Clients.';
+    // One ticked row opens a review at every width (#12286), which has
+    // Later, not Save draft, so the note names the button that is on screen
+    // (ruling 4).
     await expect(page.locator('[data-test="draft-no-address-text"]')).toHaveText(
-      `An invoice in USD must name Galerie Nord's postal address. ${step}`,
+      "An invoice in USD must name Galerie Nord's postal address. Press Later to keep this draft, then add the address under Clients.",
+    );
+    // Reopened from the Invoices tab it is a plain draft, with Save draft.
+    await page.locator('[data-test="review-later"]').click();
+    await page.getByRole('tab', { name: 'Invoices' }).click();
+    await page.locator('[data-test="invoice-row"][data-status="draft"]').click();
+    await expect(page.locator('[data-test="draft-no-address-text"]')).toHaveText(
+      "An invoice in USD must name Galerie Nord's postal address. Save the draft, then add it under Clients.",
     );
   });
 
@@ -553,10 +562,10 @@ test.describe('#8367 Invoices app — draft, issue, Storno', () => {
     await expect(page.locator('.issue-blocked .badge--status-caution')).toHaveCount(2);
   });
 
-  test('a client with an address gets no note at any total', async ({ page, isMobile }) => {
+  test('a client with an address gets no note at any total', async ({ page }) => {
     const fake = newFake();
     await open(page, fake);
-    await createFromOne(page, isMobile, 'TX2');
+    await createFromOne(page, 'TX2');
     await page.getByLabel('Unit price, line 1').fill('9000');
     await expect(page.locator('[data-test="invoice-editor"][data-status="draft"]')).toBeVisible();
     await expect(page.locator('[data-test="draft-no-address"]')).toHaveCount(0);

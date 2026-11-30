@@ -783,11 +783,12 @@ test.describe('#11506 Generate invoices for the ticked Transactions rows', () =>
     await tick(page, 1);
     await tick(page, 5);
     await expect(generateSelected(page)).toBeDisabled();
-    await expect(pairCaption(page)).toHaveText('1 of the 2 selected is not Paid work. Untick it to create or generate invoices.');
+    // The reason names the one row, as its row names it (#12286).
+    await expect(pairCaption(page)).toHaveText('1 of the 2 selected is not Paid work: Galerie Nord, €500.00. Deselect it to create or generate invoices.');
     await expect(generateSelected(page)).toHaveAttribute('aria-describedby', 'create-invoice-hint');
     await expect(generateHint(page)).toHaveCount(0);
     await tick(page, 6);
-    await expect(pairCaption(page)).toHaveText('2 of the 3 selected are not Paid work. Untick them to create or generate invoices.');
+    await expect(pairCaption(page)).toHaveText('2 of the 3 selected are not Paid work. Deselect them to create or generate invoices.');
     // Unticked, the one Paid work row left is enough and the caption goes.
     await tickBox(page, 5).uncheck();
     await tickBox(page, 6).uncheck();
@@ -1066,10 +1067,12 @@ test.describe('#11371 the phone\'s selection bar', () => {
       expect(Math.abs(t.y - r.y), 'Set category and Remove share a row').toBeLessThanOrEqual(2);
       expect(await trigger.evaluate((el) => [...el.querySelectorAll('*')].every((n) => (n as HTMLElement).scrollWidth <= (n as HTMLElement).clientWidth + 1) && el.getBoundingClientRect().height < 40), 'the text is not cut or wrapped').toBe(true);
 
-      // Twelve ticked: the pair under its lead line, two-digit labels on one line.
+      // Twelve ticked: the pair, two-digit labels on one line. No lead line
+      // stands over it; the accessible names carry the verb (design ruling
+      // c81392 on system_3 #12286).
       for (let id = 22; id <= 32; id += 1) await tick(page, id);
       await expect(trigger).toContainText('Set category (12)');
-      await expect(lead(page)).toHaveText('Invoice the 12 selected:');
+      await expect(lead(page)).toHaveCount(0);
       await expect(createInvoice(page)).toHaveText('As 1 invoice');
       await expect(createInvoice(page)).toHaveClass(/btn--secondary/);
       await expect(createInvoice(page)).toHaveAccessibleName('Create one invoice from the 12 selected payments');
@@ -1098,9 +1101,12 @@ test.describe('#11371 the phone\'s selection bar', () => {
 
       // The longest caption: a row that is not Paid work among the ticked.
       await tick(page, 5);
-      await expect(page.locator('[data-test="selection-bar"] [data-test="create-invoice-hint"]')).toHaveText('1 of the 12 selected is not Paid work. Untick it to create or generate invoices.');
-      await expect(generateSelected(page)).toBeDisabled();
-      await expect(createInvoice(page)).toBeDisabled();
+      // No button could act, so the invoice row gives way to its reason
+      // (design ack c81378 item 7 on #12286).
+      await expect(page.locator('[data-test="selection-bar"] [data-test="create-invoice-hint"]')).toHaveText('1 of the 12 selected is not Paid work: Galerie Nord, €500.00. Deselect it to invoice these.');
+      await expect(generateSelected(page)).toHaveCount(0);
+      await expect(createInvoice(page)).toHaveCount(0);
+      await expect(lead(page)).toHaveCount(0);
       const notPaidWork = (await barBox(page)).height;
       test.info().annotations.push({ type: 'bar-height', description: `not Paid work caption: ${Math.round(notPaidWork)}px` });
       expect(notPaidWork, 'with the two-line caption').toBeLessThanOrEqual(cap(height));
@@ -1333,7 +1339,8 @@ test.describe('#11753 the ticked toolbar stays inside its box', () => {
   const check = (r: Awaited<ReturnType<typeof readings>>, what: string) => {
     expect(r.page.scrollWidth, `${what}: the page does not scroll sideways`).toBe(r.page.clientWidth);
     expect(r.toolbar.scrollWidth, `${what}: the toolbar holds its controls`).toBe(r.toolbar.clientWidth);
-    const buttons = [r.remove!, r.create!, r.generate!];
+    // One payment ticked draws no Create (#12286): only the drawn buttons.
+    const buttons = [r.remove, r.create, r.generate].filter((b): b is NonNullable<typeof b> => b !== null);
     expect(r.generate!.right, `${what}: Generate is inside the toolbar's box`).toBeLessThanOrEqual(r.toolbar.right);
     for (const b of buttons) expect(b.x, `${what}: Generate is rightmost`).toBeLessThanOrEqual(r.generate!.x);
     // A wrapped label would double a button's height.
@@ -1376,7 +1383,8 @@ test.describe('#11753 the ticked toolbar stays inside its box', () => {
       // hint at two (design ruling c73141). At a 504px toolbar (768) they do
       // not fit: "Generate invoice" wraps to a row of its own, as on main,
       // and the list may move (accepted there).
-      const fits = (r: typeof one) => r.remove!.w + r.create!.w + r.generate!.w + 24 <= r.toolbar.clientWidth;
+      // One payment ticked draws Generate alone, with no Create (#12286).
+      const fits = (r: typeof one) => r.remove!.w + (r.create ? r.create.w + 12 : 0) + r.generate!.w + 12 <= r.toolbar.clientWidth;
       if (width >= 1024) expect(fits(one) && fits(two), `${width}: the ticked buttons fit one line`).toBe(true);
       if (fits(one) && fits(two)) {
         expect(one.generate!.y, `${width}: Generate stays put on the first tick`).toBe(rest.generate!.y);
@@ -1484,8 +1492,10 @@ test.describe('#12263 Create invoice is held for a payment already on a draft', 
   test('one ticked payment on a draft, and two of three on drafts', async ({ page }) => {
     await openTransactions(page, withDrafts(1, 2));
     await tick(page, 2);
-    await expect(createInvoice(page)).toBeDisabled();
-    await expect(pairCaption(page)).toHaveText('This payment is already on a draft. Open it from its “Draft” link.');
+    // One payment: Generate alone, which opens its draft; nothing is held, so
+    // no line (#12286, retiring #12263's one-payment desktop line).
+    await expect(createInvoice(page)).toHaveCount(0);
+    await expect(pairCaption(page)).toHaveCount(0);
     await expect(generateSelected(page)).toBeEnabled();
     await tick(page, 1);
     await tick(page, 3);
@@ -1508,7 +1518,7 @@ test.describe('#12263 Create invoice is held for a payment already on a draft', 
   test('a row that is not Paid work is the reason first; the draft line shows once that is resolved', async ({ page }) => {
     await openTransactions(page, withDrafts(2));
     for (const id of [1, 2, 5]) await tick(page, id);
-    await expect(pairCaption(page)).toHaveText('1 of the 3 selected is not Paid work. Untick it to create or generate invoices.');
+    await expect(pairCaption(page)).toHaveText('1 of the 3 selected is not Paid work: Galerie Nord, €500.00. Deselect it to create or generate invoices.');
     await expect(generateSelected(page)).toBeDisabled();
     await expect(generateSelected(page)).toHaveAttribute('aria-describedby', 'create-invoice-hint');
     await tickBox(page, 5).uncheck();
