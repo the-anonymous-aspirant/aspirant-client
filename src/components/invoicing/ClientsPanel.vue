@@ -4,7 +4,9 @@
       <h2 class="visually-hidden">Clients</h2>
       <!-- §3.142 Decision 5: the payers dialog's second way in, present only
            while a payment's payer is not yet in the book (§3.133 Decision 5).
-           The primary stays rightmost. -->
+           Both ways in are secondary: Clients has no action on a selection,
+           so it has no primary (§3.127 Decision 2; §3.173 Decision 40,
+           system_3 #12285). -->
       <AspButton
         v-if="payerCandidates.length"
         variant="secondary"
@@ -14,7 +16,7 @@
       >
         Add from payments
       </AspButton>
-      <AspButton class="block-on-phone" data-test="client-add" @click="startAdd">Add client</AspButton>
+      <AspButton variant="secondary" class="block-on-phone" data-test="client-add" @click="startAdd">Add client</AspButton>
     </div>
     <!-- A payers save confirmed here too: the linked payments are not on
          this tab, so the line says what happened (design_agent c65575). It
@@ -34,28 +36,40 @@
       </AspButton>
     </p>
 
+    <!-- The toolbar (§3.159 Decision 1, place 3): "Search clients" is its
+         first control, from 11 clients, where letters begin (§3.173 Decision
+         40, system_3 #12285). It narrows the rows shown, "Show them" included:
+         a name by the normalised "contains" (§3.142 Decision 2), an email or
+         PayPal email as typed, case aside. -->
+    <div v-if="searchable" class="clients-toolbar" data-test="clients-toolbar">
+      <AspInput v-model="search" type="search" class="clients-search" placeholder="Search clients" aria-label="Search clients" data-test="clients-search" />
+    </div>
+
     <AspEmptyState
       v-if="clients.length === 0"
       heading="No clients yet"
       message="An invoice needs a client with a name. Above 250 € gross it also needs their postal address."
       data-test="clients-empty"
     />
+    <p v-else-if="query && rows.length === 0" class="clients-no-match" role="status" data-test="clients-no-match">No client matches “{{ query }}”.</p>
     <!-- §3.145: the book folds by first letter, A-Z in German order and "#"
-         last. A single letter starts open (§3.17 R3), and every fold uses the
-         shared caret (.fold-summary, design_agent c67318). Folds only when the
-         book is long (§3.145 Decision 3, amended 2026-11-14; system_3 #11102):
-         with FLAT_MAX clients or fewer it is one flat list in the same order,
-         with no letter rows, so every name is on the first screen. -->
+         last, and every fold uses the shared caret (.fold-summary,
+         design_agent c67318). Folds only when the book is long (§3.145
+         Decision 3, amended 2026-11-14; system_3 #11102): with FLAT_MAX rows
+         or fewer it is one flat list in the same order, with no letter rows.
+         Letters start open while the rows shown fit about three screens
+         (OPEN_MAX), and closed above that, where the search is the way in; a
+         search opens every letter it leaves (§3.173 Decision 40, #12285). -->
     <template v-else>
     <component
       :is="flat ? 'div' : 'details'"
       v-for="group in groups"
       :key="group.key"
-      :class="flat ? 'client-list' : 'client-group'"
+      :class="flat ? 'client-list' : ['client-group', { 'client-group--quiet-head': !narrow && group.key !== firstOpenKey }]"
       v-bind="flat ? { 'data-test': 'client-list' } : { open: isOpen(group.key), 'data-test': 'client-group', 'data-letter': group.key }"
       @toggle="!flat && onToggle(group.key, $event)"
     >
-    <summary v-if="!flat" class="fold-summary client-group__summary" data-test="client-group-summary">{{ group.key }} · {{ clientCount(group.rows.length) }}</summary>
+    <summary v-if="!flat" class="fold-summary client-group__summary" data-test="client-group-summary" @click.prevent="setOpen(group.key, !isOpen(group.key))">{{ group.key }} · {{ clientCount(group.rows.length) }}</summary>
     <!-- Below 640px each client is a card (§3.114 decision 6): the name,
          then the address and emails at the card's edge. A tap on the card's
          body opens Edit client, as a card opens on the other three tabs, so
@@ -88,7 +102,12 @@
         </span>
         <span v-if="row.address" class="multiline">{{ row.address }}</span>
         <span v-else class="muted" data-test="client-no-address">No postal address</span>
-        <span v-if="row.email" class="muted">{{ row.email }}</span>
+        <!-- The email is a way to write to the client, so a link, as the
+             phone and the handles are (§3.173 Decision 40, system_3 #12285).
+             mailtoHref builds it (security, c81313); what it refuses stays
+             plain text. -->
+        <a v-if="mailtoHref(row.email)" class="client-contact client-email" :href="mailtoHref(row.email)" data-test="client-email">{{ row.email }}</a>
+        <span v-else-if="row.email" class="muted" data-test="client-email-plain">{{ row.email }}</span>
         <a v-if="row.phone" class="client-contact" :href="`tel:${row.phone.replace(/[^0-9+]/g, '')}`" data-test="client-phone">{{ row.phone }}</a>
         <span v-if="safeSocialUrl('instagram', row.instagram_url) || safeSocialUrl('telegram', row.telegram_url)" class="client-social" data-test="client-social">
           <a
@@ -110,7 +129,9 @@
             >Telegram {{ socialHandle(safeSocialUrl('telegram', row.telegram_url)) }}</a
           >
         </span>
-        <span v-if="row.paypal_email" class="muted">{{ row.paypal_email }}</span>
+        <!-- The address imports link by, labelled: the card has no column
+             head to say which email is which (§3.173 Decision 40, #12285). -->
+        <span v-if="row.paypal_email" class="muted" data-test="client-paypal">PayPal: {{ row.paypal_email }}</span>
         <span v-if="row.notes" class="client-notes" :title="row.notes" data-test="client-notes">{{ row.notes }}</span>
       </li>
     </ul>
@@ -143,11 +164,13 @@
         <span v-else class="muted" data-test="client-no-address">No postal address</span>
       </template>
       <!-- Contact: email, phone, then zir social links (system_3 #10003). A
-           link's href is the URL as stored, never rebuilt from a handle
-           (security, c61900 on #10002); it opens in a new tab. -->
+           social link's href is the URL as stored, never rebuilt from a
+           handle (security, c61900 on #10002); it opens in a new tab. The
+           email's is mailtoHref's (#12285, security c81313). -->
       <template #cell-email="{ row }">
         <span class="contact-stack">
-          <span v-if="row.email" class="muted">{{ row.email }}</span>
+          <a v-if="mailtoHref(row.email)" class="client-contact client-email" :href="mailtoHref(row.email)" data-test="client-email">{{ row.email }}</a>
+          <span v-else-if="row.email" class="muted" data-test="client-email-plain">{{ row.email }}</span>
           <a v-if="row.phone" class="client-contact" :href="`tel:${row.phone.replace(/[^0-9+]/g, '')}`" data-test="client-phone">{{ row.phone }}</a>
           <span v-if="safeSocialUrl('instagram', row.instagram_url) || safeSocialUrl('telegram', row.telegram_url)" class="client-social" data-test="client-social">
             <a
@@ -336,13 +359,27 @@
   import { unsentGuard } from './unsentGuard.js';
   import PayersDialog from './PayersDialog.vue';
   import { groupByLetter, letterKey } from './listGroups.js';
+  import { nameContains } from './payerMatch.js';
   import { loadDismissed, pairKey, reviewOf, reviewSentences, saveDismissed } from './clientReview.js';
   import { focusAfterRefusal } from './refusalFocus.js';
   import { refusalOf } from './refusals.js';
-  import { clientsCsvUrl, createClient, downloadBlob, errorOf, formatBerlinDay, formatDay, formatMoney, groupIban, listInvoices, listPayerCandidates, payersSavedLine, safeSocialUrl, socialHandle, updateClient } from './api.js';
+  import { clientsCsvUrl, createClient, downloadBlob, errorOf, formatBerlinDay, formatDay, formatMoney, groupIban, listInvoices, listPayerCandidates, mailtoHref, payersSavedLine, safeSocialUrl, socialHandle, updateClient } from './api.js';
 
   // The longest book shown flat (§3.145 Decision 3, amended 2026-11-14).
   const FLAT_MAX = 10;
+  // The most rows whose letters start open: about three screens (§3.173
+  // Decision 40, system_3 #12285). Above it they start closed.
+  const OPEN_MAX = 30;
+
+  // A client the search keeps: the name by the normalised "contains"
+  // (§3.142 Decision 2), an email or PayPal email as typed, case aside, and
+  // without the name normaliser, which would drop an address's "." and "-"
+  // (#12285 review point 4).
+  const searchHit = (c, q) => {
+    if (nameContains(c.name, q)) return true;
+    const typed = q.toLowerCase();
+    return [c.email, c.paypal_email].some((e) => e && e.toLowerCase().includes(typed));
+  };
 
   const blank = () => ({ name: '', address: '', email: '', paypal_email: '', iban: '', phone: '', instagram_url: '', telegram_url: '', notes: '' });
   const noErrors = () => ({ name: '', address: '', email: '', paypal_email: '', notes: '', iban: '', phone: '', instagram_url: '', telegram_url: '' });
@@ -404,6 +441,14 @@
         // Letters ze opened or closed this visit, by key; a letter not in
         // here takes the default. Kept through a refetch, never stored.
         openLetters: {},
+        // What the search field holds, and the letters ze opened or closed
+        // while it held this text: every match starts open, and clearing the
+        // field puts openLetters back in charge (#12285).
+        search: '',
+        searchLetters: {},
+        // The client an edit saved, brought into view in its letter once the
+        // refetch has it, as an added one is (§3.173 Decision 40).
+        revealId: null,
         // The client ids known when a save started; the refetch's new ids
         // open their letters and the first scrolls into view. The payers
         // save answers with counts, not names, so ids are compared.
@@ -444,8 +489,23 @@
       // "Show them" narrows the list to the clients the review line is
       // about; otherwise it is the whole book.
       rows() {
-        const shown = this.reviewOnly ? this.clients.filter((c) => this.review.ids.has(c.id)) : this.clients;
+        let shown = this.reviewOnly ? this.clients.filter((c) => this.review.ids.has(c.id)) : this.clients;
+        if (this.query) shown = shown.filter((c) => searchHit(c, this.query));
         return shown.map((c) => ({ ...c, actions: '' }));
+      },
+      // The search shows from 11 clients in the book, where letters begin.
+      searchable() {
+        return this.clients.length > FLAT_MAX;
+      },
+      // The text the list is narrowed by; none while the field is not shown.
+      query() {
+        return this.searchable ? this.search.trim() : '';
+      },
+      // From 640px only this letter's table shows its column heads (§3.173
+      // Decision 40): the first open one.
+      firstOpenKey() {
+        const first = this.groups.find((g) => this.isOpen(g.key));
+        return first ? first.key : null;
       },
       // Look-alike pairs and card-payment-like clients, less the guesses ze
       // cleared on this device (clientReview.js).
@@ -501,6 +561,10 @@
       // Once nothing is left to review, the list is the whole book again.
       reviewLine(lines) {
         if (!lines.length) this.reviewOnly = false;
+      },
+      // New text starts from every match open again.
+      query() {
+        this.searchLetters = {};
       },
       // A client added here or elsewhere can take payers off the list.
       clients() {
@@ -583,27 +647,59 @@
       clientCount(n) {
         return n === 1 ? '1 client' : `${n} clients`;
       },
-      // Folded by default; a book with one letter shows it open (§3.17 R3).
+      // Open while the rows shown fit OPEN_MAX, folded above that; a book
+      // with one letter shows it open (§3.17 R3). A search opens every letter
+      // it leaves until ze closes one (§3.173 Decision 40, #12285).
       isOpen(key) {
+        if (this.query) return key in this.searchLetters ? this.searchLetters[key] : true;
         if (key in this.openLetters) return this.openLetters[key];
-        return this.groups.length === 1;
+        return this.groups.length === 1 || this.rows.length <= OPEN_MAX;
       },
+      // A press on a letter's head (a click, or Enter or Space on it) is
+      // recorded at once, so it lands in the state it was made in. "toggle"
+      // is queued and could arrive after a search began.
+      setOpen(key, open) {
+        if (this.query) this.searchLetters = { ...this.searchLetters, [key]: open };
+        else this.openLetters = { ...this.openLetters, [key]: open };
+      },
+      // "toggle" still records what the browser opens by itself, such as
+      // find-in-page. A letter rendered open fires it too. Only a change
+      // against what the state already says is zirs: recording the rest would
+      // freeze the default, and a book that grows past OPEN_MAX would stay open.
       onToggle(key, event) {
-        this.openLetters = { ...this.openLetters, [key]: event.target.open };
+        const open = event.target.open;
+        if (open !== this.isOpen(key)) this.setOpen(key, open);
       },
       // After a save, the clients that are new since it started are shown:
-      // their letters open and the first scrolls into view.
+      // their letters open and the first scrolls into view. A client an edit
+      // saved is shown the same way, in the letter its name now files under
+      // (§3.173 Decision 40, #12285).
       revealNew() {
+        if (this.revealId != null) {
+          const edited = this.clients.find((c) => c.id === this.revealId);
+          if (edited) {
+            this.revealId = null;
+            this.reveal([edited]);
+          }
+        }
         if (!this.revealFrom) return;
         const known = this.revealFrom;
         const added = this.clients.filter((c) => !known.has(c.id));
         if (!added.length) return;
         this.revealFrom = null;
+        this.reveal(added);
+      },
+      reveal(shown) {
         const open = { ...this.openLetters };
-        for (const c of added) open[letterKey(c.name)] = true;
+        for (const c of shown) open[letterKey(c.name)] = true;
         this.openLetters = open;
+        if (this.query) {
+          const found = { ...this.searchLetters };
+          for (const c of shown) found[letterKey(c.name)] = true;
+          this.searchLetters = found;
+        }
         this.$nextTick(() => {
-          const el = this.$el.querySelector(`[data-client-id="${added[0].id}"]`);
+          const el = this.$el.querySelector(`[data-client-id="${shown[0].id}"]`);
           if (el) el.scrollIntoView({ block: 'nearest' });
         });
       },
@@ -631,6 +727,7 @@
       },
       safeSocialUrl,
       socialHandle,
+      mailtoHref,
       // The file holds every client, one row each, notes never (#10012).
       async downloadClientsCsv() {
         this.payersSummary = null;
@@ -789,8 +886,10 @@
         this.error = '';
         const body = confirmSecond ? { ...this.form, confirm_second_client: true } : this.form;
         try {
-          if (this.editing) await updateClient(this.editing.id, body);
-          else {
+          if (this.editing) {
+            await updateClient(this.editing.id, body);
+            this.revealId = this.editing.id;
+          } else {
             this.revealFrom = new Set(this.clients.map((c) => c.id));
             await createClient(body);
           }
@@ -799,6 +898,7 @@
           this.$emit('changed');
         } catch (err) {
           this.revealFrom = null;
+          this.revealId = null;
           const answer = errorOf(err);
           const namesake = answer.code === 'client_exists' && err.response && err.response.data && err.response.data.client;
           if (namesake && namesake.id) {
@@ -861,6 +961,51 @@
   .client-list :deep(table) {
     table-layout: fixed;
     width: 100%;
+  }
+
+  /* From 640px the column heads print once, over the first open letter
+     (§3.173 Decision 40, system_3 #12285). The other letters keep their head
+     row in the layout at no height: the widths are on its cells and the
+     layout is fixed, so it still lines the columns up. Its words stay for a
+     screen reader, drawn nowhere, and the row shows again while focus is in
+     it, so a sort button is never focused unseen. */
+  .client-group--quiet-head :deep(thead:not(:focus-within) th) {
+    height: 0;
+    padding-top: 0;
+    padding-bottom: 0;
+    border-top-width: 0;
+    border-bottom-width: 0;
+    font-size: 0;
+    line-height: 0;
+  }
+
+  .client-group--quiet-head :deep(thead:not(:focus-within) th > *) {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    margin: -1px;
+    padding: 0;
+    border: 0;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+
+  /* The search sits at the toolbar's left, the place of the filters on the
+     other tabs (§3.159 Decision 1). */
+  .clients-toolbar {
+    display: flex;
+    margin-bottom: var(--space-md);
+  }
+
+  .clients-search {
+    width: 100%;
+    max-width: 22rem;
+  }
+
+  .clients-no-match {
+    margin: 0 0 var(--space-md);
+    color: var(--text-muted);
   }
 
   .visually-hidden {
@@ -978,6 +1123,13 @@
   .client-social a,
   .client-contact {
     white-space: nowrap;
+  }
+
+  /* An address is one long word: it may break anywhere rather than run out
+     of its card or column. */
+  .client-contact.client-email {
+    white-space: normal;
+    overflow-wrap: anywhere;
   }
 
   /* Zir social links as one titled group in the client dialog. */
@@ -1158,6 +1310,10 @@
 
     .block-on-phone {
       width: 100%;
+    }
+
+    .clients-search {
+      max-width: none;
     }
   }
 </style>

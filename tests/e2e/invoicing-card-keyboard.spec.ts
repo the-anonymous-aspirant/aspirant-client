@@ -263,6 +263,9 @@ test.describe('#11661 phone: each card opens by keyboard and is announced as a b
 
     const full = page.locator('[data-test="client-row"][data-client-id="1"]');
     await full.locator('[data-test="card-body"]').focus();
+    // The email is a mailto: link since #12285 ruling 7, first of the contacts.
+    await page.keyboard.press('Tab');
+    expect(await active(page)).toBe('client-email');
     await page.keyboard.press('Tab');
     expect(await active(page)).toBe('client-phone');
     await page.keyboard.press('Tab');

@@ -18,6 +18,16 @@ export function normalizeName(name) {
     .trim();
 }
 
+// Decision 4's normalised "contains" (§3.142 Decision 2): `name` holds what
+// ze typed, once both are normalised, so accents, case and the dropped marks
+// never keep a real match out. Empty typing matches every name. One
+// definition for every list that narrows by a name as ze types: "Paid by",
+// the payers dialog and the Clients search (system_3 #12285).
+export function nameContains(name, typed) {
+  const q = normalizeName(typed);
+  return !q || normalizeName(name).includes(q);
+}
+
 function wordsOf(normalized) {
   return normalized.split(' ').filter(Boolean);
 }
