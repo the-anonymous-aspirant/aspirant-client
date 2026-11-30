@@ -220,3 +220,26 @@ export function monthSpanLabel(keys) {
   }
   return `${monthLabel(first)}–${monthLabel(last)}`;
 }
+
+// "YYYY-MM" of a Date, in the browser's own calendar like the rest of the page.
+export const monthOf = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`;
+
+// The month the Invoices tab opens on (system_3 #11505, #12278 ruling 7): the
+// newest month, never after `current`, with something waiting. A payment still
+// to invoice waits in the month it was paid, where Generate drafts it. A draft
+// waits in its work month, where the month view files it. With `invoices` null
+// (the list could not be read) a draft is read off its payments instead, as
+// before #12278. '' when nothing waits, which is every month.
+export function openingMonth(payments, invoices, current) {
+  const months = new Set();
+  for (const m of candidateMonths(payments)) {
+    const own = invoiceCandidates(payments, m);
+    if (own.some((p) => !p.invoice)) months.add(m);
+    else if (!invoices && own.some((p) => p.invoice.status === 'draft')) months.add(m);
+  }
+  for (const r of invoices || []) {
+    const key = r.status === 'draft' ? workMonth(r) : '';
+    if (key) months.add(key);
+  }
+  return [...months].filter((m) => !current || m <= current).sort().pop() || '';
+}

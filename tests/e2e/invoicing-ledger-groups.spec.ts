@@ -333,7 +333,7 @@ test.describe('#12277 a group says once which group it is', () => {
     await open(page, fullFake());
     await page.getByRole('tab', { name: 'Invoices' }).click();
     const month = page.locator('[data-test="invoice-group"][data-group="2026-11"]');
-    await expect(month.locator('[data-test="invoice-group-summary"]')).toHaveText('November 2026 · 2 invoices');
+    await expect(month.locator('[data-test="invoice-group-summary"]')).toHaveText('Issued November 2026 · 2 invoices');
     await openFold(month, '[data-test="invoice-group-summary"]');
     await captionIsNotDrawn(month, 'Invoices: November 2026');
     const drafts = page.locator('[data-test="invoice-group"][data-group="drafts"]');

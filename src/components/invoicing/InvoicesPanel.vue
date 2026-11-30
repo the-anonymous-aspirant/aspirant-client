@@ -21,7 +21,7 @@
          issue date, and this one does not. -->
     <div class="filter-field filter-field--month full-select">
       <span class="filter-field__caption" aria-hidden="true">Work done in</span>
-      <AspSelect v-model="month" :options="monthOptions" aria-label="Work done in" data-test="filter-month" />
+      <AspSelect :model-value="month" :options="monthOptions" aria-label="Work done in" data-test="filter-month" @update:model-value="pickMonth" />
     </div>
     <!-- The tab's one primary, always in this place (§3.159 Decision 1), so
          ze learns where it lives. Its line says what the press will do before
@@ -65,25 +65,55 @@
     </div>
     </div>
 
+    <!-- Drafts the chosen month leaves out are never hidden without a word
+         (system_3 #12278 ruling 3): one line under the toolbar, above the
+         list where they would be. A draft with no work date has no month, so
+         it is counted here. Not drawn when the count could not be read, nor
+         while a search or filter's empty state answers (design ruling c80875):
+         that state gives its own count and way out. -->
+    <p v-if="draftsElsewhere && !filterEmptyShown" class="elsewhere" data-test="drafts-elsewhere">
+      {{ draftsElsewhereLine }}
+      <AspButton variant="link" data-test="show-all-months" @click="showAllMonths">Show all months</AspButton>
+    </p>
+
     <p v-if="loadError" class="error" role="alert" data-test="invoices-error">{{ loadError }}</p>
+    <!-- Until the opening month is chosen (once the invoices are read), the
+         list is not drawn, so it never shows one month and then another. -->
+    <div v-else-if="!monthReady" data-test="invoices-settling" />
     <AspEmptyState
       v-else-if="monthRows.length === 0 && !filtered"
       heading="No invoices yet"
-      message="Mark payments as Paid work, select them on the Payments tab and choose Create invoice."
+      message="Mark payments as Paid work on the Transactions tab, then generate their invoices from either tab."
       data-test="invoices-empty"
     />
     <!-- A month with nothing in it yet is the usual state before the first
-         generation, so it names the month, not "these filters". -->
+         generation, so it names the month, not "these filters", and says
+         which month it is: the work month (#12278 ruling 2). -->
     <AspEmptyState
       v-else-if="monthRows.length === 0 && onlyMonthFilter"
-      :heading="`No invoices for ${monthName} yet`"
-      :message="generateCount ? 'Generate drafts one for each paid-work payment of the month.' : ''"
+      :heading="`No invoices for work done in ${monthName} yet.`"
+      :message="generateCount ? 'Generate makes one draft for each paid-work payment of the month. You review each one before it is issued.' : ''"
       data-test="invoices-month-empty"
     />
+    <!-- A search or filter with nothing in the chosen month says what the
+         other months hold, and the way to them (#12278 ruling 4). The
+         server's rows are every month's; the month is filtered here. -->
+    <!-- Its way out is the same link button as ruling 3's line, never a
+         second primary: Generate is the tab's one (§3.159 Decision 1). -->
+    <AspEmptyState
+      v-else-if="monthRows.length === 0 && month && rows.length"
+      variant="filtered"
+      :heading="elsewhereHeading"
+      data-test="invoices-filtered-elsewhere"
+    >
+      <template #action>
+        <AspButton variant="link" data-test="show-all-months" @click="showAllMonths">Show all months</AspButton>
+      </template>
+    </AspEmptyState>
     <AspEmptyState
       v-else-if="monthRows.length === 0"
       variant="filtered"
-      heading="No invoices match these filters"
+      :heading="searchText ? `No invoices match '${searchText}'.` : 'No invoices match these filters.'"
       data-test="invoices-filtered-empty"
     />
     <!-- Six columns do not fit a phone (§3.114 decision 6): below 640px each
@@ -274,7 +304,7 @@
     formatMoney,
     listInvoices,
   } from './api.js';
-  import { DRAFTS_GROUP, candidateMonths, groupInvoicesByMonth, invoiceCandidates, monthLabel, workMonth } from './listGroups.js';
+  import { DRAFTS_GROUP, candidateMonths, groupInvoicesByMonth, invoiceCandidates, monthLabel, monthOf, openingMonth, workMonth } from './listGroups.js';
 
   // Every export goes through the validation screen first (spec §5).
   const EXPORTS = {
@@ -306,8 +336,11 @@
         // Every invoice, unfiltered, for the export captions (null until read).
         allRows: null,
         loadError: '',
-        // "YYYY-MM", or '' for every month. Set in created().
+        // "YYYY-MM", or '' for every month. Set once the invoices are read
+        // (openMonth), unless ze has picked one by then.
         month: '',
+        monthReady: false,
+        monthPicked: false,
         status: '',
         issuedFrom: '',
         issuedTo: '',
@@ -353,6 +386,31 @@
       },
       onlyMonthFilter() {
         return !!this.month && !(this.status || this.issuedFrom || this.issuedTo || this.search.trim());
+      },
+      searchText() {
+        return this.search.trim();
+      },
+      // One of ruling 4's two empty states is showing: the chosen month has
+      // nothing for a search or a filter beyond the month.
+      filterEmptyShown() {
+        return !this.loadError && this.monthReady && this.monthRows.length === 0 && this.filtered && !this.onlyMonthFilter;
+      },
+      // Drafts that are waiting but not in the chosen month, from the whole
+      // invoice list (#12278 ruling 3, review point 4). 0 when it is not read.
+      draftsElsewhere() {
+        if (!this.month || !this.allRows) return 0;
+        return this.allRows.filter((r) => r.status === 'draft' && workMonth(r) !== this.month).length;
+      },
+      draftsElsewhereLine() {
+        const n = this.draftsElsewhere;
+        return n === 1 ? '1 draft is waiting in other months.' : `${n} drafts are waiting in other months.`;
+      },
+      // The chosen month has none, the other months have some (ruling 4,
+      // review point 5). `rows` is every month's answer to the filters.
+      elsewhereHeading() {
+        const n = this.rows.length;
+        const what = this.searchText ? `None for '${this.searchText}' with` : 'None with these filters for';
+        return `${what} work done in ${this.monthName}. ${n} in other months.`;
       },
       // A month holds the invoices whose WORK was done in it, not the ones
       // issued in it: an October payment invoiced in November is October's,
@@ -521,19 +579,9 @@
         this.searchTimer = setTimeout(() => this.load(), 250);
       },
     },
-    // Opens on the newest month that still has paid work without an invoice,
-    // which is the question the page is asked ("is this month done?"); with
-    // nothing waiting it opens on every month, as it always did.
-    // Only when the tab loads: what ze picks afterwards holds until ze leaves
-    // the tab, and is never stored (design ack c70970). A draft waiting counts
-    // as work still to do.
-    created() {
-      const waiting = (p) => !p.invoice || p.invoice.status === 'draft';
-      this.month = candidateMonths(this.payments).find((m) => invoiceCandidates(this.payments, m).some(waiting)) || '';
-    },
     mounted() {
       this.load();
-      this.loadCounts();
+      this.loadCounts().then(() => this.openMonth());
       // The same 640px switch as PaymentsPanel: cards below it, the table above.
       this.narrowQuery = window.matchMedia('(max-width: 640px)');
       this.narrow = this.narrowQuery.matches;
@@ -549,12 +597,35 @@
     methods: {
       formatDay,
       formatMoney,
-      // "November 2026 · 4 invoices", "Drafts · 2": the count is the rows the
-      // group renders (§3.145 Decision 4).
+      // Opens on the newest month, not after this one, with something waiting:
+      // paid work without an invoice, or a draft (filed by its work month, as
+      // the list files it). That is the question the page is asked ("is this
+      // month done?"); with nothing waiting it opens on every month, as it
+      // always did. Once, when the tab loads and its invoices are read, and
+      // never over a month ze picked (design ack c70970; #12278 ruling 7 and
+      // review points 2-3). If the read failed, the drafts come from the
+      // payments, as before.
+      openMonth() {
+        if (this.monthReady) return;
+        if (!this.monthPicked) this.month = openingMonth(this.payments, this.allRows, monthOf(new Date()));
+        this.monthReady = true;
+      },
+      pickMonth(value) {
+        this.monthPicked = true;
+        this.monthReady = true;
+        this.month = value;
+      },
+      // "Show all months" is a pick like any other (ruling 3).
+      showAllMonths() {
+        this.pickMonth('');
+      },
+      // "Issued November 2026 · 4 invoices", "Drafts · 2": a month head names
+      // which month it is, the issue month (#12278 ruling 1, amending §3.145
+      // Decision 4). The count is the rows the group renders.
       summaryOf(group) {
         const n = group.rows.length;
         if (group.key === DRAFTS_GROUP) return `${group.label} · ${n}`;
-        return `${group.label} · ${n} ${n === 1 ? 'invoice' : 'invoices'}`;
+        return `Issued ${group.label} · ${n} ${n === 1 ? 'invoice' : 'invoices'}`;
       },
       // Records only zir own toggles: a change the page made itself (a
       // filter, a default) already matches what `openKeys` says.
@@ -734,6 +805,17 @@
   .status-line {
     margin: 0;
     font-size: var(--text-sm);
+  }
+
+  /* Ruling 3's line: the sentence, then its link button on the same line
+     where it fits (#12278). */
+  .elsewhere {
+    margin: 0;
+    font-size: var(--text-sm);
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    column-gap: var(--space-sm);
   }
 
   @media (min-width: 640px) {
