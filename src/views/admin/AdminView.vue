@@ -36,7 +36,11 @@
   import axios from 'axios';
   import AssetManager from '../../asset_manager';
   import ApplicationCard from '../../components/ApplicationCard.vue';
-  import { serverVerdict } from './healthVerdict.js';
+  import { HEALTH_READS, partialVerdict, serverVerdict } from './healthVerdict.js';
+
+  // Both spellings the server has sent for its good state; the page's own CSS
+  // treats each as good (.status-banner.ok/.healthy).
+  const GOOD_STATUSES = ['ok', 'healthy'];
 
   // The Admin roster (#4842) — the ONE definition of the admin landing tiles,
   // lifted from the former inline <application-card> list so the two grids
@@ -185,20 +189,19 @@
       // One read each, independent: one failing never blanks the other. A
       // failed read says "Not read" and never a zero or an OK, which would
       // read as a measurement (D2).
+      //
+      // System Health makes the page's own four reads: while any of them
+      // failed, the tile leads with the banner's sentence naming which, in
+      // the warning tone. Its green "Server and database OK" used to stand
+      // for the whole page while containers and disk were unread (system_3
+      // #12877, UX walk AA-1). Every read failing is "Not read", as the
+      // page's own error state is.
       async loadStatuses() {
-        const [health, failures] = await Promise.allSettled([
-          axios.get('/api/health'),
+        const [failures, ...reads] = await Promise.allSettled([
           axios.get('/api/admin/invoicing/import-failures'),
+          ...HEALTH_READS.map((r) => axios.get(r.url)),
         ]);
-        this.statuses.health =
-          health.status === 'fulfilled' && health.value.data
-            ? {
-                text: serverVerdict(health.value.data),
-                // Both spellings the server has sent; the page's own CSS
-                // treats each as the good state (.status-banner.ok/.healthy).
-                tone: ['ok', 'healthy'].includes(health.value.data.status) ? 'ok' : 'warn',
-              }
-            : { text: 'Not read', tone: 'unknown' };
+        this.statuses.health = this.healthGlance(reads);
         const rows = failures.status === 'fulfilled' && failures.value.data && failures.value.data.data
           ? failures.value.data.data.failures
           : null;
@@ -207,6 +210,23 @@
             ? { text: 'No failed uploads', tone: 'ok' }
             : { text: `${rows.length} failed upload${rows.length === 1 ? '' : 's'}`, tone: 'warn' }
           : { text: 'Not read', tone: 'unknown' };
+      },
+      healthGlance(reads) {
+        const failed = HEALTH_READS.filter((r, i) => reads[i].status === 'rejected');
+        if (failed.length === HEALTH_READS.length) return { text: 'Not read', tone: 'unknown' };
+        const health = reads[0].status === 'fulfilled' && reads[0].value.data ? reads[0].value.data : null;
+        // Failure first (design ack c81201, §3.110): the tile's line is the
+        // banner's failure sentence; the server's sentence leads it only
+        // when the server's own verdict is not good. The page keeps both.
+        if (failed.length) {
+          const bad = health && !GOOD_STATUSES.includes(health.status) ? health : null;
+          return { text: partialVerdict(bad, failed.map((r) => r.noun)), tone: 'warn' };
+        }
+        if (!health) return { text: 'Not read', tone: 'unknown' };
+        return {
+          text: serverVerdict(health),
+          tone: GOOD_STATUSES.includes(health.status) ? 'ok' : 'warn',
+        };
       },
       async loadImages() {
         const keys = [...new Set([...ADMIN_APPS, ...ADMIN_TOOLS].map((app) => app.icon))];

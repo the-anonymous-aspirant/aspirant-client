@@ -33,7 +33,20 @@ const NEW_TAB_TITLES = ['Penpot Design', 'Histoire — Design System', 'System 3
 const card = (page: Page, title: string) =>
   page.locator('.application-card').filter({ has: page.locator('.card-title', { hasText: title }) });
 
-async function mockReads(page: Page, opts: { health?: object | number; failures?: object[] | number }) {
+type SystemReads = { containers?: number; disk?: number; db?: number };
+
+/** `system` gives the status of each of the page's other three reads
+ *  (system_3 #12877); a read not named answers 200 with an empty body. */
+async function mockReads(page: Page, opts: { health?: object | number; failures?: object[] | number; system?: SystemReads }) {
+  const sys = opts.system || {};
+  const bodies = { containers: { containers: [] }, disk: { disks: [], volumes: [] }, db: { data: { tables: [] } } };
+  for (const [key, path] of [['containers', 'containers'], ['disk', 'disk'], ['db', 'db-stats']] as const) {
+    await page.route(new RegExp(`/api/system/${path}$`), (route) =>
+      sys[key] && sys[key] !== 200
+        ? route.fulfill({ status: sys[key]!, body: '' })
+        : route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(bodies[key]) }),
+    );
+  }
   await page.route(/\/api\/health$/, (route) =>
     typeof opts.health === 'number'
       ? route.fulfill({ status: opts.health, body: '' })
@@ -96,7 +109,7 @@ test.describe('#11009 the admin home answers "does anything need me?"', () => {
 
   test('a read that fails says "Not read", never a zero or an OK', async ({ page }) => {
     await seedAdminSession(page);
-    await mockReads(page, { health: 502, failures: 502 });
+    await mockReads(page, { health: 502, failures: 502, system: { containers: 502, disk: 502, db: 502 } });
     await page.goto('/admin');
     await dismissMobileSidebarIfPresent(page);
     for (const title of ['System Health', 'Failed imports']) {
@@ -104,6 +117,80 @@ test.describe('#11009 the admin home answers "does anything need me?"', () => {
       await expect(status, title).toHaveText('Not read');
       await expect(status, title).toHaveAttribute('data-tone', 'unknown');
     }
+  });
+});
+
+/** UX walk AA-1 (system_3 #12877): the tile read only /api/health, so it said
+ *  a green "Server and database OK" while the page it opens led with
+ *  "Containers and disk could not be read." It now makes the page's four reads
+ *  and, while any failed, leads with the banner's failure sentence (D2: a
+ *  missing mark never reads as all-clear; design ack c81201, §3.110: the
+ *  server's sentence joins only when it is itself not good). */
+test.describe('#12877 the System Health tile states the page\'s verdict', () => {
+  const tile = (page: Page) => card(page, 'System Health').locator('[data-test="card-status"]');
+
+  test('containers and disk unread: the tile leads with that, in the warning tone; the page keeps the whole sentence', async ({ page }) => {
+    await seedAdminSession(page);
+    await mockReads(page, { health: { status: 'ok', checks: { database: 'ok' } }, failures: [], system: { containers: 502, disk: 502 } });
+    await page.goto('/admin');
+    await dismissMobileSidebarIfPresent(page);
+    await expect(tile(page)).toHaveText('Containers and disk could not be read.');
+    await expect(tile(page)).toHaveAttribute('data-tone', 'warn');
+    // The page the tile opens says the same, after the server's good verdict.
+    await card(page, 'System Health').click();
+    await expect(page.locator('[data-test="status-banner-partial"]')).toContainText('Server and database OK. Containers and disk could not be read.');
+  });
+
+  test('the server\'s own read failed and the others answered: the tile names it', async ({ page }) => {
+    await seedAdminSession(page);
+    await mockReads(page, { health: 502, failures: [] });
+    await page.goto('/admin');
+    await dismissMobileSidebarIfPresent(page);
+    await expect(tile(page)).toHaveText('Server health could not be read.');
+    await expect(tile(page)).toHaveAttribute('data-tone', 'warn');
+  });
+
+  test('database statistics alone unread: still not green', async ({ page }) => {
+    await seedAdminSession(page);
+    await mockReads(page, { health: { status: 'healthy', checks: { database: 'ok' } }, failures: [], system: { db: 500 } });
+    await page.goto('/admin');
+    await dismissMobileSidebarIfPresent(page);
+    await expect(tile(page)).toHaveText('Database statistics could not be read.');
+    await expect(tile(page)).toHaveAttribute('data-tone', 'warn');
+  });
+
+  test('a server that is not ok and an unread read: both sentences, the server\'s first', async ({ page }) => {
+    await seedAdminSession(page);
+    await mockReads(page, { health: { status: 'degraded', checks: { database: 'ok' } }, failures: [], system: { containers: 502 } });
+    await page.goto('/admin');
+    await dismissMobileSidebarIfPresent(page);
+    await expect(tile(page)).toHaveText('Server and database DEGRADED. Containers could not be read.');
+    await expect(tile(page)).toHaveAttribute('data-tone', 'warn');
+  });
+
+  test('a status that wraps keeps its dot on the first line', async ({ page }) => {
+    await seedAdminSession(page);
+    await mockReads(page, { health: { status: 'degraded', checks: { database: 'ok' } }, failures: [], system: { containers: 502, disk: 502, db: 502 } });
+    await page.goto('/admin');
+    await dismissMobileSidebarIfPresent(page);
+    await expect(tile(page)).toHaveAttribute('data-tone', 'warn');
+    const { dotMid, lineMid, lines } = await tile(page).evaluate((el) => {
+      const dot = el.querySelector('.card-status__dot')!.getBoundingClientRect();
+      const box = el.getBoundingClientRect();
+      const lh = parseFloat(getComputedStyle(el).lineHeight);
+      return { dotMid: dot.top + dot.height / 2, lineMid: box.top + lh / 2, lines: Math.round(box.height / lh) };
+    });
+    expect(lines).toBeGreaterThan(1);
+    expect(Math.abs(dotMid - lineMid)).toBeLessThan(1.5);
+  });
+
+  test('every read answered: the server\'s verdict, as before', async ({ page }) => {
+    await seedAdminSession(page);
+    await mockReads(page, { health: { status: 'ok', checks: { database: 'ok' } }, failures: [] });
+    await page.goto('/admin');
+    await dismissMobileSidebarIfPresent(page);
+    await expect(tile(page)).toHaveText('Server and database OK');
+    await expect(tile(page)).toHaveAttribute('data-tone', 'ok');
   });
 });
 
