@@ -592,6 +592,12 @@
     margin-bottom: var(--space-xs);
   }
 
+  /* Consecutive left-out lines sit the same gap apart, whichever kinds a
+     file has (system_3 #12388): the 0.00 line after the Spaces line had none. */
+  .n26-file__none + .n26-file__none {
+    margin-top: var(--space-xs);
+  }
+
   .n26-file__error,
   .n26__error {
     margin: 0;
