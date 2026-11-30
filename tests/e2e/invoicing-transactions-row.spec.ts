@@ -135,7 +135,9 @@ const EXPENSES = [...STARTER, CUSTOM_20, CUSTOM_100].map((category, i) =>
     id: 100 + i,
     transaction_id: `N26-E${i}`,
     paid_on: `2026-11-${String(15 - Math.min(i, 13)).padStart(2, '0')}T00:00:00Z`,
+    // An import keeps its payee in reference (ledgerRows: describeRow).
     payee: `Laden ${i + 1}`,
+    reference: `Laden ${i + 1}`,
     note: 'Kartenzahlung',
     category,
   })
@@ -208,21 +210,23 @@ const row = (page: Page, txn: string) =>
     `[data-test="payment-row"][data-txn="${txn}"], [data-test="expense-row"][data-txn="${txn}"]`
   );
 
-// The text lines an element's text takes: the distinct tops of its line
-// boxes. Inline runs of one line share a top to within a few pixels.
+// The text lines an element's text takes. A box starts a new line only when
+// it sits below the current line's first box; a box beside the line (the
+// select's caret, centred against a two-line label) is not a line of its own.
 const linesOf = (loc: Locator) =>
   loc.evaluate((el) => {
     const range = document.createRange();
     range.selectNodeContents(el);
-    const tops = [...range.getClientRects()]
+    const boxes = [...range.getClientRects()]
       .filter((r) => r.width > 0 && r.height > 0)
-      .map((r) => r.top)
-      .sort((a, b) => a - b);
+      .sort((a, b) => a.top - b.top);
     let lines = 0;
-    let last = -Infinity;
-    for (const t of tops) {
-      if (t - last > 4) lines += 1;
-      last = t;
+    let bottom = -Infinity;
+    for (const r of boxes) {
+      if (r.top >= bottom - 2) {
+        lines += 1;
+        bottom = r.bottom;
+      }
     }
     return lines;
   });
@@ -255,7 +259,9 @@ test.describe('#12275 Transactions at desktop: a row in two lines, every categor
     const [ink, muted] = await r.locator('[data-test="row-detail"]').evaluate((el) => {
       const probe = document.createElement('span');
       probe.style.color = 'var(--text-muted)';
-      el.appendChild(probe);
+      // Beside the line, not in it: the muted ink is a share of the ink
+      // around it, so a probe inside would take that share twice.
+      el.parentElement!.appendChild(probe);
       const out = [getComputedStyle(el).color, getComputedStyle(probe).color];
       probe.remove();
       return out;
@@ -304,8 +310,14 @@ test.describe('#12275 Transactions at desktop: a row in two lines, every categor
     await expect(r.locator('[data-test="row-client"], [data-test="row-detail"]')).toHaveCount(0);
   });
 
+  // Ruling 3 as design_agent ruled it (c80662, option B): the column is
+  // 12.75rem, the most the table allows at 1280 with the sidebar open. It
+  // holds 18 characters of Iosevka on a line, so the 18-character starter
+  // names are on one line and the two 22-character ones and the 21-character
+  // custom one wrap to two, never cut. At 1024 the table is cards (§3.165),
+  // whose trigger holds every one of them on a line.
   for (const width of [1440, 1024]) {
-    test(`no Category label is cut at ${width}: every starter category and a 20-character one on one line, 100 characters wrap`, async ({
+    test(`no Category label is cut at ${width}: a name of up to 18 characters on one line, a longer one wraps, 100 characters wrap`, async ({
       page,
     }) => {
       await open(page, width);
@@ -327,11 +339,17 @@ test.describe('#12275 Transactions at desktop: a row in two lines, every categor
         const txn = `N26-E${i}`;
         const c = await cut(txn);
         expect(c.text, txn).toBe(name);
-        expect(c.wide || c.tall, `"${name}" is cut`).toBe(false);
+        expect(c.wide || c.tall || c.ellipsis, `"${name}" is cut`).toBe(false);
         expect(
           await linesOf(row(page, txn).locator('.select__value')),
-          `"${name}" on one line`
-        ).toBe(1);
+          `"${name}" (${name.length} characters) at ${width}`
+        ).toBe(width === 1440 && name.length > 18 ? 2 : 1);
+        if (width === 1440)
+          for (const cell of await row(page, txn).locator('td').all())
+            expect(
+              await linesOf(cell),
+              `a cell of the "${name}" row: ${(await cell.innerText()).replace(/\s+/g, ' ')}`
+            ).toBeLessThanOrEqual(2);
       }
       const long = `N26-E${STARTER.length + 1}`;
       const c = await cut(long);
@@ -348,6 +366,27 @@ test.describe('#12275 Transactions at desktop: a row in two lines, every categor
       expect(u, '"Uncategorised" is cut').toBe(false);
     });
   }
+
+  // B leaves no spare pixel here (c80662): 40 + 120 + 168 + 204 + 164 + 128 +
+  // 192 = 1016px, the table's box at 1280 with the sidebar open. A wider
+  // column turns the default desktop viewport into cards.
+  test('at 1280×720 with the sidebar open, Transactions is still the table', async ({ page }) => {
+    await page.setViewportSize({ width: 1280, height: 720 });
+    await open(page, 1280);
+    await page.setViewportSize({ width: 1280, height: 720 });
+    const margin = await page
+      .locator('.app-main')
+      .evaluate((el) => parseFloat(getComputedStyle(el).marginLeft));
+    expect(margin, 'the sidebar is open').toBeGreaterThan(150);
+    const panel = page.locator('[data-test="payments-panel"]');
+    await expect(panel.locator('table thead th').first()).toBeVisible();
+    await expect(row(page, 'M-same').locator('td').first()).toBeVisible();
+    const scroll = panel.locator('.data-table__scroll').first();
+    const [sw, cw] = await scroll.evaluate((el) => [el.scrollWidth, el.clientWidth]);
+    expect(sw, 'no sideways scroll').toBeLessThanOrEqual(cw + 1);
+    const category = (await panel.locator('table thead th', { hasText: 'Category' }).boundingBox())!;
+    expect(Math.round(category.width)).toBe(204);
+  });
 
   test('the Invoice button stays whole, the last column stays 12rem, and nothing scrolls sideways', async ({
     page,

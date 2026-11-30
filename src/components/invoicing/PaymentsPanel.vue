@@ -953,12 +953,18 @@
           // system's card, Amount sits top-right, and this column's room
           // decides when the table gives way to cards.
           { key: 'who', label: 'Who and what for', sortable: false, role: 'identity' },
-          // Width measured at 1280 with the sidebar open, where the table has
-          // 968px (#8407): the cell pads 12px a side and a table-cell trigger
-          // ~32px, so 10.25rem shows "Uncategorised" (106px of text) whole.
-          // Longer values end in an ellipsis with the whole label as the
-          // trigger's title.
-          { key: 'category', label: 'Category', sortable: false, width: '10.25rem' },
+          // The widest the table allows at 1280 with the sidebar open (system_3
+          // #12275 ruling 3, design ruling c80662, option B). Measured in
+          // Chromium: the table's box there is 1016px, the other columns take
+          // 812px with "Who and what for" at its 24ch floor (168px), so 204px
+          // is left: 12.75rem. Less the trigger's 34px and the cell's 24px,
+          // that holds 146px of text, so the 18-character starter names
+          // (144px) are on one line, and "materials and supplies" and
+          // "studio rent and energy" (176px) wrap to two lines in the trigger,
+          // never cut (review point 2). A wider column turns 1280 into cards.
+          { key: 'category', label: 'Category', sortable: false, width: '12.75rem' },
+          // Not narrowed for the Category (#12275 review point 3): its widest
+          // state is the `sm` "Generate invoice", 138px plus 24px of padding.
           // The row's Client select stood here until system_3 #11506: the
           // operator asked for "a button replacing the client button … to
           // directly generate the invoice for that entry" (c70806 on #10985;
@@ -2523,8 +2529,6 @@
     overflow-wrap: anywhere;
     text-align: left;
   }
-
-
 
   .paid-work-reason {
     display: block;
