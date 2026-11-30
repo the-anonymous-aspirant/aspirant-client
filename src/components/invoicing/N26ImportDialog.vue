@@ -42,6 +42,13 @@
           <p v-if="spaceTransferSkipped(file)" class="n26-file__none n26-file__space-transfer" data-test="n26-file-space-transfer">
             {{ spaceTransferLine(spaceTransferSkipped(file)) }}
           </p>
+          <!-- A row of 0.00 moved no money: the server counts it and leaves
+               it out (system_3 #12271). The file names it as it names the
+               other two, so its rows add up (system_3 #12388, §3.130
+               Decision 1). -->
+          <p v-if="zeroAmountSkipped(file)" class="n26-file__none n26-file__zero-amount" data-test="n26-file-zero-amount">
+            {{ zeroAmountLine(zeroAmountSkipped(file)) }}
+          </p>
           <!-- A recognised statement that read no row at all. A month with
                no activity reads zero rows too, so this says what is known
                and what ze can check, in the empty line's muted style, not
@@ -52,7 +59,7 @@
               {{ ' ' }}<span data-test="n26-file-copy-kept">{{ copyKept(file) }}</span></template>
           </p>
           <p
-            v-else-if="!(file.candidates || []).length && !paypalSkipped(file) && !spaceTransferSkipped(file)"
+            v-else-if="!(file.candidates || []).length && !paypalSkipped(file) && !spaceTransferSkipped(file) && !zeroAmountSkipped(file)"
             class="n26-file__none"
             data-test="n26-file-empty"
           >
@@ -265,13 +272,24 @@
       spaceTransferTotal() {
         return this.files.reduce((n, file) => n + this.spaceTransferSkipped(file), 0);
       },
+      // Rows of 0.00 the server counted and left out (system_3 #12271).
+      zeroAmountTotal() {
+        return this.files.reduce((n, file) => n + this.zeroAmountSkipped(file), 0);
+      },
       nothingLine() {
         if (this.rows.length || this.expenseRows.length) return 'Nothing new to import: every row is already imported.';
-        if (this.paypalTotal && this.spaceTransferTotal) {
-          return 'Nothing to import: every row read is a transfer from PayPal or a move between your account and your Spaces.';
+        // Each kind of left-out row present, in the files' order: PayPal,
+        // Spaces, 0.00 (system_3 #12388 ruling 3).
+        const kinds = [
+          this.paypalTotal && 'a transfer from PayPal',
+          this.spaceTransferTotal && 'a move between your account and your Spaces',
+          this.zeroAmountTotal && 'a row of €0.00',
+        ].filter(Boolean);
+        if (kinds.length === 1 && this.paypalTotal) return 'Nothing to import: every payment read is a transfer from PayPal.';
+        if (kinds.length) {
+          const joined = kinds.length === 1 ? kinds[0] : `${kinds.slice(0, -1).join(', ')} or ${kinds[kinds.length - 1]}`;
+          return `Nothing to import: every row read is ${joined}.`;
         }
-        if (this.paypalTotal) return 'Nothing to import: every payment read is a transfer from PayPal.';
-        if (this.spaceTransferTotal) return 'Nothing to import: every row read is a move between your account and your Spaces.';
         return 'Nothing to import: no payment could be read from these files.';
       },
     },
@@ -339,6 +357,12 @@
           ? '1 move between your account and a Space left out: it is your own money, not a payment or an expense.'
           : `${n} moves between your account and your Spaces left out: they are your own money, not payments or expenses.`;
       },
+      zeroAmountSkipped(file) {
+        return (file.skipped && file.skipped.zero_amount) || 0;
+      },
+      zeroAmountLine(n) {
+        return n === 1 ? '1 row of €0.00 left out: it moved no money.' : `${n} rows of €0.00 left out: they moved no money.`;
+      },
       // A statement/Kontoaktivität file that read cleanly but found nothing
       // in either direction: distinct from a file that legitimately has
       // only outgoing rows (then "No incoming payments" already says so
@@ -349,7 +373,8 @@
           !(file.candidates || []).length &&
           !(file.expense_candidates || []).length &&
           !this.paypalSkipped(file) &&
-          !this.spaceTransferSkipped(file)
+          !this.spaceTransferSkipped(file) &&
+          !this.zeroAmountSkipped(file)
         );
       },
       // Name the stored payment a look-alike row matches, when it is loaded.
@@ -400,7 +425,8 @@
       },
       // However the dialog is dismissed, the summary is still emitted, so a
       // file that could not be read stays named after it closes (c60358
-      // item 2, D2); every row left unticked counts as skipped.
+      // item 2, D2). A row not sent is skipped, or not added on the money-out
+      // side (system_3 #12271).
       close(value) {
         if (this.confirming || value) return;
         this.finish(this.paymentsResult || { confirmed: 0, duplicates: 0 }, this.sentRows, null);
@@ -437,6 +463,20 @@
         const paymentDuplicates = result.duplicates + alreadyImported
           - payPrior.removed - payPrior.deleted
           - (result.removed_earlier || 0) - (result.deleted_earlier || 0);
+        // A row that looks like a stored payment starts unticked; not sent,
+        // it is counted on its own: "skipped" is only zir own unticking
+        // (system_3 #12271 ruling 2, §3.130 Decision 4).
+        const lookedAlike = this.rows
+          .filter(({ f, r, row }) => !row.already_imported && row.possible_duplicate_of && !this.isSent(f, r)).length;
+        // The money-out side the same way: every expense row is added,
+        // already in the book (removed and deleted earlier apart), or not
+        // added. Only what a press sent counts as sent, so a dismissal after
+        // a refused expense confirm reads every offered row as not added
+        // (#12271 review points 1-3).
+        const expAlready = this.expenseRows.filter(({ row }) => row.already_imported).length;
+        const expSent = (ex.confirmed || 0) + (ex.duplicates || 0);
+        const expRemoved = expPrior.removed + (ex.removed_earlier || 0);
+        const expDeleted = expPrior.deleted + (ex.deleted_earlier || 0);
         this.$emit('imported', {
           files: this.files.length,
           failures: this.files
@@ -446,20 +486,28 @@
           // dialog closes, like a failure (design_agent c65358, §3.127
           // Decision 5).
           unreadable: this.files.filter((file) => !file.error && this.unreadableStatement(file)).map((file) => file.filename),
-          // The PayPal transfers and the Space moves were read too,
-          // so the line adds up.
-          rows_read: this.rows.length + this.paypalTotal + this.spaceTransferTotal,
+          // Every data row of the files: money in, money out, and the rows
+          // left out, so the line adds up to the files picked (system_3
+          // #12271, amending #10634's payment rows only).
+          rows_read: this.rows.length + this.expenseRows.length
+            + this.paypalTotal + this.spaceTransferTotal + this.zeroAmountTotal,
+          payment_rows: this.rows.length,
+          expense_rows: this.expenseRows.length,
           paypal_transfers: this.paypalTotal,
           space_transfers: this.spaceTransferTotal,
+          zero_amounts: this.zeroAmountTotal,
           imported: result.confirmed,
           duplicates: Math.max(0, paymentDuplicates),
           removed_earlier: removedEarlier,
           deleted_earlier: deletedEarlier,
-          skipped: this.rows.length - alreadyImported - posted.length,
+          looked_alike: lookedAlike,
+          skipped: this.rows.length - alreadyImported - posted.length - lookedAlike,
           // Outgoing rows added to the expense book (system_3 #10432).
-          expenses_added: expenses ? expenses.confirmed : 0,
-          expenses_removed_earlier: expPrior.removed + (ex.removed_earlier || 0),
-          expenses_deleted_earlier: expPrior.deleted + (ex.deleted_earlier || 0),
+          expenses_added: ex.confirmed || 0,
+          expenses_already: Math.max(0, expAlready + (ex.duplicates || 0) - expRemoved - expDeleted),
+          expenses_removed_earlier: expRemoved,
+          expenses_deleted_earlier: expDeleted,
+          expenses_not_added: this.expenseRows.length - expAlready - expSent,
         });
         this.$emit('update:open', false);
       },
@@ -542,6 +590,12 @@
 
   .n26-file__paypal {
     margin-bottom: var(--space-xs);
+  }
+
+  /* Consecutive left-out lines sit the same gap apart, whichever kinds a
+     file has (system_3 #12388): the 0.00 line after the Spaces line had none. */
+  .n26-file__none + .n26-file__none {
+    margin-top: var(--space-xs);
   }
 
   .n26-file__error,
