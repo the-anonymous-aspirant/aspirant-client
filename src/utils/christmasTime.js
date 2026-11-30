@@ -4,8 +4,12 @@
 
 const ZONE = 'Europe/Berlin';
 
+// Read as parts and joined here: WebKit's en-GB data puts a comma after the
+// weekday ("Sun, 20 Dec") where Chromium's does not, so format() alone words
+// the same time two ways (#12914).
 const LABEL = new Intl.DateTimeFormat('en-GB', {
   timeZone: ZONE,
+  hourCycle: 'h23',
   weekday: 'short',
   day: 'numeric',
   month: 'short',
@@ -26,7 +30,8 @@ const PARTS = new Intl.DateTimeFormat('en-GB', {
 
 /** "Sat 19 Dec, 00:00" for an ISO time, in Berlin. */
 export function berlinLabel(iso) {
-  return LABEL.format(new Date(iso));
+  const p = Object.fromEntries(LABEL.formatToParts(new Date(iso)).map((x) => [x.type, x.value]));
+  return `${p.weekday} ${p.day} ${p.month}, ${p.hour}:${p.minute}`;
 }
 
 function berlinParts(ms) {
