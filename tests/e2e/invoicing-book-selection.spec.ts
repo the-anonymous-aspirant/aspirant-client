@@ -29,6 +29,8 @@ interface Fake {
   presets: Preset[];
   nextPresetId: number;
   requests: Array<{ method: string; path: string; body: string }>;
+  /** The expense categories' read answers this status instead (#12283). */
+  categoriesStatus?: number;
 }
 
 const WORK_ONLY: Preset = { id: 'work_only', name: 'Work only', builtin: true, income: ['paid_work'], expense_all: true, expense: [] };
@@ -99,6 +101,7 @@ async function mock(page: Page, fake: Fake): Promise<void> {
     if (path === '/invoicing/audit-events') return json(route, 200, { events: [] });
     if (path === '/invoicing/payer-candidates') return json(route, 200, { candidates: [] });
     if (path === '/invoicing/expense-categories' && method === 'GET') {
+      if (fake.categoriesStatus) return json(route, fake.categoriesStatus, { error: { code: 'internal', message: 'categories unreadable' } });
       return json(route, 200, { categories: EXPENSE_CATEGORIES.map((name, i) => ({ id: i + 1, name, counts_as: name, created_at: '2026-01-01T00:00:00Z' })) });
     }
     const edit = path.match(/^\/invoicing\/(payments|expenses)\/(\d+)$/);
@@ -245,7 +248,8 @@ test.describe('#10635 the Book counts what ze chose', () => {
     await expect(page.locator('[data-test="book-panel"]')).toContainText('Birthday');
     await expect(page.locator('[data-test="month-head"]')).toContainText('In €400.00');
     await expect(page.locator('[data-test="book-preset"]')).toContainText('Work only (changed)');
-    await expect(countingLine(page)).toHaveText(/^Counting with Work only \(changed\): payments marked Paid work or Gift, and expenses marked /);
+    // One tick of Gift: the expense half counts, it does not list (#12283 ruling 4).
+    await expect(countingLine(page)).toHaveText('Counting with Work only (changed): payments marked Paid work or Gift, and 10 of your 11 expense categories (all but Private).');
     expect(lastPut(fake)).toEqual({ preset: 'work_only', income: ['paid_work', 'gift'], expense_all: false, expense: COUNTABLE });
 
     // Transactions reads the same selection: the Gift row is counted now.
@@ -279,7 +283,7 @@ test.describe('#10635 the Book counts what ze chose', () => {
     await page.reload();
     await dismissMobileSidebarIfPresent(page);
     await showBook(page);
-    await expect(countingLine(page)).toHaveText(/^Counting with Jobcenter: payments marked Paid work or Gift, and expenses marked /);
+    await expect(countingLine(page)).toHaveText('Counting with Jobcenter: payments marked Paid work or Gift, and 10 of your 11 expense categories (all but Private).');
     await expect(page.locator('[data-test="book-preset"]')).toContainText('Jobcenter');
     await expect(bookRows(page)).toHaveCount(3);
     await expect(page.locator('[data-test="month-head"]')).toContainText('In €400.00');
@@ -329,6 +333,8 @@ test.describe('#10635 the Book counts what ze chose', () => {
     await del.click();
     await expect(page.locator('[data-test="book-preset"]')).toContainText('Custom');
     expect(fake.presets).toHaveLength(0);
+    // Custom has no preset to go back to (#12283, after review 5).
+    await expect(change.locator('[data-test="book-preset-reset"]')).toHaveCount(0);
   });
 
   test('a row leaves the Book when its edit dialog moves it to an uncounted category', async ({ page }) => {
@@ -361,6 +367,99 @@ test.describe('#10635 the Book counts what ze chose', () => {
     await expect(empty).toContainText('Payments and expenses in the categories you count appear here, by month.');
     // The counting line still says what counts, so ze can change it.
     await expect(countingLine(page)).toBeVisible();
+  });
+});
+
+/** system_3 #12283 (design_agent's spec, its review and its reconciliation):
+ *  the tab's counting line counts once more than three expense categories
+ *  are ticked, and names what is left out when that is three or fewer; until
+ *  zir categories are read it lists, as the PDF always does. A changed
+ *  selection goes back by a named button. With no box ticked, the empty state
+ *  says where to tick. */
+test.describe('#12283 the counting line counts, Reset is named, and nothing ticked says so', () => {
+  const custom = (id: string, name: string, expense: string[], income = ['paid_work']): Preset => ({ id, name, builtin: false, income, expense_all: false, expense });
+  const seven = COUNTABLE.slice(0, 7);
+
+  test('seven of eleven ticked: a count, not a list', async ({ page }) => {
+    const fake = newFake({ payments: [payment(1)], expenses: [expense(101)], presets: [custom('7', 'Seven', seven)], selection: { preset: '7', income: ['paid_work'], expense_all: false, expense: seven } });
+    await load(page, fake);
+    await showBook(page);
+    await expect(countingLine(page)).toHaveText('Counting with Seven: payments marked Paid work, and 7 of your 11 expense categories.');
+  });
+
+  test('two left out are named; two ticked are named', async ({ page }) => {
+    const eight = COUNTABLE.filter((c) => c !== 'travel' && c !== 'advice');
+    const fake = newFake({ payments: [payment(1)], expenses: [expense(101)], presets: [custom('7', 'Most', eight)], selection: { preset: '7', income: ['paid_work'], expense_all: false, expense: eight } });
+    await load(page, fake);
+    await showBook(page);
+    await expect(countingLine(page)).toHaveText('Counting with Most: payments marked Paid work, and 8 of your 11 expense categories (all but advice, Private and travel).');
+
+    fake.presets.push(custom('8', 'Two', ['travel', 'advertising']));
+    fake.selection = { preset: '8', income: ['paid_work'], expense_all: false, expense: ['travel', 'advertising'] };
+    await page.reload();
+    await dismissMobileSidebarIfPresent(page);
+    await showBook(page);
+    await expect(countingLine(page)).toHaveText('Counting with Two: payments marked Paid work, and expenses marked advertising or travel.');
+  });
+
+  test('until zir categories are read, the line lists; the PDF always lists', async ({ page }) => {
+    const fake = newFake({ payments: [payment(1)], expenses: [expense(101)], presets: [custom('7', 'Seven', seven)], selection: { preset: '7', income: ['paid_work'], expense_all: false, expense: seven }, categoriesStatus: 500 });
+    await load(page, fake);
+    await showBook(page);
+    const listed = `Counting with Seven: payments marked Paid work, and expenses marked ${[...seven].sort((a, b) => a.localeCompare(b)).slice(0, -1).join(', ')} or ${[...seven].sort((a, b) => a.localeCompare(b)).slice(-1)[0]}.`;
+    await expect(countingLine(page)).toHaveText(listed);
+
+    // Read: the tab counts, and the PDF still names every counted category.
+    fake.categoriesStatus = undefined;
+    await page.reload();
+    await dismissMobileSidebarIfPresent(page);
+    await showBook(page);
+    await expect(countingLine(page)).toHaveText('Counting with Seven: payments marked Paid work, and 7 of your 11 expense categories.');
+    await page.evaluate(() => {
+      document.addEventListener('book-pdf', (e) => { (window as any).__bookPdf = JSON.stringify((e as CustomEvent).detail); }, { once: true });
+    });
+    const done = page.waitForEvent('download');
+    await page.locator('[data-test="book-pdf"]').click();
+    await done;
+    const detail = JSON.parse(await page.evaluate(() => (window as any).__bookPdf));
+    expect(detail.doc.content[1].text).toBe(listed);
+  });
+
+  test('"Reset to Work only" sits beside the select while changed, and puts the preset back', async ({ page }) => {
+    const fake = newFake({ payments: [payment(1), payment(2, { category: 'gift', note: 'Birthday', gross_cents: 5000 })], expenses: [expense(101)], presets: [custom('7', 'Seven', seven)] });
+    await load(page, fake);
+    await showBook(page);
+    const change = await openChange(page);
+    const reset = change.locator('[data-test="book-preset-reset"]');
+    await expect(reset).toHaveCount(0);
+
+    await change.locator('[data-test="book-tick-in-gift"]').click();
+    await expect(page.locator('[data-test="book-preset"]')).toContainText('Work only (changed)');
+    await expect(reset).toHaveText('Reset to Work only');
+    await expect(reset).toHaveClass(/btn--link/);
+    // The select's current entry is disabled; it lists what ze can switch to.
+    await page.getByRole('combobox', { name: 'Preset' }).click();
+    await expect(page.getByRole('option', { name: 'Work only (changed)' })).toHaveAttribute('aria-disabled', 'true');
+    await expect(page.getByRole('option')).toHaveText(['Work only (changed)', 'Seven']);
+    await page.keyboard.press('Escape');
+
+    await reset.click();
+    await expect(page.locator('[data-test="book-preset"]')).not.toContainText('(changed)');
+    await expect(reset).toHaveCount(0);
+    expect(lastPut(fake)).toEqual({ preset: 'work_only', income: ['paid_work'], expense_all: true, expense: [] });
+    await expect(countingLine(page)).toHaveText('Counting with Work only: payments marked Paid work, and every expense except Private.');
+    await expect(bookRows(page)).toHaveCount(2);
+  });
+
+  test('with no box ticked, the empty state says where to tick', async ({ page }) => {
+    const fake = newFake({ payments: [payment(1)], expenses: [expense(101)], selection: { preset: 'work_only', income: [], expense_all: false, expense: [] } });
+    await load(page, fake);
+    await showBook(page);
+    const empty = page.locator('[data-test="book-empty"]');
+    await expect(empty).toContainText('Nothing is counted');
+    await expect(empty).toContainText('Select a category under Change what counts.');
+    await expect(empty).not.toContainText('Nothing counted yet');
+    await expect(page.locator('[data-test="book-period"]')).toHaveCount(0);
   });
 });
 

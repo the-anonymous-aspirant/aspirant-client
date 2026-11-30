@@ -1,4 +1,4 @@
-import { test, expect, type Page, type Route } from '@playwright/test';
+import { test, expect, type Locator, type Page, type Route } from '@playwright/test';
 import { seedTrustedSessionAs, dismissMobileSidebarIfPresent } from './helpers/mockBackend';
 import { openWaysIn } from './helpers/waysIn';
 import { fillEmptyMonths } from '../../src/components/invoicing/listGroups.js';
@@ -687,13 +687,61 @@ test.describe('#11502 the Book and Transactions head the same columns the same w
   });
 });
 
+// system_3 #12283 rulings 2 and 6: where the table renders, In, Out and Result
+// are three right-aligned columns, the same on the quarter line, the year
+// line and every month head, with In and Out over the table's In and Out and
+// Result over its last column. Read from the rendered text, so a figure that
+// drifts by its own width fails here.
+test.describe('#12283 the totals stand in the table\'s columns', () => {
+  test('at 1440 the quarter line, the year line and two month heads share the table\'s right edges', async ({ page }) => {
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await page.clock.setFixedTime(new Date('2026-11-30T12:00:00Z'));
+    await open(page, newFake({
+      payments: [incomeRow({ paid_on: '2026-10-14T00:00:00Z', gross_cents: 352000 }), incomeRow({ id: 11, transaction_id: 'M-2', paid_on: '2026-06-03T00:00:00Z', gross_cents: 120000 })],
+      expenses: [expenseRow(101, { paid_on: '2026-10-20T00:00:00Z', amount_cents: 53575 }), expenseRow(102, { paid_on: '2026-06-20T00:00:00Z' })],
+    }));
+    const june = page.locator('[data-test="book-month"][data-group="2026-06"]');
+    await june.locator('summary').click();
+    await expect(june.locator('table')).toBeVisible();
+    const edges = await page.evaluate(() => {
+      const textRight = (el: Element) => { const r = document.createRange(); r.selectNodeContents(el); return Math.round(r.getBoundingClientRect().right); };
+      const contentRight = (el: Element) => Math.round(el.getBoundingClientRect().right - parseFloat(getComputedStyle(el).paddingRight));
+      const ths = [...document.querySelector('[data-test="book-month"][open] table')!.querySelectorAll('th')];
+      const th = (name: string) => ths.find((t) => t.textContent!.trim() === name)!;
+      const lines = [...document.querySelectorAll('[data-test="book-period-quarter"], [data-test="book-period-year"], [data-test="month-head"]')];
+      return {
+        table: [contentRight(th('In')), contentRight(th('Out')), contentRight(ths[ths.length - 1])],
+        lines: lines.map((l) => ['in', 'out', 'result'].map((k) => textRight(l.querySelector(`[data-test="total-${k}"]`)!))),
+      };
+    });
+    expect(edges.lines).toHaveLength(4);
+    for (const line of edges.lines) for (let i = 0; i < 3; i += 1) expect(Math.abs(line[i] - edges.table[i]), `column ${i}: ${line[i]} vs ${edges.table[i]}`).toBeLessThanOrEqual(1);
+    // Result in the heading weight; the quarter's figures as large as its label.
+    const quarter = page.locator('[data-test="book-period-quarter"]');
+    await expect(quarter.locator('[data-test="total-result"]')).toHaveCSS('font-weight', '600');
+    const size = async (l: Locator) => parseFloat(await l.evaluate((el) => getComputedStyle(el).fontSize));
+    expect(await size(quarter.locator('[data-test="total-in"]'))).toBeGreaterThanOrEqual(await size(quarter.locator('.period__label')));
+  });
+
+  test('at 390 each period is its label line and its figures line', async ({ page }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.clock.setFixedTime(new Date('2026-11-30T12:00:00Z'));
+    await open(page, newFake({ payments: [incomeRow({ paid_on: '2026-10-14T00:00:00Z' })], expenses: [expenseRow(101, { paid_on: '2026-10-20T00:00:00Z' })] }));
+    const quarter = page.locator('[data-test="book-period-quarter"]');
+    const label = (await quarter.locator('.period__label').boundingBox())!;
+    const figures = (await quarter.locator('.period__totals').boundingBox())!;
+    expect(figures.y, 'the figures are on their own line').toBeGreaterThanOrEqual(label.y + label.height - 1);
+    await expect(quarter.locator('[data-test="total-result"]')).toHaveCSS('font-weight', '600');
+  });
+});
+
 // §3.159 Decisions 1 and 2 (system_3 #11500, epic #11497 item 8): Export is
 // the last part of every tab that exports. The Book's "Bookkeeping report
 // (CSV)" stood first, in a head row; it now closes the tab, below the chart,
 // built like the groups on Invoices and Clients.
 test.describe('#11500 the Book ends with its Export group', () => {
   for (const [width, height] of [[390, 844], [1440, 900]] as const) {
-    test(`at ${width}×${height} nothing stands above the counting line, and Export is last, below the chart`, async ({ page }) => {
+    test(`at ${width}×${height} the totals start the tab, the counting line follows them, and Export is last, below the chart`, async ({ page }) => {
       await page.setViewportSize({ width, height });
       await open(page, newFake({ payments: [incomeRow()], expenses: [expenseRow(101)] }));
       const panel = page.locator('[data-test="book-panel"]');
@@ -701,10 +749,13 @@ test.describe('#11500 the Book ends with its Export group', () => {
       const button = page.locator('[data-test="book-report-csv"]');
       const caption = page.locator('[data-test="book-report-caption"]');
 
-      // The tab opens on the counting line: the first thing ze sees in it.
+      // The tab opens on the totals, the first thing ze sees in it, and the
+      // counting line follows them (system_3 #12283 ruling 1, after review 3).
       const top = (await panel.boundingBox())!.y;
+      const period = (await page.locator('[data-test="book-period"]').boundingBox())!;
       const counting = (await page.locator('[data-test="book-counting"]').boundingBox())!;
-      expect(counting.y - top, 'the counting line starts the tab').toBeLessThanOrEqual(2);
+      expect(period.y - top, 'the totals start the tab').toBeLessThanOrEqual(2);
+      expect(counting.y, 'the counting line is under the totals').toBeGreaterThanOrEqual(period.y + period.height);
 
       // Export: a heading, then the button with its caption directly under it.
       await expect(group.getByRole('heading', { name: 'Export', level: 3 })).toBeVisible();

@@ -179,7 +179,8 @@ function emptyMonth(month) {
 // selectionName: what the Book counts, as the tab names it ("Work only").
 // scope: "all months", or "paid in July 2026".
 // madeOn: the day the file is made, "2026-11-18" (Berlin).
-// countingSentence: the tab's own, word for word.
+// countingSentence: the tab's, with every counted category named (the tab
+//   counts them past three, system_3 #12283).
 // uncategorisedSentence: the tab's continuation, or '' when there is none.
 // withInvoice: the tab has the Invoice column (system_3 #11509).
 // fmt: { day, money, signedMoney }, the tab's formatters.

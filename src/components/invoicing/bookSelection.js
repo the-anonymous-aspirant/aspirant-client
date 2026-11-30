@@ -38,14 +38,46 @@ function orList(items) {
   return `${items.slice(0, -1).join(', ')} or ${items[items.length - 1]}`;
 }
 
+// "a", "a and b", "a, b and c".
+function andList(items) {
+  if (items.length <= 1) return items.join('');
+  return `${items.slice(0, -1).join(', ')} and ${items[items.length - 1]}`;
+}
+
+const byName = (a, b) => a.localeCompare(b);
+
+function paymentsPart(selection, incomeLabels) {
+  const income = INCOME_ORDER.filter((c) => selection.income.includes(c)).map((c) => incomeLabels[c] || c);
+  return income.length ? `payments marked ${orList(income)}` : 'no payments';
+}
+
+// The expenses half. `categories` is the names of zir listed expense
+// categories, Private among them, or null while they are unread or their read
+// failed: then the ticked ones are listed by name, as the Book PDF always
+// lists them (system_3 #12283, after review 1 and 2). Read, the tab counts
+// instead of listing once more than three are ticked, and names what is left
+// out when that is three or fewer: "11 of your 12 expense categories (all but
+// Private)". A ticked name no longer listed still counts toward the 12, so
+// the count is never larger than its whole.
+function expensesPart(selection, categories) {
+  if (selection.expense_all) return 'every expense except Private';
+  const ticked = [...selection.expense].sort(byName);
+  if (!ticked.length) return 'no expenses';
+  if (!categories || ticked.length <= 3) return `expenses marked ${orList(ticked)}`;
+  const all = new Set([...categories, ...ticked]);
+  const left = [...all].filter((n) => !ticked.includes(n)).sort(byName);
+  if (!left.length) return `all ${all.size} of your expense categories`;
+  const count = `${ticked.length} of your ${all.size} expense categories`;
+  return left.length <= 3 ? `${count} (all but ${andList(left)})` : count;
+}
+
 // "Counting with Work only: payments marked Paid work, and every expense
 // except Private." The labels are the ones the row's category reads by.
-export function countingSentence(selection, presets, incomeLabels) {
-  const income = INCOME_ORDER.filter((c) => selection.income.includes(c)).map((c) => incomeLabels[c] || c);
-  const payments = income.length ? `payments marked ${orList(income)}` : 'no payments';
-  let expenses;
-  if (selection.expense_all) expenses = 'every expense except Private';
-  else if (selection.expense.length) expenses = `expenses marked ${orList([...selection.expense].sort((a, b) => a.localeCompare(b)))}`;
-  else expenses = 'no expenses';
-  return `Counting with ${selectionName(selection, presets)}: ${payments}, and ${expenses}.`;
+// Without `categories` it is the list form, which the Book PDF carries: on
+// paper there are no ticks to read (§3.159 Decision 2).
+export function countingSentence(selection, presets, incomeLabels, categories = null) {
+  return `Counting with ${selectionName(selection, presets)}: ${paymentsPart(selection, incomeLabels)}, and ${expensesPart(selection, categories)}.`;
 }
+
+// Nothing is ticked: no payment and no expense category counts.
+export const nothingTicked = (selection) => !!selection && !selection.income.length && !selection.expense_all && !selection.expense.length;
