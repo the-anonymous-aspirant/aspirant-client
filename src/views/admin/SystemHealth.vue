@@ -307,7 +307,7 @@
 import axios from 'axios';
 import ReadState from '../../components/ReadState.vue';
 import { AspButton, AspModal } from '@aspirant/design-system';
-import { joinNames, serverVerdict } from './healthVerdict.js';
+import { HEALTH_READS, partialVerdict } from './healthVerdict.js';
 
 // The rollup's readable service name for a container, by the same rule as
 // aspirant-server's serviceNameFromContainer (handlers/service_usage_rollup.go):
@@ -340,12 +340,8 @@ const formatCheckedAt = (d) => d.toLocaleString(undefined, CHECKED_AT);
 
 // The reads that each have their own section. The usage read is an addition
 // to the containers, not a section, and keeps its own quiet failure.
-const READS = [
-  { key: 'health', noun: 'server health', source: 'server' },
-  { key: 'containers', noun: 'containers', source: 'monitor' },
-  { key: 'disk', noun: 'disk', source: 'monitor' },
-  { key: 'db', noun: 'database statistics', source: 'server' },
-];
+// One list with the Admin tile's (healthVerdict.js, system_3 #12877).
+const READS = HEALTH_READS;
 const LABEL = { health: 'server health', containers: 'containers', disk: 'disk usage', db: 'database statistics' };
 
 
@@ -427,13 +423,7 @@ export default {
     },
     // "Server and database OK. Containers and disk could not be read."
     partialBanner() {
-      const sentences = [];
-      if (this.health && !this.failures.health) {
-        sentences.push(`${serverVerdict(this.health)}.`);
-      }
-      const failed = joinNames(this.failedReads.map((r) => r.noun));
-      sentences.push(`${failed.charAt(0).toUpperCase()}${failed.slice(1)} could not be read.`);
-      return sentences.join(' ');
+      return partialVerdict(this.health && !this.failures.health ? this.health : null, this.failedReads.map((r) => r.noun));
     },
     // Largest first (system_3 #11007): the question this card answers is "how
     // big is the database", so the table worth noticing sorts to the top

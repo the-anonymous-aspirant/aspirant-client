@@ -199,7 +199,10 @@
     font-size: var(--text-xs);
     font-weight: var(--font-weight-medium);
     display: flex;
-    align-items: center;
+    /* The dot sits on the first line at every line count: a status that
+       wraps (System Health's failure sentence, #12877) would otherwise put
+       it mid-paragraph. A one-line state is unchanged. */
+    align-items: flex-start;
     gap: var(--space-2xs);
   }
 
@@ -207,6 +210,7 @@
     flex: 0 0 auto;
     width: 0.55rem;
     height: 0.55rem;
+    margin-top: calc((1lh - 0.55rem) / 2);
     border-radius: 50%;
     border: 1.5px solid var(--text-on-dark);
   }
