@@ -1,6 +1,6 @@
 import { test, expect, type Page, type Route } from '@playwright/test';
 import { seedTrustedSessionAs, dismissMobileSidebarIfPresent } from './helpers/mockBackend';
-import { candidateMonths, invoiceCandidates, uninvoicedCandidates } from '../../src/components/invoicing/listGroups.js';
+import { candidateMonths, invoiceCandidates, openingMonth, uninvoicedCandidates } from '../../src/components/invoicing/listGroups.js';
 
 /** The month view on Invoices and the one-at-a-time review (system_3 #11505,
  *  epic #11497 items 1 and 2d; design_conventions §3.159 Decisions 4 and 5).
@@ -42,6 +42,23 @@ test.describe('#11505 listGroups: what a month\'s generation looks at', () => {
     expect(candidateMonths(rows)).toEqual(['2026-10', '2026-09']);
     expect(candidateMonths([])).toEqual([]);
   });
+
+  // system_3 #12278 ruling 7, review points 2-3.
+  test('the opening month: a draft waits in its work month, never a month after this one', () => {
+    const draft = (id: number, from: string | null) => ({ id, status: 'draft', issue_date: null, service_date_from: from && `${from}T00:00:00Z` });
+    const onDraft = [payment(1, '2026-10-03', { invoice: { id: 7, status: 'draft', invoice_number: null } })];
+    // The payment was paid in October; its draft's work is September's.
+    expect(openingMonth(onDraft, [draft(7, '2026-09-28')], '2026-11')).toBe('2026-09');
+    // The list could not be read: the draft is read off its payment, as before.
+    expect(openingMonth(onDraft, null, '2026-11')).toBe('2026-10');
+    // A draft dated ahead is not the month the tab opens on.
+    expect(openingMonth([], [draft(8, '2026-12-05'), draft(9, '2026-08-01')], '2026-11')).toBe('2026-08');
+    expect(openingMonth([], [draft(8, '2026-12-05')], '2026-11')).toBe('');
+    // A draft with no work date has no month; an issued invoice waits for nothing.
+    expect(openingMonth([], [draft(10, null), { ...draft(11, '2026-10-01'), status: 'issued' }], '2026-11')).toBe('');
+    // Paid work with no invoice waits in its paid month.
+    expect(openingMonth(rows, [], '2026-11')).toBe('2026-10');
+  });
 });
 
 interface Fake {
@@ -56,6 +73,10 @@ interface Fake {
   // (system_3 #11670).
   hold?: boolean;
   release?: () => void;
+  // Every unfiltered read of the invoice list answered 500 (#12278).
+  failUnfiltered?: boolean;
+  // The invoice list's GETs held until released (#12278 review point 2).
+  holdList?: Promise<void>;
 }
 
 const issuedSeptember = () => ({
@@ -136,8 +157,11 @@ async function mock(page: Page, fake: Fake): Promise<void> {
     if (path === '/invoicing/audit-events') return json(route, 200, { events: [] });
     if (path === '/invoicing/book/selection') return json(route, 200, { selection: { preset: 'work_only', changed: false, income: ['paid_work'], expense_all: true, expense: [] }, presets: [] });
     if (path === '/invoicing/invoices' && method === 'GET') {
+      if (fake.holdList) await fake.holdList;
+      if (fake.failUnfiltered && !url.search) return json(route, 500, { error: { code: 'internal', message: 'down' } });
       const status = url.searchParams.get('status');
-      return json(route, 200, { invoices: fake.invoices.filter((i) => !status || i.status === status) });
+      const q = (url.searchParams.get('q') || '').toLowerCase();
+      return json(route, 200, { invoices: fake.invoices.filter((i) => (!status || i.status === status) && (!q || String(i.client_name).toLowerCase().includes(q))) });
     }
     if (path === '/invoicing/invoices/generate' && method === 'POST') {
       const body = JSON.parse(req.postData() || '{}');
@@ -218,7 +242,7 @@ test.describe('#11505 the month view on Invoices', () => {
     // Three paid-work payments in October; the gift is not one of them.
     await expect(scope(page)).toHaveText('3 payments to draft');
     // Nothing invoiced for October yet, and the empty state names the month.
-    await expect(page.locator('[data-test="invoices-month-empty"]')).toContainText('No invoices for October 2026 yet');
+    await expect(page.locator('[data-test="invoices-month-empty"]')).toContainText('No invoices for work done in October 2026 yet.');
     await expect(page.locator('[data-test="invoice-row"]')).toHaveCount(0);
 
     await monthPicker(page).click();
@@ -279,6 +303,153 @@ test.describe('#11505 the month view on Invoices', () => {
     await expect(monthPicker(page)).toContainText('All months');
     await expect(generateButton(page)).toBeDisabled();
     await expect(page.locator('[data-test="invoice-row"]')).toHaveCount(1);
+  });
+});
+
+/** system_3 #12278: every month label says which month it is, and nothing
+ *  waiting is hidden without a word. */
+const draftInvoice = (id: number, from: string | null, over: Json = {}) => ({
+  id, status: 'draft', client_id: 1, client_name: 'Galerie Nord', invoice_number: null, number: null, issue_date: null,
+  service_date_from: from && `${from}T00:00:00Z`, service_date_to: from && `${from}T00:00:00Z`, vat_rate_bp: 1900, total_cents: 10000,
+  currency: 'EUR', payment_ids: [], ...over,
+});
+const elsewhere = (page: Page) => page.locator('[data-test="drafts-elsewhere"]');
+const rowsShown = (page: Page) => page.locator('[data-test="invoice-row"]:visible');
+
+test.describe('#12278 the month says which month, and nothing waiting is hidden', () => {
+  test('drafts in other months get one line under the toolbar, and its button shows every month', async ({ page }) => {
+    const fake = newFake();
+    // October still has paid work to draft. Two drafts wait in August, one
+    // with no work date at all, and one in October itself.
+    fake.invoices.push(draftInvoice(20, '2026-08-04'), draftInvoice(21, '2026-08-19'), draftInvoice(22, null), draftInvoice(23, '2026-10-05'));
+    await open(page, fake);
+    await expect(monthPicker(page)).toContainText('October 2026');
+    await expect(elsewhere(page)).toHaveText('3 drafts are waiting in other months. Show all months');
+    // Under the toolbar, above the list.
+    const order = await page.evaluate(() => ['.toolbar', '[data-test="drafts-elsewhere"]', '[data-test="invoice-group"]']
+      .map((sel) => document.querySelector(sel)!.getBoundingClientRect().top));
+    expect(order[0]).toBeLessThan(order[1]);
+    expect(order[1]).toBeLessThan(order[2]);
+    await expect(rowsShown(page)).toHaveCount(1);
+    await elsewhere(page).getByRole('button', { name: 'Show all months' }).click();
+    await expect(monthPicker(page)).toContainText('All months');
+    await expect(elsewhere(page)).toHaveCount(0);
+    await expect(page.locator('[data-test="invoice-group"][data-group="drafts"] [data-test="invoice-group-summary"]')).toHaveText('Drafts · 4');
+
+    // One draft elsewhere is one, in the singular.
+    await chooseMonth(page, 'August 2026');
+    await expect(elsewhere(page)).toHaveText('2 drafts are waiting in other months. Show all months');
+    fake.invoices = fake.invoices.filter((i) => ![20, 22].includes(i.id));
+    await chooseMonth(page, 'All months');
+    await page.reload();
+    await page.getByRole('tab', { name: 'Invoices' }).click();
+    await expect(monthPicker(page)).toContainText('October 2026');
+    await expect(elsewhere(page)).toHaveText('1 draft is waiting in other months. Show all months');
+  });
+
+  test('with every draft in the chosen month, or the list unread, there is no line', async ({ page }) => {
+    const fake = newFake();
+    fake.invoices.push(draftInvoice(23, '2026-10-05'));
+    await open(page, fake);
+    await expect(monthPicker(page)).toContainText('October 2026');
+    await expect(rowsShown(page)).toHaveCount(1);
+    await expect(elsewhere(page)).toHaveCount(0);
+  });
+
+  test('when the count cannot be read the line is not drawn, never "0 drafts"', async ({ page }) => {
+    const fake = newFake();
+    fake.invoices.push(draftInvoice(20, '2026-08-04'));
+    // The whole list cannot be read, so neither can the count; the month
+    // comes from the payments, as before.
+    fake.failUnfiltered = true;
+    await open(page, fake);
+    await expect(monthPicker(page)).toContainText('October 2026');
+    await expect(page.locator('[data-test="invoices-error"]')).toBeVisible();
+    // A search reads the list again; the count stays unread, so no line.
+    await page.getByLabel('Search by client name').fill('galerie');
+    await expect(page.locator('[data-test="invoices-filtered-elsewhere"]')).toBeVisible();
+    await expect(elsewhere(page)).toHaveCount(0);
+  });
+
+  test('a month head says Issued; Drafts stays', async ({ page }) => {
+    const fake = newFake();
+    fake.invoices.push(draftInvoice(20, '2026-08-04'));
+    await open(page, fake);
+    await chooseMonth(page, 'All months');
+    await expect(page.locator('[data-test="invoice-group-summary"]')).toHaveText(['Drafts · 1', 'Issued September 2026 · 1 invoice']);
+  });
+
+  test('a search with nothing in the month says how many the other months hold, and the way to them', async ({ page }) => {
+    await open(page, newFake());
+    await expect(monthPicker(page)).toContainText('October 2026');
+    await page.getByLabel('Search by client name').fill('galerie');
+    const box = page.locator('[data-test="invoices-filtered-elsewhere"]');
+    await expect(box.getByRole('heading')).toHaveText("None for 'galerie' with work done in October 2026. 1 in other months.");
+    // A link button, not a second primary beside Generate.
+    await expect(box.getByRole('button', { name: 'Show all months' })).toHaveClass(/btn--link/);
+    await box.getByRole('button', { name: 'Show all months' }).click();
+    await expect(monthPicker(page)).toContainText('All months');
+    await expect(rowsShown(page)).toHaveCount(1);
+    await expect(rowsShown(page)).toContainText('2026-001');
+
+    // Nothing anywhere: the search is named.
+    await page.getByLabel('Search by client name').fill('zebra');
+    await expect(page.locator('[data-test="invoices-filtered-empty"]').getByRole('heading')).toHaveText("No invoices match 'zebra'.");
+  });
+
+  test('a filter with no search text says "these filters", in the month and everywhere', async ({ page }) => {
+    await open(page, newFake());
+    await page.getByRole('combobox', { name: 'Status' }).click();
+    await page.getByRole('option', { name: 'Issued' }).click();
+    await expect(page.locator('[data-test="invoices-filtered-elsewhere"]').getByRole('heading'))
+      .toHaveText('None with these filters for work done in October 2026. 1 in other months.');
+    await page.getByRole('combobox', { name: 'Status' }).click();
+    await page.getByRole('option', { name: 'Cancelled' }).click();
+    await expect(page.locator('[data-test="invoices-filtered-empty"]').getByRole('heading')).toHaveText('No invoices match these filters.');
+  });
+
+  test('the empty states say where paid work comes from, and what Generate makes', async ({ page }) => {
+    await open(page, newFake());
+    await expect(page.locator('[data-test="invoices-month-empty"]')).toContainText(
+      'Generate makes one draft for each paid-work payment of the month. You review each one before it is issued.',
+    );
+    const empty = newFake();
+    empty.payments = [];
+    empty.invoices = [];
+    await page.unrouteAll({ behavior: 'ignoreErrors' });
+    await mock(page, empty);
+    await page.reload();
+    await page.getByRole('tab', { name: 'Invoices' }).click();
+    await expect(page.locator('[data-test="invoices-empty"]')).toHaveText(
+      /No invoices yet\s*Mark payments as Paid work on the Transactions tab, then generate their invoices from either tab\./,
+    );
+  });
+
+  test('a draft opens the tab on its work month, where the list files it, never on a month ahead', async ({ page }) => {
+    const fake = newFake();
+    // October's payment is on a draft whose work was done in September; the
+    // other October payments are gone. A second draft is dated December.
+    fake.payments = fake.payments.filter((p) => p.id === 1 || p.id === 4);
+    fake.payments[0].invoice = { id: 7, status: 'draft', invoice_number: null };
+    fake.invoices.push(draftInvoice(7, '2026-09-28', { payment_ids: [1] }), draftInvoice(8, '2026-12-05'));
+    await open(page, fake);
+    await expect(monthPicker(page)).toContainText('September 2026');
+    await expect(rowsShown(page).filter({ hasText: 'Draft' })).toHaveCount(1);
+    await expect(elsewhere(page)).toHaveText('1 draft is waiting in other months. Show all months');
+  });
+
+  test('the month is set once the list is read, never over zir pick, and nothing shows before it', async ({ page }) => {
+    const fake = newFake();
+    let release!: () => void;
+    fake.holdList = new Promise<void>((r) => (release = r));
+    await open(page, fake);
+    // Until the list arrives, no list and no empty state.
+    await expect(page.locator('[data-test="invoices-settling"]')).toBeAttached();
+    await expect(page.locator('[data-test="invoices-month-empty"], [data-test="invoices-empty"], [data-test="invoice-group"]')).toHaveCount(0);
+    await chooseMonth(page, 'September 2026');
+    release();
+    await expect(rowsShown(page)).toHaveCount(1);
+    await expect(monthPicker(page)).toContainText('September 2026');
   });
 });
 

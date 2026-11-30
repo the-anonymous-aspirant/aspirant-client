@@ -108,6 +108,16 @@ async function open(page: Page, fake: Fake): Promise<void> {
   await dismissMobileSidebarIfPresent(page);
   await page.getByRole('tab', { name: 'Invoices' }).click();
   await expect(page.locator('[data-test="invoice-group"]').first()).toBeVisible();
+  // A draft waits in August, its work month, so the tab opens there
+  // (system_3 #12278 ruling 7); with none it opens on All months. These
+  // tests are about the whole list.
+  const month = page.getByRole('combobox', { name: 'Work done in' });
+  if (fake.invoices.some((i) => i.status === 'draft')) {
+    await expect(month).toContainText('August 2026');
+    await month.click();
+    await page.getByRole('option', { name: 'All months', exact: true }).click();
+  }
+  await expect(month).toContainText('All months');
 }
 
 const groups = (page: Page) => page.locator('[data-test="invoice-group"]');
@@ -125,9 +135,9 @@ test.describe('#10818 the invoice list folds by month', () => {
     await open(page, newFake());
     expect(await openStates(page)).toEqual(['drafts:open', '2026-11:open', '2026-10:folded', '2026-09:folded']);
     await expect(summary(page, 'drafts')).toHaveText('Drafts · 2');
-    await expect(summary(page, '2026-11')).toHaveText('November 2026 · 3 invoices');
-    await expect(summary(page, '2026-10')).toHaveText('October 2026 · 2 invoices');
-    await expect(summary(page, '2026-09')).toHaveText('September 2026 · 1 invoice');
+    await expect(summary(page, '2026-11')).toHaveText('Issued November 2026 · 3 invoices');
+    await expect(summary(page, '2026-10')).toHaveText('Issued October 2026 · 2 invoices');
+    await expect(summary(page, '2026-09')).toHaveText('Issued September 2026 · 1 invoice');
     // The count is the rows the group renders; only open groups show theirs.
     await expect(group(page, '2026-11').locator('[data-test="invoice-row"]')).toHaveCount(3);
     await expect(visibleRows(page)).toHaveCount(5);
@@ -144,12 +154,12 @@ test.describe('#10818 the invoice list folds by month', () => {
     expect(await openStates(page)).toEqual(['drafts:open', '2026-11:open', '2026-10:open', '2026-09:folded']);
 
     await page.locator('[data-test="filter-search"]').fill('Galerie');
-    await expect(summary(page, '2026-11')).toHaveText('November 2026 · 2 invoices');
+    await expect(summary(page, '2026-11')).toHaveText('Issued November 2026 · 2 invoices');
     expect(await openStates(page)).toEqual(['drafts:open', '2026-11:open', '2026-10:open', '2026-09:open']);
     await expect(visibleRows(page)).toHaveCount(5);
 
     await page.locator('[data-test="filter-search"]').fill('');
-    await expect(summary(page, '2026-11')).toHaveText('November 2026 · 3 invoices');
+    await expect(summary(page, '2026-11')).toHaveText('Issued November 2026 · 3 invoices');
     expect(await openStates(page)).toEqual(['drafts:open', '2026-11:open', '2026-10:open', '2026-09:folded']);
   });
 
@@ -197,7 +207,7 @@ test.describe('#10818 the invoice list folds by month', () => {
     await expect(page.locator('[data-test="invoice-editor"]')).toHaveCount(0);
 
     await expect(summary(page, 'drafts')).toHaveText('Drafts · 1');
-    await expect(summary(page, '2026-09')).toHaveText('September 2026 · 2 invoices');
+    await expect(summary(page, '2026-09')).toHaveText('Issued September 2026 · 2 invoices');
     await expect(group(page, '2026-09')).toHaveAttribute('open', '');
     await expect(group(page, '2026-09').locator('[data-test="invoice-row"]', { hasText: '2026-008' })).toBeInViewport();
     // October, which ze never touched, stays folded.
@@ -216,7 +226,7 @@ test.describe('#10818 the invoice list folds by month', () => {
     await page.locator('[data-test="issue-confirm-button"]').click();
     await expect(page.locator('[data-test="invoice-number"]')).toHaveText('2026-008');
     await page.getByRole('button', { name: 'Close', exact: true }).click();
-    await expect(summary(page, '2026-09')).toHaveText('September 2026 · 2 invoices');
+    await expect(summary(page, '2026-09')).toHaveText('Issued September 2026 · 2 invoices');
     expect(await openStates(page)).toEqual(['drafts:open', '2026-11:folded', '2026-10:open', '2026-09:open']);
   });
 
