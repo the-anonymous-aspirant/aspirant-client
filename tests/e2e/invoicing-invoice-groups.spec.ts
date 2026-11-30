@@ -36,7 +36,8 @@ test.describe('#10818 listGroups: invoices by month', () => {
       inv(7, 'issued', '2026-005', '2026-11-20'),
     ]);
     expect(groups.map((g) => [g.key, g.label, g.rows.map((r: Json) => r.id)])).toEqual([
-      ['drafts', 'Drafts', [2, 5]],
+      // Drafts with the same work dates: the newer draft first (system_3 #12280).
+      ['drafts', 'Drafts', [5, 2]],
       ['2026-11', 'November 2026', [7, 4, 3]],
       ['2026-10', 'October 2026', [6]],
       ['2026-09', 'September 2026', [1]],
@@ -287,7 +288,9 @@ test.describe('#11021 UX walk AM4: labelled dates and a draft named by its clien
     await expect(issuedRow).toContainText('Work done 2026-08-01 · Issued 2026-11-18');
   });
 
-  test('on desktop the Number column names a draft by its client, and the date columns are Work done and Issued', async ({ page }, testInfo) => {
+  // #12280 amends this: a draft's Number cell reads "—" and its client is in
+  // the Client column, once (§3.173 Decision 33).
+  test('on desktop a draft has no number, its client is in Client, and the date columns are Work done and Issued', async ({ page }, testInfo) => {
     test.skip(testInfo.project.name !== 'chromium', 'tables are the desktop layout; a phone shows cards');
     const fake = newFake();
     fake.invoices = [
@@ -299,8 +302,129 @@ test.describe('#11021 UX walk AM4: labelled dates and a draft named by its clien
     expect(headings).toContain('Work done');
     expect(headings).not.toContain('Service');
     const draftRow = page.locator('[data-test="invoice-row"][data-invoice-id="9"]');
-    await expect(draftRow).toContainText('Studio Erfunden');
+    await expect(draftRow.locator('td').nth(1)).toHaveText('—');
+    await expect(draftRow.locator('td').nth(3)).toHaveText('Studio Erfunden');
+    await expect(draftRow.getByText('Studio Erfunden', { exact: true })).toHaveCount(1);
     const issuedRow = page.locator('[data-test="invoice-row"][data-invoice-id="7"]');
     await expect(issuedRow.locator('td').nth(1)).toHaveText('2026-007');
+  });
+});
+
+/** system_3 #12280: a draft's client name filled the Number column, a long
+ *  one wrapping to seven lines; the rows were three heights (a draft, a
+ *  cancelled one and an issued one); drafts kept no order. §3.173 Decision 33
+ *  and REVIEW4's Fix lines rule it. The name below is invented. */
+test.describe('#12280 the list rows: a draft has no number, one row height, drafts newest work first', () => {
+  const LONG = 'Atelier für Gestaltung und Kommunikation Beispielhausen Nord-West GmbH & Co. KG';
+  const worked = (row: Json, from: string, to: string) => ({
+    ...row, service_date_from: `${from}T00:00:00Z`, service_date_to: `${to}T00:00:00Z`,
+  });
+  const row = (page: Page, id: number) => page.locator(`[data-test="invoice-row"][data-invoice-id="${id}"]`);
+  const heightOf = async (page: Page, id: number) => Math.round((await row(page, id).boundingBox())!.height);
+
+  test('drafts are ordered by their first day of work, newest first, then the newer draft, then none', () => {
+    const [drafts] = groupInvoicesByMonth([
+      worked(inv(1, 'draft', null, null), '2026-09-01', '2026-09-30'),
+      // A range that started in July sits below a single day in August,
+      // though it ended later: one date files it and orders it (c81030).
+      worked(inv(2, 'draft', null, null), '2026-07-28', '2026-09-03'),
+      worked(inv(3, 'draft', null, null), '2026-08-20', '2026-08-20'),
+      worked(inv(4, 'draft', null, null), '2026-09-01', '2026-09-30'),
+      { ...inv(5, 'draft', null, null), service_date_from: null, service_date_to: null },
+    ]);
+    expect(drafts.key).toBe('drafts');
+    expect(drafts.rows.map((r: Json) => r.id)).toEqual([4, 1, 3, 2, 5]);
+  });
+
+  test('on desktop a draft reads "—" for its number and names its client once, in Client', async ({ page }, testInfo) => {
+    test.skip(testInfo.project.name !== 'chromium', 'tables are the desktop layout; a phone shows cards');
+    const fake = newFake();
+    fake.invoices = [inv(9, 'draft', null, null, LONG), inv(7, 'issued', '2026-007', '2026-11-18', LONG)];
+    await open(page, fake);
+    const number = row(page, 9).locator('td').nth(1);
+    await expect(number).toHaveText('—');
+    await expect(number.locator('[data-test="draft-number"]')).toHaveCount(1);
+    await expect(row(page, 9).getByText(LONG, { exact: true })).toHaveCount(1);
+    // The door still names the draft by its client for a screen reader.
+    await expect(row(page, 9).locator('[data-test="invoice-open"]')).toHaveAttribute('aria-label', `Open ${LONG}`);
+    // A draft is no taller than an issued invoice for the same client: the
+    // name wraps only where an issued row's would.
+    expect(await heightOf(page, 9)).toBeLessThanOrEqual(await heightOf(page, 7));
+  });
+
+  test('on desktop a draft, a cancelled and an issued row are one height, and a cancelled total is struck through', async ({ page }, testInfo) => {
+    test.skip(testInfo.project.name !== 'chromium', 'tables are the desktop layout; a phone shows cards');
+    const fake = newFake();
+    fake.invoices = [
+      inv(9, 'draft', null, null),
+      inv(3, 'cancelled', '2026-003', '2026-11-02'),
+      inv(7, 'issued', '2026-007', '2026-11-18'),
+    ];
+    await open(page, fake);
+    const issued = await heightOf(page, 7);
+    expect(await heightOf(page, 9)).toBe(issued);
+    expect(await heightOf(page, 3)).toBe(issued);
+    // The rows with no tick box keep its gutter, hidden from a screen reader.
+    for (const id of [9, 3]) {
+      const gutter = row(page, id).locator('[data-test="select-gutter"]');
+      await expect(gutter).toHaveAttribute('aria-hidden', 'true');
+      expect(Math.round((await gutter.boundingBox())!.width)).toBeGreaterThanOrEqual(44);
+    }
+    const style = (id: number) =>
+      row(page, id).locator('[data-test="invoice-total"]').evaluate((e) => {
+        const cs = getComputedStyle(e);
+        return { line: cs.textDecorationLine, color: cs.color };
+      });
+    const [cancelled, live] = [await style(3), await style(7)];
+    expect(cancelled.line).toContain('line-through');
+    expect(live.line).not.toContain('line-through');
+    expect(cancelled.color).not.toBe(live.color);
+  });
+
+  test('on desktop the columns take the ruled widths, and where Client cannot keep its floor the cards show with the tick and Open', async ({ page }, testInfo) => {
+    test.skip(testInfo.project.name !== 'chromium', 'tables are the desktop layout; a phone shows cards');
+    const fake = newFake();
+    fake.invoices = [inv(9, 'draft', null, null, LONG), inv(3, 'cancelled', '2026-003', '2026-11-02'), inv(7, 'issued', '2026-007', '2026-11-18')];
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await open(page, fake);
+    // c81030: tick 2.5rem, Number 8ch + padding, Status 7rem, Work done
+    // 12.5rem, Issued and Total 7.5rem, the door 5.5rem; Client the rest.
+    const widths = await group(page, '2026-11').locator('thead th').evaluateAll((els) => els.map((e) => Math.round(e.getBoundingClientRect().width)));
+    expect([widths[0], widths[1], widths[2], widths[4], widths[5], widths[6], widths[7]]).toEqual([40, 80, 112, 200, 120, 120, 88]);
+    expect(widths[3]).toBeGreaterThanOrEqual(168);
+    await expect(group(page, '2026-11').locator('thead th').nth(3)).toHaveClass(/data-table__th--identity/);
+    // A 1024px viewport leaves Client under its 24ch floor: the cards.
+    await page.setViewportSize({ width: 1024, height: 900 });
+    await expect(page.locator('.data-table--cards').first()).toBeVisible();
+    await expect(row(page, 7).getByRole('checkbox', { name: 'Select invoice 2026-007' })).toBeVisible();
+    await expect(row(page, 7).locator('[data-test="invoice-open"]')).toBeVisible();
+    await expect(row(page, 9).locator('[data-test="invoice-open"]')).toHaveAttribute('aria-label', `Open ${LONG}`);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
+  });
+
+  test('on a phone a draft card gives its client the top line, then the badge and the door, then the dates and amount', async ({ page }, testInfo) => {
+    test.skip(testInfo.project.name !== 'mobile-safari', 'cards are the phone layout; desktop shows a table');
+    const fake = newFake();
+    fake.invoices = [inv(9, 'draft', null, null, LONG), inv(3, 'cancelled', '2026-003', '2026-11-02')];
+    await open(page, fake);
+    const card = row(page, 9);
+    const client = card.locator('[data-test="draft-card-client"]');
+    const badge = card.locator('.badge').first();
+    const door = card.locator('[data-test="card-door"]');
+    const amount = card.locator('[data-test="invoice-total"]');
+    const [cb, nb, bb, db, ab] = await Promise.all(
+      [card, client, badge, door, amount].map(async (l) => (await l.boundingBox())!),
+    );
+    // The name has the card's content width; nothing shares its lines.
+    expect(nb.width).toBeGreaterThan(cb.width - 48);
+    expect(bb.y).toBeGreaterThanOrEqual(nb.y + nb.height - 1);
+    expect(Math.abs(bb.y + bb.height / 2 - (db.y + db.height / 2))).toBeLessThan(4);
+    expect(ab.y).toBeGreaterThanOrEqual(bb.y + bb.height - 1);
+    await expect(card.getByText(LONG, { exact: true })).toHaveCount(1);
+    await expect(card.getByText('Draft', { exact: true })).toHaveCount(1);
+    // The cancelled card's amount is struck through too.
+    expect(await row(page, 3).locator('[data-test="invoice-total"]').evaluate((e) => getComputedStyle(e).textDecorationLine))
+      .toContain('line-through');
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
   });
 });

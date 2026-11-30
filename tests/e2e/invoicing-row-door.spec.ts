@@ -361,7 +361,12 @@ test.describe('#11022 phone: every card says at rest that it opens', () => {
       expect(await invoices.count()).toBeGreaterThan(0);
       for (const card of await invoices.all()) {
         await expect(doorOf(card)).toHaveText('Open');
-        expect(await sameLine(doorOf(card), card.locator('.invoice-identity')), 'Invoices: the top line').toBe(true);
+        // The door word sits with the status badge. An issued card's top line
+        // is its number, badge and door; a draft's client has the top line
+        // to itself and the badge with the door follows (system_3 #12280).
+        expect(await sameLine(doorOf(card), card.locator('.badge').first()), 'Invoices: the badge line').toBe(true);
+        const isDraft = (await card.getAttribute('data-status')) === 'draft';
+        expect(await sameLine(doorOf(card), card.locator('.invoice-identity')), 'Invoices: the identity line').toBe(!isDraft);
         expect(await sameLine(doorOf(card), card.locator('.amount')), 'Invoices: not the amount line').toBe(false);
       }
       expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
