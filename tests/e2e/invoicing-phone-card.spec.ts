@@ -70,7 +70,7 @@ async function mock(page: Page, { payments = shapes as Json[], expenses = [expen
     if (path === '/invoicing/expenses' && method === 'GET') return json(route, 200, { expenses });
     if (path === '/invoicing/invoices' && method === 'GET') return json(route, 200, { invoices: [issued(100, '2026-014', '2026-11-24')] });
     if (path === '/invoicing/audit-events') return json(route, 200, { events: [] });
-    if (path === '/invoicing/expense-categories') return json(route, 200, { categories: [{ id: 1, name: 'materials and supplies', counts_as: 'materials and supplies', created_at: '2026-01-01T00:00:00Z' }] });
+    if (path === '/invoicing/expense-categories') return json(route, 200, { categories: [{ id: 1, name: 'materials and supplies', counts_as: 'materials and supplies', builtin: true, created_at: '2026-01-01T00:00:00Z' }] });
     if (path === '/invoicing/book/selection') {
       return json(route, 200, { selection: { preset: 'work_only', changed: false, income: ['paid_work'], expense_all: true, expense: [] }, presets: [{ id: 'work_only', name: 'Work only', builtin: true, income: ['paid_work'], expense_all: true, expense: [] }] });
     }
@@ -197,7 +197,7 @@ test.describe('#12287 a payment card on a phone', () => {
       expect((await lines(rows.filter({ hasText: 'Wandbild' }).first()))[3]).toBe('Paid work');
       // An expense: no client, and no "no client".
       const out = rows.filter({ hasText: 'Colorificio Esempio' });
-      expect((await lines(out))[3]).toBe('materials and supplies');
+      expect((await lines(out))[3]).toBe('Materials and supplies');
       await expect(out.locator('[data-test="book-expense-receipt"]')).toBeVisible();
       expect(await noSideScroll(page)).toBe(true);
     });
