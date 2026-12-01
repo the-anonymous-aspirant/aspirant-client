@@ -2664,6 +2664,12 @@
     gap: var(--space-xs);
   }
 
+  /* The muted lines after the named rows keep the list's own gap from the
+     last row's door, instead of sitting against it. */
+  .summary__undone-list + .summary__line {
+    margin-top: var(--space-xs);
+  }
+
   /* The line's text, then its door at the right edge, as a row's door sits
      (§3.159 Decision 3). On a phone the door wraps under the text. */
   .summary__undone-line {
