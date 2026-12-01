@@ -37,12 +37,16 @@ const fake = () => ({
   ],
   categories: [cat(1, 'materials and supplies'), cat(2, 'travel'), cat(3, 'other'), cat(4, 'Zines', false), cat(9, 'private')],
   categoryReads: 0,
+  // While set, a categories read waits on it: the page as it is before the
+  // list arrives.
+  categoryHold: null as Promise<void> | null,
 });
 
 const json = (route: Route, status: number, body: Json) => route.fulfill({ status, contentType: 'application/json', body: JSON.stringify(body) });
 
-async function open(page: Page, size: { width: number; height: number }) {
+async function open(page: Page, size: { width: number; height: number }, hold: Promise<void> | null = null) {
   const f = fake();
+  f.categoryHold = hold;
   await page.setViewportSize(size);
   await page.clock.setFixedTime(new Date('2026-11-25T10:00:00Z'));
   await page.route(/\/api\//, (route) => json(route, 404, { error: { code: 'not_found', message: 'not stubbed' } }));
@@ -56,6 +60,7 @@ async function open(page: Page, size: { width: number; height: number }) {
     if (path === '/invoicing/expenses') return json(route, 200, { expenses: f.expenses.filter((e) => !!e.removed_at === removed) });
     if (path === '/invoicing/expense-categories') {
       f.categoryReads += 1;
+      if (f.categoryHold) await f.categoryHold;
       return json(route, 200, { categories: f.categories });
     }
     if (path === '/invoicing/audit-events') return json(route, 200, { events: [] });
@@ -177,8 +182,12 @@ test.describe('#12288 a starter category shows its capital before the list is re
   });
 
   for (const size of [{ label: '390', width: 390, height: 844 }, { label: '1440', width: 1440, height: 900 }]) {
-    test(`at ${size.label}: Transactions and the Book show "Travel" at rest, with no categories request`, async ({ page }) => {
-      const f = await open(page, size);
+    test(`at ${size.label}: Transactions and the Book show "Travel" before the list arrives, and after`, async ({ page }) => {
+      // The Book reads its list when it opens (#12283); held here, so what
+      // shows is the mirror's.
+      let release = () => {};
+      const held = new Promise<void>((r) => { release = r; });
+      const f = await open(page, size, held);
       const ticket = page.locator('[data-txn="M-E2"]');
       await expect(ticket).toContainText('Travel');
       await expect(ticket).not.toContainText('travel');
@@ -186,7 +195,14 @@ test.describe('#12288 a starter category shows its capital before the list is re
       const bookRow = page.locator('[data-test="book-row"]').filter({ hasText: 'Bahn Beispiel' });
       await expect(bookRow).toContainText('Travel');
       await expect(bookRow).not.toContainText('travel');
-      expect(f.categoryReads, 'no categories request at rest').toBe(0);
+      await expect.poll(() => f.categoryReads, 'the Book has asked for its list').toBeGreaterThan(0);
+
+      // The list arrives and marks travel a starter: the capital stays.
+      const listed = page.waitForResponse((r) => r.url().includes('/invoicing/expense-categories'));
+      release();
+      await listed;
+      await expect(bookRow).toContainText('Travel');
+      await expect(bookRow).not.toContainText('travel');
     });
   }
 });

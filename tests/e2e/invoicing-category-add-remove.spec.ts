@@ -503,7 +503,7 @@ test.describe('#12284 a new category the Book\'s list leaves out: the dialog say
     await expect(countLine(dialog)).toHaveText("Counted while the Book's selection stays as it is.");
 
     // Another category ends the offer; the same name typed again starts unticked.
-    await choose(page, dialog, 'travel');
+    await choose(page, dialog, 'Travel');
     await expect(countBox(dialog)).toHaveCount(0);
     await addTyped(page, dialog, 'Gig snacks');
     await expect(countBox(dialog).getByRole('checkbox', { name: 'Count it in the Book' })).not.toBeChecked();

@@ -861,7 +861,8 @@ test.describe('#10432-A1 N26 import — outgoing rows as work expenses', () => {
     await open(page, fake);
     await upload(page, ['statement.pdf']);
     await expenseRows(page).nth(0).locator('[data-test="expense-row-category"]').click();
-    await expect(page.getByRole('option')).toHaveText(['other']);
+    // Unread, the server's rule mirrored names the starter (#12288, c77170).
+    await expect(page.getByRole('option')).toHaveText(['Other']);
   });
 
   test('a file with no outgoing rows shows no Expenses section and posts no expenses', async ({ page }) => {

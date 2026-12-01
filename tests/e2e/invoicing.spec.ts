@@ -1120,7 +1120,7 @@ test.describe('#10634 PayPal import — removed and deleted rows are named and c
     const line = page.locator('[data-test="import-summary"] .summary__line');
     await expect(line).toHaveText(
       'PayPal CSV: read 7 rows: 0 imported, 1 already imported, 4 skipped · 1 removed earlier: restore it on Transactions · 1 deleted earlier. ' +
-        '1 expense added to your book · 1 removed earlier: restore it on Transactions · 1 deleted earlier.',
+        'Money out: 1 expense added to your book · 1 removed earlier: restore it on Transactions · 1 deleted earlier.',
     );
     // The payment sentence adds up: imported + already + skipped + removed + deleted = rows read.
     const text = (await line.innerText()).replace(/\s+/g, ' ');

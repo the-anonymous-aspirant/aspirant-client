@@ -185,7 +185,7 @@ test.describe('#12319 one person listed twice is one client', () => {
     await check(page, 0).check();
     await check(page, 1).check();
     await expect(lineOf(page, 1)).toHaveText(JOINED);
-    expect(JOINED.length).toBe(62);
+    expect(JOINED.length).toBe(64);
     const overflow = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
     expect(overflow).toBeLessThanOrEqual(0);
     const field = (await rows(page).nth(1).locator('[data-test="payers-row-name"]').boundingBox())!;

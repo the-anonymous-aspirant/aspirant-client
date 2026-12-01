@@ -2729,10 +2729,11 @@
 
      The threshold is the widest ticked state, measured in Chromium at the
      desktop text size (system_3 #11753): Set category 320 + the armed
-     "Remove 12 rows" 146 + "Create invoice from 12 payments" 282 +
-     "Generate 12 invoices" 194 + 3 × 12 gaps = 978px, and about one
-     character more for each of the three counts at 100 rows or more:
-     1008px = 63rem. At rest the row is shorter (754px), but it switches at
+     "Remove 12 transactions" 210 + "Create invoice from 12 payments" 282 +
+     "Generate 12 invoices" 194 + 3 × 12 gaps = 1042px, and about one
+     character more for each of the three counts at 100 transactions or
+     more: 1072px = 67rem. (It was 63rem while the armed button read
+     "Remove 12 rows", 146px; system_3 #12288.) At rest the row is shorter (754px), but it switches at
      the same width: ticking must not move the list, so the row just ticked
      stays under the pointer (§3.157 Decision 2's reason, on the desktop
      toolbar; design ruling c73081). The 44rem before this was derived from
@@ -2744,7 +2745,7 @@
   }
 
   /* Two hint lines' height is kept under the buttons whether or not a hint
-     shows: the at-rest "Select rows to…", nothing at one ticked, the pair
+     shows: the at-rest "Select transactions to…", nothing at one ticked, the pair
      hint from two ticked, and Set category's line above the invoice
      buttons' for a mixed selection. With one line reserved a mixed
      selection moved "Select all" and the list 24px (design ruling c73141 on
@@ -2755,7 +2756,7 @@
     font-size: var(--text-sm);
   }
 
-  @container selection-bar (width < 63rem) {
+  @container selection-bar (width < 67rem) {
     .create {
       width: 100%;
     }

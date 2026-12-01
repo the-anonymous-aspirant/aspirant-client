@@ -49,7 +49,7 @@ function newFake(over: Partial<Fake> = {}): Fake {
     clients: [{ id: 1, name: 'Galerie Nord', address: 'Nordweg 2\n13353 Berlin' }],
     payments: [],
     expenses: [],
-    categories: DEFAULT_CATEGORIES.map((name, i) => ({ id: i + 1, name, counts_as: name, created_at: '2026-01-01T00:00:00Z' })),
+    categories: DEFAULT_CATEGORIES.map((name, i) => ({ id: i + 1, name, counts_as: name, builtin: true, created_at: '2026-01-01T00:00:00Z' })),
     requests: [],
     nextExpenseId: 100,
     nextCategoryId: DEFAULT_CATEGORIES.length + 1,
@@ -82,7 +82,7 @@ async function mock(page: Page, fake: Fake): Promise<void> {
       if (fake.categories.some((c) => c.name.toLowerCase() === String(body.name).toLowerCase())) {
         return json(route, 409, { error: { code: 'duplicate_category', message: `category "${body.name}" already exists` } });
       }
-      const category = { id: fake.nextCategoryId, name: body.name, counts_as: body.counts_as || 'other', created_at: '2026-07-20T00:00:00Z' };
+      const category = { id: fake.nextCategoryId, name: body.name, counts_as: body.counts_as || 'other', builtin: false, created_at: '2026-07-20T00:00:00Z' };
       fake.nextCategoryId += 1;
       fake.categories.push(category);
       return json(route, 201, { category });
@@ -97,7 +97,7 @@ async function mock(page: Page, fake: Fake): Promise<void> {
           return json(route, 400, { error: { code: 'too_long', field: 'category', limit: 100, message: 'category: must be one line of at most 100 characters' } });
         }
         if (!fake.categories.some((c) => c.name.toLowerCase() === String(body.category).toLowerCase())) {
-          fake.categories.push({ id: fake.nextCategoryId, name: body.category, counts_as: 'other', created_at: '2026-07-20T00:00:00Z', removed_at: null });
+          fake.categories.push({ id: fake.nextCategoryId, name: body.category, counts_as: 'other', builtin: false, created_at: '2026-07-20T00:00:00Z', removed_at: null });
           fake.nextCategoryId += 1;
         }
         delete body.create_category;
@@ -335,7 +335,7 @@ test.describe('#10729 a Book row opens its edit dialog', () => {
     await open(page, fake);
     const dialog = await openRowEdit(page, 'out');
     await dialog.locator('[data-test="expense-category"]').click();
-    await page.getByRole('option', { name: 'travel', exact: true }).click();
+    await page.getByRole('option', { name: 'Travel', exact: true }).click();
     const before = fake.requests.length;
     await dialog.getByRole('button', { name: 'Save changes' }).click();
     await expect(dialog).toBeHidden();
@@ -345,8 +345,8 @@ test.describe('#10729 a Book row opens its edit dialog', () => {
     // cannot leave the Book over a category until the Book counts by category,
     // system_3 #10635.)
     await expect.poll(() => fake.requests.slice(before).some((r) => r.method === 'GET' && r.path === '/invoicing/expenses')).toBe(true);
-    // The Book has not read its list (it reads it with "Change what
-    // counts"), so the server's rule, mirrored, gives the capital (c77170).
+    // The Book reads its list when it opens (#12283), and the list marks
+    // travel a starter, so it shows with its capital.
     await expect(page.locator('[data-test="book-row"][data-type="out"]:visible').first()).toContainText('Travel');
   });
 

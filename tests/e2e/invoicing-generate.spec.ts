@@ -1367,10 +1367,10 @@ test.describe('#11753 the ticked toolbar stays inside its box', () => {
       const form = (r: typeof one) => (Math.abs(r.setCategory!.y - r.generate!.y) <= 2 ? 'one row' : 'Set category above, buttons below');
       console.log(`#11753 at ${width}: ${JSON.stringify({ rest: { ...rest, form: form(rest) }, one: { ...one, form: form(one) }, two: { ...two, form: form(two) }, all: { ...all, form: form(all) }, armed: { ...armed, form: form(armed) } })}`);
       // Unticked, the toolbar takes the form the ticked one does (design
-      // ruling c73081): one row from 63rem (1008px), two rows below, so it
+      // ruling c73081): one row from 67rem (1072px), two rows below, so it
       // never runs past its box either, and the first tick moves nothing.
       check(rest, `${width}, unticked`);
-      const expected = rest.toolbar.clientWidth >= 1008 ? 'one row' : 'Set category above, buttons below';
+      const expected = rest.toolbar.clientWidth >= 1072 ? 'one row' : 'Set category above, buttons below';
       for (const [r, what] of [[rest, 'unticked'], [one, 'one ticked'], [two, 'two ticked'], [all, 'twelve ticked'], [armed, 'Remove armed']] as const) {
         expect(form(r), `${width}, ${what}: the form`).toBe(expected);
       }
