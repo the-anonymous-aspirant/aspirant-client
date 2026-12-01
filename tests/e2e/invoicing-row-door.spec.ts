@@ -309,7 +309,7 @@ test.describe('#11501 phone: a tap on the card opens it', () => {
     await expect(dialog(page)).toHaveCount(0);
 
     await page.getByRole('tab', { name: 'Book', exact: true }).click();
-    await page.locator('[data-test="book-row"][data-type="out"] [data-test="book-row-description"]').first().click();
+    await page.locator('[data-test="book-row"][data-type="out"] [data-test="book-card-who"]').first().click();
     await expect(dialog(page)).toContainText('Edit expense');
   });
 });
@@ -345,7 +345,10 @@ test.describe('#11022 phone: every card says at rest that it opens', () => {
       for (const card of await book.all()) {
         await expect(doorOf(card)).toHaveText('Edit');
         expect(await sameLine(doorOf(card), card.locator('.amount')), 'Book: not the amount line').toBe(false);
-        expect(await sameLine(doorOf(card), card.locator('[data-test="book-row-description"]')), 'Book: not the description').toBe(false);
+        // One anatomy with Transactions (system_3 #12287): the door ends the
+        // date line, line 2, not the who line.
+        expect(await sameLine(doorOf(card), card.locator('[data-test="book-card-date-line"]')), 'Book: the date line').toBe(true);
+        expect(await sameLine(doorOf(card), card.locator('[data-test="book-card-who"]')), 'Book: not the who line').toBe(false);
       }
 
       await page.getByRole('tab', { name: 'Clients', exact: true }).click();

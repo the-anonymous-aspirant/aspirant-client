@@ -1,5 +1,6 @@
 import { test, expect, type Page, type Route } from '@playwright/test';
 import { seedTrustedSessionAs, dismissMobileSidebarIfPresent } from './helpers/mockBackend';
+import { expectTickArea } from './helpers/tickArea';
 
 /** The removed view on Transactions (system_3 #10633, design §3.143 Decision
  *  6): "Show N removed rows" below the list, absent at zero; the rows open in
@@ -145,4 +146,20 @@ test.describe('#10633 Removed rows on Transactions', () => {
     await expect(view).toHaveCount(0);
     await expect(page.locator('[data-test="removed-show"]')).toHaveCount(0);
   });
+});
+
+// system_3 #12287 ruling 8: a removed row's bare tick box has a 44x44 area on
+// a phone, and its text starts after the area.
+test.describe('#12287 a removed row\'s tick area on a phone', () => {
+  for (const width of [390, 360]) {
+    test(`at ${width}px a tap anywhere in the 44x44 area ticks the row`, async ({ page }) => {
+      await page.setViewportSize({ width, height: 800 });
+      await open(page, newFake());
+      await page.locator('[data-test="removed-show"]').click();
+      const row = page.locator('[data-test="removed-view"] [data-test="removed-payment-row"]').first();
+      const { area } = await expectTickArea(page, row);
+      const body = await row.locator('.removed__body').boundingBox();
+      expect(area.x + area.width).toBeLessThanOrEqual(body!.x);
+    });
+  }
 });

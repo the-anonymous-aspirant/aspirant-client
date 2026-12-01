@@ -268,15 +268,20 @@ test.describe('#8409 Invoices app — a payment entered by hand', () => {
     const fake = newFake({ payments: [manualRow(), manualRow({ id: 42, reference: '', method: 'cash', on_invoice: true, on_issued_invoice: true })] });
     await open(page, fake);
     const lines = page.locator('[data-test="payment-manual"]');
+    const narrow = await page.evaluate(() => window.matchMedia('(max-width: 640px)').matches);
     // "By hand" is on the date line (§3.143 Decision 3, system_3 #10630);
-    // this line adds how it was paid and the reference. Both rows share a
-    // day, so the later one (id 42) comes first, newest first.
-    await expect(lines.first()).toHaveText('Bar (Cash)');
-    await expect(lines.nth(1)).toHaveText('Banküberweisung (Bank transfer) · RE-17');
+    // on desktop this line adds how it was paid and the reference. Both rows
+    // share a day, so the later one (id 42) comes first, newest first. The
+    // phone card leaves them to Edit payment (system_3 #12287 ruling 6).
+    if (narrow) {
+      await expect(lines).toHaveCount(0);
+    } else {
+      await expect(lines.first()).toHaveText('Bar (Cash)');
+      await expect(lines.nth(1)).toHaveText('Banküberweisung (Bank transfer) · RE-17');
+    }
     await expect(page.locator('[data-test="payment-row"] [data-test="row-source"]')).toHaveText(['By hand', 'By hand']);
     // §3.143 Decision 5 (system_3 #10694): the row's Edit replaces its
     // Delete, issued or not; removing moves into the edit dialog.
-    const narrow = await page.evaluate(() => window.matchMedia('(max-width: 640px)').matches);
     if (!narrow) await expect(page.locator('[data-test="payment-edit"]')).toHaveCount(2);
     await expect(page.locator('[data-test="payment-delete"]')).toHaveCount(0);
   });

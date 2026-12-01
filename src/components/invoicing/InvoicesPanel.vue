@@ -220,7 +220,10 @@
             </span>
           </template>
           <span class="invoice-card__row">
-            <span class="invoice-card__dates muted">{{ dateLineOf(row) }}</span>
+            <!-- Two facts joined by a dot that never ends a line (system_3
+                 #12287 ruling 10): "Work done 2026-07-15 · Issued 2026-11-24",
+                 or the two on two lines with no dot between. -->
+            <span class="invoice-card__dates muted dot-join"><span class="dot-join__line"><span>Work done {{ serviceLabel(row) }}</span><span v-if="row.issue_date"><span class="dot-join__sep"> · </span>Issued {{ formatDay(row.issue_date) }}</span></span></span>
             <span class="amount nowrap" :class="{ 'total--cancelled': row.status === 'cancelled' }" data-test="invoice-total">{{ formatMoney(row.total_cents, row.currency) }}</span>
           </span>
         </button>
@@ -803,13 +806,6 @@
       identityOf(row) {
         return row.invoice_number || row.client_name || 'Draft';
       },
-      // The phone card's only date used to be the work date, unlabelled, with
-      // no issue date even though the filters above work on it (UX walk AM4).
-      // A draft has no issue date yet, so it reads as just the work date.
-      dateLineOf(row) {
-        const work = `Work done ${this.serviceLabel(row)}`;
-        return row.issue_date ? `${work} · Issued ${this.formatDay(row.issue_date)}` : work;
-      },
       statusLabel(s) {
         return STATUS_LABELS[s] || s;
       },
@@ -1156,6 +1152,8 @@
   /* Work done + issue date (UX walk AM4): longer than the old unlabelled
      work date alone, so it wraps rather than pushing the amount off the
      card; the amount (a flex sibling, not in flow with it) stays put. */
+  /* The phone card's dates (UX walk AM4): the work date, then the issue
+     date once there is one; a draft has none yet. */
   .invoice-card__dates {
     flex: 1 1 auto;
     min-width: 0;

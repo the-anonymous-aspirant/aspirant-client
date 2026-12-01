@@ -1,5 +1,6 @@
 import { test, expect, type Page, type Route } from '@playwright/test';
 import { seedTrustedSessionAs, dismissMobileSidebarIfPresent } from './helpers/mockBackend';
+import { expectTickArea } from './helpers/tickArea';
 
 /** Invoices app (system_3 #10550, design §3.142 Decisions 5-6): imported
  *  payers join the client book only when ze ticks them, in one dialog
@@ -602,4 +603,20 @@ test.describe('#12294 the import sentence says what is true of the payers', () =
     await expect(page.locator('[data-test="payers-clause"]')).toHaveText(
       '3 payers in your book have no client yet: none matches a client in your client book.');
   });
+});
+
+// system_3 #12287 ruling 8: the dialog's bare tick box has a 44x44 area on a
+// phone, and the payer's name starts after it.
+test.describe('#12287 the Add payers tick area on a phone', () => {
+  for (const width of [390, 360]) {
+    test(`at ${width}px a tap anywhere in the 44x44 area ticks the row`, async ({ page }) => {
+      await page.setViewportSize({ width, height: 800 });
+      await open(page, newFake());
+      await openFromImport(page);
+      const row = rows(page).first();
+      const { area } = await expectTickArea(page, row);
+      const body = await row.locator('.payer-row__body').boundingBox();
+      expect(area.x + area.width).toBeLessThanOrEqual(body!.x);
+    });
+  }
 });

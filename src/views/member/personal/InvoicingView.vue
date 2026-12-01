@@ -54,11 +54,13 @@
       <AspCard v-else class="profile-card" padding="md" data-test="profile-card">
         <div class="issuer-line">
           <span class="issuer-line__items">
-            <!-- The name wraps and is never clipped. The separator ends the
-                 name, so a wrapped line never starts with "·" (UX walk AM9,
-                 system_3 #11027). -->
-            <span class="issuer-line__name"><span v-if="!profileSaved" class="muted" data-test="profile-unsaved">No profile yet. Add who issues your invoices</span><span v-else-if="profile.full_name" data-test="profile-name">{{ profile.full_name }}</span><span v-else class="muted" data-test="profile-name">No name yet</span>&nbsp;<span class="muted" aria-hidden="true">·</span></span>
-            <AspBadge status="caution" data-test="profile-missing">{{ missingLine }}</AspBadge>
+            <!-- The name wraps and is never clipped. The name and the badge
+                 are joined by a dot that neither starts nor ends a line: on
+                 two lines they have none between them (UX walk AM9, system_3
+                 #11027; #12287 ruling 10). -->
+            <span class="issuer-line__pair dot-join"><span class="dot-join__line"><span class="issuer-line__name"><span v-if="!profileSaved" class="muted" data-test="profile-unsaved">No profile yet. Add who issues your invoices</span><span v-else-if="profile.full_name" data-test="profile-name">{{ profile.full_name }}</span><span v-else class="muted" data-test="profile-name">No name yet</span></span><span
+              ><span class="dot-join__sep muted" aria-hidden="true"> · </span><AspBadge status="caution" data-test="profile-missing">{{ missingLine }}</AspBadge></span
+            ></span></span>
             <span v-if="issuerYearLine" class="muted" data-test="issuer-year-line">{{ issuerYearLine }}</span>
           </span>
           <AspButton variant="secondary" size="sm" class="issuer-edit" data-test="profile-edit" :aria-label="issuerLabel" @click="profileOpen = true">Edit</AspButton>
@@ -513,11 +515,29 @@
     overflow-wrap: anywhere;
   }
 
-  /* The name wraps and is never clipped (c69874 item 3); the separator is
-     joined to its last word by a no-break space, so it never starts a line. */
+  /* The name wraps and is never clipped (c69874 item 3). Its separator is
+     the dot-join's, which never starts or ends a line (#12287). */
   .issuer-line__name {
     min-width: 0;
     overflow-wrap: anywhere;
+  }
+
+  /* The badge sits on the name's line, centred on it, as before. */
+  .issuer-line__pair {
+    min-width: 0;
+  }
+
+  .issuer-line__pair > .dot-join__line {
+    align-items: center;
+  }
+
+  /* The badge's words wrap inside it when they are wider than the line, so
+     the pair's clip never cuts them (#12287). */
+  .issuer-line__pair :deep(.badge) {
+    max-width: 100%;
+    white-space: normal;
+    overflow-wrap: anywhere;
+    line-height: 1.25;
   }
 
   .visually-hidden {

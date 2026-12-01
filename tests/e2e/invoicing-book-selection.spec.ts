@@ -345,7 +345,7 @@ test.describe('#10635 the Book counts what ze chose', () => {
 
     const row = bookRows(page).first();
     const narrow = await page.evaluate(() => window.matchMedia('(max-width: 640px)').matches);
-    if (narrow) await row.locator('[data-test="book-row-description"]').click();
+    if (narrow) await row.locator('[data-test="book-card-who"]').click();
     else await row.locator('[data-test="book-row-edit"]').click();
     const dialog = page.getByRole('dialog', { name: 'Edit payment' });
     await expect(dialog).toBeVisible();
@@ -511,7 +511,7 @@ test.describe('#10635 every fold shows its marker (design_agent c67318)', () => 
     await showBook(page);
     const row = bookRows(page).first();
     const narrow = await page.evaluate(() => window.matchMedia('(max-width: 640px)').matches);
-    if (narrow) await row.locator('[data-test="book-row-description"]').click();
+    if (narrow) await row.locator('[data-test="book-card-who"]').click();
     else await row.locator('[data-test="book-row-edit"]').click();
     const dialog = page.getByRole('dialog', { name: 'Edit payment' });
     await expect(dialog).toBeVisible();

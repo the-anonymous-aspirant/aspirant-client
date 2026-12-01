@@ -688,4 +688,28 @@
       text-align: left;
     }
   }
+
+  /* Below 640px the bare tick box has a 44x44 hit area (system_3 #12287
+     ruling 8, as the Invoices card's): its label grows to 44px, the box drawn
+     where it was, and negative margins give the row back all but 8px of it.
+     The area reaches from the row's padding edge above the box to 14px left
+     of it, and ends 6px into the gap before the text, which moves 8px right,
+     so a tap on the text is still the text's. */
+  @media (max-width: 640px) {
+    .n26-row > :deep(.checkbox) {
+      flex: none;
+      box-sizing: border-box;
+      width: 44px;
+      height: 44px;
+      align-items: flex-start;
+      justify-content: center;
+      padding-top: var(--space-sm);
+      margin: calc(-1 * var(--space-sm)) -6px calc(var(--space-sm) - 28px) -14px;
+    }
+
+    /* A row with no box keeps the same room, so its text stays in line. */
+    .n26-row__nocheck {
+      width: 24px;
+    }
+  }
 </style>
