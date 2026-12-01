@@ -1,11 +1,14 @@
 import { test, expect, type Page, type Route } from '@playwright/test';
 import { seedTrustedSessionAs, dismissMobileSidebarIfPresent } from './helpers/mockBackend';
 
-/** Invoices app (system_3 #12259, design_agent c76311): a PayPal file's
- *  reversal or refund of a payment already in the book is named under the
- *  import summary, with the day the money went back, what the Book does with
- *  the payment now, its issued invoice, and the payment's door. It advises
- *  nothing. The import answer's `undone` list comes from an in-memory fake of
+/** Invoices app (system_3 #12350 ruling 5, after #12259): each refund or
+ *  reversal of a payment in the book that a PayPal import stored, or that a
+ *  payment or row it stored now answers, is named under the import summary.
+ *  The line gives the day the money went back, what the Book counts of the
+ *  row, and its issued invoice, with the payment's door while the payment is
+ *  live. The summary counts the rows added, and a muted line each counts the
+ *  rows that found no payment and those already in the book as an expense.
+ *  The import answer's `paypal_rows` comes from an in-memory fake of
  *  aspirant-server's /invoicing/payments/import; a catch-all /api/ → 404 is
  *  registered FIRST. Every name, id and amount is invented. */
 
@@ -26,16 +29,22 @@ const PAYMENTS = [
   payment(3, { paid_on: '2026-10-20T00:00:00Z', gross_cents: 8000, sender_name: 'Luca Beispiel', category: 'uncategorised' }),
 ];
 
-const undoneOf = (p: Json, over: Json = {}): Json => ({
-  kind: 'reversal', transaction_id: `PPREV0000${p.id}`, paid_on: '2026-11-12', amount_cents: p.gross_cents, full: true,
+// One line of the answer's `paypal_rows.lines`, as aspirant-server's
+// paypalRowLine sends it (system_3 #13050).
+const lineOf = (p: Json, over: Json = {}): Json => ({
+  kind: 'reversal', transaction_id: `PPREV0000${p.id}`, paid_on: '2026-11-12', amount_cents: p.gross_cents, currency: p.currency,
   payment: { id: p.id, transaction_id: p.transaction_id, paid_on: p.paid_on.slice(0, 10), sender_name: p.sender_name, gross_cents: p.gross_cents, currency: p.currency },
+  book: { state: 'full', counted_cents: p.gross_cents },
   ...over,
 });
 
 const WORK_ONLY = { selection: { preset: 'work_only', changed: false, income: ['paid_work'], expense_all: true, expense: [] }, presets: [{ id: 'work_only', name: 'Work only', builtin: true, income: ['paid_work'], expense_all: true, expense: [] }] };
 
 interface Fake {
-  undone?: Json[];
+  /** The answer's `paypal_rows`; absent, the answer has none. */
+  rows?: { lines: Json[]; unmatched?: number; as_expense?: number };
+  /** Fields over the fake's own summary. */
+  summary?: Json;
   candidates: Json[];
   payments?: Json[];
   requests: Array<{ method: string; path: string; body: string }>;
@@ -59,12 +68,12 @@ async function open(page: Page, fake: Fake): Promise<void> {
     if (path === '/invoicing/book/selection' && method === 'GET') return json(route, 200, WORK_ONLY);
     if (path === '/invoicing/expense-categories' && method === 'GET') return json(route, 200, { categories: [{ name: 'other' }] });
     if (path === '/invoicing/payments/import' && method === 'POST') {
-      const n = (fake.undone || []).length + fake.candidates.length;
+      const n = fake.rows ? fake.rows.lines.length : 0;
       const body: Json = {
-        summary: { rows_read: n, imported: 0, duplicates: 0, skipped: n, skipped_reasons: { reversal: n }, format: 'csv' },
+        summary: { rows_read: n, imported: 0, refunds_or_reversals: n, duplicates: 0, skipped: 0, skipped_reasons: {}, format: 'csv', ...fake.summary },
         expense_candidates: fake.candidates,
       };
-      if (fake.undone) body.undone = fake.undone;
+      if (fake.rows) body.paypal_rows = { unmatched: 0, as_expense: 0, ...fake.rows };
       return json(route, 200, body);
     }
     return json(route, 404, { error: { code: 'not_found', message: `unmocked ${method} ${path}` } });
@@ -82,113 +91,184 @@ async function importFile(page: Page): Promise<void> {
 
 const lead = (page: Page) => page.locator('[data-test="paypal-undone-lead"]');
 const texts = (page: Page) => page.locator('[data-test="paypal-undone-text"]');
+const firstLine = (page: Page) => page.locator('[data-test="import-summary"] .summary__line').first();
 
-test.describe('#12259 a later reversal or refund names the payment it takes back', () => {
-  test('the four line forms, with the day the money went back and what the Book does now', async ({ page }) => {
-    const fake: Fake = {
-      undone: [
-        undoneOf(PAYMENTS[0], { kind: 'refund' }),
-        undoneOf(PAYMENTS[0], { transaction_id: 'PPREV00011' }),
-        undoneOf(PAYMENTS[2], { kind: 'refund', transaction_id: 'PPREF00003', amount_cents: 3000, full: false, paid_on: '2026-10-25' }),
-        undoneOf(PAYMENTS[2], { transaction_id: 'PPREV00013', amount_cents: 2000, full: false, paid_on: '2026-10-28' }),
-      ],
-      candidates: [],
-      requests: [],
-    };
+const [P1, P2, P3] = PAYMENTS;
+const at = (rows: Fake['rows'], over: Partial<Fake> = {}): Fake => ({ rows, candidates: [], requests: [], ...over });
+
+test.describe('#12350 ruling 5: the import summary names each refund or reversal it stored', () => {
+  test('the count clause sits after "N set to Refund", singular and plural, and only above 0', async ({ page }) => {
+    const fake = at({ lines: [lineOf(P1, { kind: 'refund_paid', amount_cents: 3000, book: { state: 'full', counted_cents: 3000 } })] }, {
+      summary: { rows_read: 4, imported: 2, refunds: 1, refunds_or_reversals: 1, skipped: 1 },
+    });
     await open(page, fake);
     await importFile(page);
-    // Counted by payment: four lines, two payments.
-    await expect(lead(page)).toHaveText('2 payments you already imported were refunded or reversed:');
-    await expect(texts(page)).toHaveText([
-      '€120.00 from Mara Esempio, 3 Oct 2026, was refunded in full on 12 Nov 2026. The Book still counts it in full.',
-      '€120.00 from Mara Esempio, 3 Oct 2026, was reversed in full on 12 Nov 2026. The Book still counts it in full.',
-      '€30.00 of €80.00 from Luca Beispiel, 20 Oct 2026, was refunded on 25 Oct 2026. It is not in the Book.',
-      '€20.00 of €80.00 from Luca Beispiel, 20 Oct 2026, was reversed on 28 Oct 2026. It is not in the Book.',
-    ]);
-    // It advises nothing.
-    for (const t of await texts(page).allTextContents()) expect(t).not.toMatch(/\b(remove|cancel|add)\b/i);
+    await expect(firstLine(page)).toContainText('PayPal CSV: read 4 rows: 2 imported, 1 set to Refund, 1 refund or reversal of a payment added, 0 already imported, 1 skipped.');
+
+    fake.summary = { rows_read: 5, imported: 3, refunds_or_reversals: 2 };
+    await importFile(page);
+    await expect(firstLine(page)).toContainText('PayPal CSV: read 5 rows: 3 imported, 2 refunds or reversals of payments added, 0 already imported, 0 skipped.');
+
+    fake.summary = { rows_read: 2, imported: 2, refunds_or_reversals: 0 };
+    fake.rows = { lines: [] };
+    await importFile(page);
+    await expect(firstLine(page)).toContainText('PayPal CSV: read 2 rows: 2 imported, 0 already imported, 0 skipped.');
+    await expect(page.locator('[data-test="paypal-summary-rows"]')).toHaveCount(0);
+    await expect(page.locator('[data-test="paypal-undone"]')).toHaveCount(0);
   });
 
-  test('one payment reads in the singular, and its door opens the payment', async ({ page }) => {
-    const fake: Fake = { undone: [undoneOf(PAYMENTS[0])], candidates: [], requests: [] };
+  test('the first sentence: less than, exactly, more than the payment, and a Reversal returned', async ({ page }) => {
+    await open(page, at({ lines: [
+      lineOf(P1, { kind: 'refund_paid', transaction_id: 'R1', amount_cents: 3000, book: { state: 'full', counted_cents: 3000 } }),
+      lineOf(P1, { kind: 'reversal', transaction_id: 'V1', amount_cents: 12000, paid_on: '2026-11-20', book: { state: 'part', counted_cents: 9000 } }),
+      lineOf(P1, { kind: 'refund_paid', transaction_id: 'R2', amount_cents: 15000, paid_on: '2026-11-21', book: { state: 'none', counted_cents: 0 } }),
+      lineOf(P1, { kind: 'reversal_returned', transaction_id: 'W1', amount_cents: 12000, paid_on: '2026-12-05', book: { state: 'part', counted_cents: 9000 } }),
+    ] }));
+    await importFile(page);
+    await expect(texts(page)).toHaveText([
+      '€30.00 of €120.00 from Mara Esempio, 3 Oct 2026, was refunded on 12 Nov 2026. The Book counts it on that day.',
+      '€120.00 from Mara Esempio, 3 Oct 2026, was reversed in full on 20 Nov 2026. The Book counts €90.00 of it: the rest is more than the payment brought in. Check it in PayPal.',
+      '€150.00 was refunded on 21 Nov 2026 for the payment of €120.00 from Mara Esempio, 3 Oct 2026. The Book counts none of it: the payment was already taken back in full. Check it in PayPal.',
+      '€120.00 was returned to you on 5 Dec 2026 after a reversal of the payment of €120.00 from Mara Esempio, 3 Oct 2026. The Book counts €90.00 of it: no more than that was reversed in your book.',
+    ]);
+    // Four lines, one payment.
+    await expect(lead(page)).toHaveText('1 payment in your book was refunded or reversed:');
+  });
+
+  test('the second sentence, in each of its nine states', async ({ page }) => {
+    const ret = (book: Json) => lineOf(P1, { kind: 'reversal_returned', amount_cents: 5000, paid_on: '2026-12-05', book });
+    const states: Array<[Json, string]> = [
+      [lineOf(P1, { payment: { ...lineOf(P1).payment, removed: true }, book: { state: 'payment_removed' } }), 'Its payment is removed, so neither is in the Book.'],
+      [lineOf(P3, { book: { state: 'payment_not_counted' } }), 'It is not in the Book until its payment is.'],
+      [lineOf(P1), 'The Book counts it on that day.'],
+      [lineOf(P1, { kind: 'refund_paid', book: { state: 'part', counted_cents: 9000 } }), 'The Book counts €90.00 of it: the rest is more than the payment brought in. Check it in PayPal.'],
+      [lineOf(P1, { book: { state: 'none', counted_cents: 0 } }), 'The Book counts none of it: the payment was already taken back in full. Check it in PayPal.'],
+      [ret({ state: 'part', counted_cents: 3000, over_before: true }), 'The Book counts €30.00 of it: the refunds and reversals before it came to more than the payment.'],
+      [ret({ state: 'part', counted_cents: 3000 }), 'The Book counts €30.00 of it: no more than that was reversed in your book.'],
+      [ret({ state: 'none', counted_cents: 0, over_before: true }), 'The Book counts none of it: the refunds and reversals before it came to more than the payment.'],
+      [ret({ state: 'none', counted_cents: 0 }), 'The Book counts none of it: no reversal of this payment is left to return in your book.'],
+    ];
+    await open(page, at({ lines: states.map(([l], i) => ({ ...l, transaction_id: `S${i}` })) }));
+    await importFile(page);
+    await expect(texts(page)).toHaveCount(states.length);
+    const got = await texts(page).allTextContents();
+    expect(got).toHaveLength(states.length);
+    states.forEach(([, second], i) => expect(got[i].endsWith(` ${second}`), `${got[i]} / ${second}`).toBe(true));
+  });
+
+  test('the lead-in counts payments; when every line is a Reversal returned it says so', async ({ page }) => {
+    const returned = (p: Json, id: string) => lineOf(p, { kind: 'reversal_returned', transaction_id: id, paid_on: '2026-12-05', book: { state: 'full', counted_cents: p.gross_cents } });
+    const fake = at({ lines: [lineOf(P1), lineOf(P3, { book: { state: 'payment_not_counted' } })] });
     await open(page, fake);
     await importFile(page);
-    await expect(lead(page)).toHaveText('1 payment you already imported was refunded or reversed:');
+    await expect(lead(page)).toHaveText('2 payments in your book were refunded or reversed:');
+
+    fake.rows = { lines: [returned(P1, 'W1')] };
+    await importFile(page);
+    await expect(lead(page)).toHaveText('1 payment in your book had a reversal returned:');
+
+    fake.rows = { lines: [returned(P1, 'W1'), returned(P3, 'W3')] };
+    await importFile(page);
+    await expect(lead(page)).toHaveText('2 payments in your book had reversals returned:');
+
+    // A return beside a reversal is the general lead-in.
+    fake.rows = { lines: [lineOf(P1), returned(P1, 'W1')] };
+    await importFile(page);
+    await expect(lead(page)).toHaveText('1 payment in your book was refunded or reversed:');
+  });
+
+  test('a live payment\'s door opens it; a removed payment\'s line has no door', async ({ page }) => {
+    const fake = at({ lines: [
+      lineOf(P1),
+      lineOf(P3, { payment: { ...lineOf(P3).payment, removed: true }, book: { state: 'payment_removed' } }),
+    ] });
+    await open(page, fake);
+    await importFile(page);
+    await expect(page.locator('[data-test="paypal-undone-line"][data-payment="3"] [data-test="paypal-undone-open"]')).toHaveCount(0);
     const door = page.getByRole('button', { name: 'Open the payment of €120.00 from Mara Esempio on 3 Oct 2026' });
     await expect(door).toHaveText('Open');
     await door.click();
     await expect(page.locator('[data-test="manual-form"]')).toBeVisible();
-    await expect(page.locator('[data-test="edit-issued-line"]')).toHaveCount(0);
-    // The import only reports: nothing but the import was posted.
+    // The summary only reports: nothing but the import was posted.
     expect(fake.requests.filter((r) => r.method !== 'GET').map((r) => r.path)).toEqual(['/invoicing/payments/import']);
   });
 
-  test('an issued invoice adds its sentence and its door opens the read-only payment; no invoice adds none', async ({ page }) => {
-    const fake: Fake = {
-      undone: [undoneOf(PAYMENTS[1], { kind: 'refund', invoice: { id: 7, invoice_number: '2026-012' } }), undoneOf(PAYMENTS[0])],
-      candidates: [],
-      requests: [],
-    };
-    await open(page, fake);
+  test('an issued invoice adds its sentence, and its door opens the read-only payment', async ({ page }) => {
+    await open(page, at({ lines: [lineOf(P2, { kind: 'refund_paid', invoice: { id: 7, invoice_number: '2026-012' } }), lineOf(P1)] }));
     await importFile(page);
     await expect(texts(page)).toHaveText([
-      '€350.00 from Galerie Nord, 14 Sep 2026, was refunded in full on 12 Nov 2026. The Book still counts it in full. It is on invoice 2026-012.',
-      '€120.00 from Mara Esempio, 3 Oct 2026, was reversed in full on 12 Nov 2026. The Book still counts it in full.',
+      '€350.00 from Galerie Nord, 14 Sep 2026, was refunded in full on 12 Nov 2026. The Book counts it on that day. It is on invoice 2026-012.',
+      '€120.00 from Mara Esempio, 3 Oct 2026, was reversed in full on 12 Nov 2026. The Book counts it on that day.',
     ]);
     await page.locator('[data-test="paypal-undone-line"][data-payment="2"] [data-test="paypal-undone-open"]').click();
     await expect(page.locator('[data-test="edit-issued-line"]')).toBeVisible();
   });
 
-  test('a candidate carrying refund_of is not offered in "Add PayPal expenses"', async ({ page }) => {
-    const refund = {
-      transaction_id: 'PPREF00002', paid_on: '2026-10-05', currency: 'EUR', amount_cents: 3000, payee_name: 'Mara Esempio', note: '',
-      already_imported: false, refund_of: 1, undo_kind: 'refund',
-    };
-    const purchase = { transaction_id: 'PPOUT00001', paid_on: '2026-10-06', currency: 'EUR', amount_cents: 1599, payee_name: 'Papeterie Rossi', note: 'Paper', already_imported: false };
-    const fake: Fake = { undone: [undoneOf(PAYMENTS[0], { kind: 'refund', transaction_id: 'PPREF00002', amount_cents: 3000, full: false, paid_on: '2026-10-05' })], candidates: [refund, purchase], requests: [] };
+  test('the two muted lines, singular and plural, with or without lines above them', async ({ page }) => {
+    const unmatched = page.locator('[data-test="paypal-rows-unmatched"]');
+    const asExpense = page.locator('[data-test="paypal-rows-as-expense"]');
+    const fake = at({ lines: [], unmatched: 1, as_expense: 1 }, { summary: { rows_read: 2, refunds_or_reversals: 1, duplicates: 1 } });
     await open(page, fake);
+    await importFile(page);
+    await expect(lead(page)).toHaveCount(0);
+    await expect(unmatched).toHaveText('1 refund or reversal could not be matched to a payment in your book. It is stored, and counts only once that payment is in your book.');
+    await expect(asExpense).toHaveText('1 refund or reversal is already in your book as an expense, so it does not follow its payment. To change that, delete the expense for good (remove it first if it is still on Transactions) and import this file again.');
+    await expect(unmatched).toHaveClass(/muted/);
+    await expect(asExpense).toHaveClass(/muted/);
+
+    fake.rows = { lines: [lineOf(P1)], unmatched: 2, as_expense: 2 };
+    await importFile(page);
+    await expect(texts(page)).toHaveCount(1);
+    await expect(unmatched).toHaveText('2 refunds or reversals could not be matched to payments in your book. They are stored, and count only once those payments are in your book.');
+    await expect(asExpense).toHaveText('2 refunds or reversals are already in your book as expenses, so they do not follow their payments. To change that, delete the expenses for good (remove them first if they are still on Transactions) and import this file again.');
+  });
+
+  test('sequence 1: a refund stored earlier is named when its payment arrives', async ({ page }) => {
+    await open(page, at({ lines: [lineOf(P1, { kind: 'refund_paid', transaction_id: 'PPREF00001', amount_cents: 3000, book: { state: 'full', counted_cents: 3000 } })] }, {
+      summary: { rows_read: 1, imported: 1, refunds_or_reversals: 0 },
+    }));
+    await importFile(page);
+    await expect(firstLine(page)).toContainText('PayPal CSV: read 1 rows: 1 imported, 0 already imported, 0 skipped.');
+    await expect(lead(page)).toHaveText('1 payment in your book was refunded or reversed:');
+    await expect(texts(page)).toHaveText(['€30.00 of €120.00 from Mara Esempio, 3 Oct 2026, was refunded on 12 Nov 2026. The Book counts it on that day.']);
+  });
+
+  test('every expense candidate is offered: a refund is never among them', async ({ page }) => {
+    const purchase = { transaction_id: 'PPOUT00001', paid_on: '2026-10-06', currency: 'EUR', amount_cents: 1599, payee_name: 'Papeterie Rossi', note: 'Paper', already_imported: false };
+    await open(page, at({ lines: [lineOf(P1)] }, { candidates: [purchase] }));
     await importFile(page);
     const review = page.locator('[data-test="paypal-expenses-review"]');
     await expect(review).toBeVisible();
     await expect(review.locator('[data-test="expense-row"]')).toHaveCount(1);
     await expect(review.locator('[data-test="expense-row"]')).toHaveAttribute('data-txn', 'PPOUT00001');
-    await page.locator('[data-test="paypal-expenses-cancel"]').click();
-
-    // With only the refund among the candidates, the offer does not open.
-    fake.candidates = [refund];
-    await importFile(page);
-    await expect.poll(() => fake.requests.filter((r) => r.path === '/invoicing/payments/import').length).toBe(2);
-    await expect(texts(page)).toHaveCount(1);
-    await expect(review).toHaveCount(0);
   });
 
-  test('an answer without undone, as from a server before it, shows no lines', async ({ page }) => {
-    const fake: Fake = { candidates: [], requests: [] };
-    await open(page, fake);
+  test('an answer without paypal_rows, as from a server before it, shows no lines', async ({ page }) => {
+    await open(page, at(undefined, { summary: { rows_read: 0 } }));
     await importFile(page);
     await expect(page.locator('[data-test="paypal-undone"]')).toHaveCount(0);
   });
 
   test('the payer name renders as text, never as markup', async ({ page }) => {
     const p = payment(1, { sender_name: '<b data-test="injected">Mara</b>' });
-    const fake: Fake = { undone: [undoneOf(p)], candidates: [], requests: [], payments: [p] };
-    await open(page, fake);
+    await open(page, at({ lines: [lineOf(p)] }, { payments: [p] }));
     await importFile(page);
     await expect(texts(page).first()).toContainText('from <b data-test="injected">Mara</b>, 3 Oct 2026,');
     await expect(page.locator('[data-test="injected"]')).toHaveCount(0);
   });
 
-  test('at 360 the longest line wraps with no sideways scroll, its door on screen', async ({ page }) => {
+  test('at 360 the longest lines wrap with no sideways scroll, the door on screen', async ({ page }) => {
     await page.setViewportSize({ width: 360, height: 780 });
-    const fake: Fake = { undone: [undoneOf(PAYMENTS[1], { kind: 'refund', invoice: { id: 7, invoice_number: '2026-012' } })], candidates: [], requests: [] };
-    await open(page, fake);
+    await open(page, at({ lines: [
+      lineOf(P2, { kind: 'reversal_returned', amount_cents: 35000, paid_on: '2026-12-05', invoice: { id: 7, invoice_number: '2026-012' }, book: { state: 'none', counted_cents: 0, over_before: true } }),
+    ], unmatched: 2, as_expense: 2 }));
     await importFile(page);
     await expect(texts(page)).toHaveText(/It is on invoice 2026-012\.$/);
     const overflow = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
     expect(overflow).toBeLessThanOrEqual(0);
-    const box = (await page.locator('[data-test="paypal-undone-open"]').boundingBox())!;
-    expect(box.x + box.width).toBeLessThanOrEqual(360);
-    const text = (await texts(page).boundingBox())!;
-    expect(text.x + text.width).toBeLessThanOrEqual(360);
+    for (const sel of ['[data-test="paypal-undone-open"]', '[data-test="paypal-undone-text"]', '[data-test="paypal-rows-as-expense"]', '[data-test="paypal-rows-unmatched"]']) {
+      const box = (await page.locator(sel).boundingBox())!;
+      expect(box.x + box.width, sel).toBeLessThanOrEqual(360);
+    }
   });
 });

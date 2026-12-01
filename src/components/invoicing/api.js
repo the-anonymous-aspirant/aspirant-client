@@ -39,12 +39,22 @@ export function importPayPalCSV(file, dateOrder) {
     .then((r) => ({
       summary: r.data.summary,
       expenseCandidates: r.data.expense_candidates || [],
-      // The file's reversals and refunds that undo a payment already in the
-      // book, each with that payment (system_3 #12259). Absent from a server
-      // before it: then none.
-      undone: r.data.undone || [],
+      // The file's refunds and reversals of a payment, as the import stored
+      // them (system_3 #12350, ruling 5): one line each for a row whose
+      // payment is in the book, with what the Book counts of it, and the
+      // counts of rows that found no payment or are already an expense.
+      paypalRows: paypalRowsOf(r.data.paypal_rows),
     }));
 }
+
+function paypalRowsOf(answer) {
+  const a = answer || {};
+  return { lines: a.lines || [], unmatched: a.unmatched || 0, asExpense: a.as_expense || 0 };
+}
+
+// The owner's stored PayPal refunds and reversals, each with the id of the
+// payment it follows now, or null (system_3 #12350).
+export const listPayPalRows = () => axios.get(`${base}/paypal-rows`).then((r) => r.data.rows || []);
 
 // The outgoing PayPal payments the owner ticked, each with zir category:
 // stored as work expenses, { confirmed, duplicates } (system_3 #10425).
