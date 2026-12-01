@@ -1,4 +1,4 @@
-import { test, expect, type Page, type Route } from '@playwright/test';
+import { test, expect, type Locator, type Page, type Route } from '@playwright/test';
 import { seedAdminSession, seedTrustedSession, dismissMobileSidebarIfPresent } from './helpers/mockBackend';
 
 /**
@@ -65,6 +65,14 @@ const localIn = (page: Page, days: number) =>
     return `${t.getFullYear()}-${p(t.getMonth() + 1)}-${p(t.getDate())}T18:00`;
   }, days);
 
+// The line a field's input names with aria-describedby: its hint, or its
+// error while it has one.
+async function describedBy(page: Page, input: Locator): Promise<Locator> {
+  const id = await input.getAttribute('aria-describedby');
+  expect(id, 'the input names its line').toBeTruthy();
+  return page.locator(`[id="${id}"]`);
+}
+
 test.describe('#11313 an admin starts the next hunt with its end time', () => {
   test('between hunts: no time leaves Start disabled with its line; the zone is named', async ({ page }) => {
     await open(page, { state: null, resets: [] });
@@ -74,7 +82,8 @@ test.describe('#11313 an admin starts the next hunt with its end time', () => {
     await expect(form.locator('[data-test="hunt-end-submit"]')).toHaveText('Start the hunt');
     await expect(form.locator('[data-test="hunt-end-submit"]')).toBeDisabled();
     await expect(form.locator('[data-test="hunt-ends-needed"]')).toHaveText('Choose when the hunt ends.');
-    await expect(form.locator('[data-test="hunt-ends-zone"]')).toHaveText('In your time zone, Europe/Berlin.');
+    // The zone is the field's hint, named by the input (system_3 #12811).
+    await expect(await describedBy(page, form.getByLabel('Ends at'))).toHaveText('In your time zone, Europe/Berlin.');
   });
 
   test('a past time is refused at the press and nothing is sent', async ({ page }) => {
@@ -83,7 +92,12 @@ test.describe('#11313 an admin starts the next hunt with its end time', () => {
     const form = page.locator('[data-test="hunt-start-form"]');
     await form.getByLabel('Ends at').fill('2020-04-05T18:00');
     await form.locator('[data-test="hunt-end-submit"]').click();
-    await expect(form.locator('[data-test="hunt-ends-refusal"]')).toHaveText('Choose a time after now.');
+    // The refusal is the field's error (§3.184 Decision 4): the input names
+    // it and is marked invalid.
+    // Invalid first, so the id read next is the error's, not the hint's.
+    const field = form.getByLabel('Ends at');
+    await expect(field).toHaveAttribute('aria-invalid', 'true');
+    await expect(await describedBy(page, field)).toHaveText('Choose a time after now.');
     expect(fake.resets).toEqual([]);
   });
 
@@ -159,5 +173,60 @@ test.describe('#11313 a reset on a running hunt asks for the new end time', () =
   test('a member sees no reset', async ({ page }) => {
     await openGame(page, { state: runningUntil('2099-01-01T00:00:00Z'), resets: [] }, 'member');
     await expect(page.locator('[data-test="hunt-reset-open"]')).toHaveCount(0);
+  });
+});
+
+/** system_3 #12811: "Ends at" is the design system's date field. Its box is
+ *  34px on the page and on the game's dark card, the label names the input,
+ *  and the input takes the theme's color-scheme, so the browser's calendar
+ *  button follows the theme. Enter in the field presses the form's button. */
+test.describe('#12811 "Ends at" is the shared date field', () => {
+  for (const width of [390, 1440]) {
+    for (const theme of ['light', 'dark'] as const) {
+      test(`its shape at ${width}px, ${theme} theme, between hunts and on the reset card`, async ({ page }) => {
+        await page.setViewportSize({ width, height: width === 390 ? 844 : 900 });
+        await page.addInitScript((t) => localStorage.setItem('theme', t), theme);
+        await page.emulateMedia({ colorScheme: theme });
+        const found: string[] = [];
+        const read = async (where: string, form: Locator) => {
+          const input = form.getByLabel('Ends at', { exact: true });
+          await expect(input).toHaveCount(1);
+          const got = await input.evaluate((el) => ({
+            tag: el.tagName,
+            type: (el as HTMLInputElement).type,
+            box: (el.closest('.field__control') as HTMLElement | null)?.getBoundingClientRect().height ?? -1,
+            scheme: getComputedStyle(el).colorScheme,
+          }));
+          if (got.tag !== 'INPUT' || got.type !== 'datetime-local') found.push(`${where}: the label names ${got.tag} ${got.type}`);
+          if (got.box !== 34) found.push(`${where}: the box is ${got.box}px`);
+          if ((got.scheme === 'dark') !== (theme === 'dark')) found.push(`${where}: color-scheme ${got.scheme}`);
+        };
+
+        const fake: Fake = { state: null, resets: [] };
+        await open(page, fake);
+        await read('between hunts', page.locator('[data-test="hunt-start-form"]'));
+
+        fake.state = runningUntil('2099-01-01T00:00:00Z');
+        await page.reload();
+        await dismissMobileSidebarIfPresent(page);
+        await page.getByRole('tab', { name: 'Game' }).click();
+        await page.locator('[data-test="hunt-reset-open"]').click();
+        await read('on the reset card', page.locator('[data-test="hunt-reset-form"]'));
+
+        expect(found).toEqual([]);
+      });
+    }
+  }
+
+  test('Enter on a past time shows the field\'s refusal and sends nothing', async ({ page }) => {
+    const fake: Fake = { state: null, resets: [] };
+    await open(page, fake);
+    const form = page.locator('[data-test="hunt-start-form"]');
+    const field = form.getByLabel('Ends at', { exact: true });
+    await field.fill('2020-04-05T18:00');
+    await field.press('Enter');
+    await expect(field).toHaveAttribute('aria-invalid', 'true');
+    await expect(await describedBy(page, field)).toHaveText('Choose a time after now.');
+    expect(fake.resets).toEqual([]);
   });
 });

@@ -96,22 +96,20 @@
         <form v-if="editingOpens" novalidate @submit.prevent="saveOpens">
           <p class="muted hint">Berlin time. Leave a card empty and it opens as soon as the card before it is solved.</p>
           <div class="fill-row">
-            <label class="native-field">
-              <span class="native-label">One a day from</span>
-              <input v-model="fillFrom" type="date" data-test="christmas-opens-fill-from" />
-            </label>
+            <AspDateInput v-model="fillFrom" type="date" label="One a day from" data-test="christmas-opens-fill-from" />
             <AspButton variant="secondary" size="sm" data-test="christmas-opens-fill" @click="fillOneADay">Fill all seven</AspButton>
           </div>
           <ol class="opens-list">
             <li v-for="(value, i) in opensDraft" :key="i">
-              <label class="native-field">
-                <span class="native-label">Card {{ i + 1 }} opens</span>
-                <input
-                  v-model="opensDraft[i]"
-                  type="datetime-local"
-                  :data-test="`christmas-opens-input-${i + 1}`"
-                />
-              </label>
+              <!-- Empty opens it when the card before it is solved: the form's
+                   line above says so, for every engine (§3.184 Decision 5). -->
+              <AspDateInput type="datetime-local"
+                v-model="opensDraft[i]"
+                :label="`Card ${i + 1} opens`"
+                clearable
+                empty-text="No set time"
+                :data-test="`christmas-opens-input-${i + 1}`"
+              />
             </li>
           </ol>
           <p v-if="opensError" class="error" role="alert" data-test="christmas-opens-error">{{ opensError }}</p>
@@ -191,7 +189,7 @@
 // load (design ack c78601 point 8: Play is one tab away, on the same admin
 // session). Edits are in place with Save and Cancel, and a failed save keeps
 // the draft (§3.69). A replaced picture shows only once the server stored it.
-import { AspButton, AspCheckbox, AspInput, AspModal, AspSelect, AspTextarea } from '@aspirant/design-system';
+import { AspButton, AspCheckbox, AspDateInput, AspInput, AspModal, AspSelect, AspTextarea } from '@aspirant/design-system';
 import { refusalText, useChristmas } from '@/composables/useChristmas.js';
 import { berlinInputToIso, berlinInputValue, berlinLabel, oneADay } from '@/utils/christmasTime.js';
 
@@ -199,7 +197,7 @@ const WHEN = new Intl.DateTimeFormat('en-GB', { day: 'numeric', month: 'short', 
 
 export default {
   name: 'ChristmasControl',
-  components: { AspButton, AspCheckbox, AspInput, AspModal, AspSelect, AspTextarea },
+  components: { AspButton, AspCheckbox, AspDateInput, AspInput, AspModal, AspSelect, AspTextarea },
   setup() {
     return { api: useChristmas() };
   },
@@ -565,35 +563,6 @@ export default {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(min(100%, 220px), 1fr));
   gap: var(--space-xs, 8px);
-}
-/* The design system has no date field (AspInput admits text types only,
-   §3.85), so the browser's own date and date-time fields are boxed here to
-   match a field. */
-.native-field {
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-2xs, 4px);
-}
-.native-label {
-  font-size: var(--text-sm);
-}
-.native-field input {
-  height: var(--asp-input-height, 34px);
-  padding: 0 var(--space-sm, 12px);
-  font: inherit;
-  color: inherit;
-  background: var(--surface-elevated);
-  border: 1px solid var(--border-control);
-  border-radius: var(--radius-md, 8px);
-}
-/* LuddeAnalytics' native field focus, so the app has one look for it. The
-   picker follows the app's theme through the `color-scheme` the design
-   system gives `[data-theme]` (system_3 #11585): a local `color-scheme`
-   here would make it follow the OS instead (design ack c79778). */
-.native-field input:focus-visible {
-  outline: none;
-  border-color: var(--text-body);
-  box-shadow: var(--shadow-focus);
 }
 .sentence-preview {
   margin: 0 0 var(--space-2xs, 4px);

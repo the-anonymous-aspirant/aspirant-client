@@ -9,18 +9,18 @@
   <form class="hunt-end-form" :class="{ 'hunt-end-form--card': onCard }" :data-test="testId" novalidate @submit.prevent="submit">
     <h3 class="hunt-end-form__heading">{{ heading }}</h3>
     <p v-if="warning" class="hunt-end-form__warning" data-test="hunt-end-warning">{{ warning }}</p>
-    <label class="hunt-end-form__label" :for="inputId">Ends at</label>
-    <input
-      :id="inputId"
+    <!-- The design system's date field (§3.184, system_3 #12811). The zone is
+         its hint; "after now", a check that stops the press, is its error
+         (Decision 4), which takes the hint's place while it shows. -->
+    <AspDateInput type="datetime-local"
       v-model="endsAt"
-      type="datetime-local"
-      class="hunt-end-form__input"
+      label="Ends at"
+      :hint="`In your time zone, ${zone}.`"
+      :error="refusal"
+      :surface="onCard ? 'card' : 'auto'"
       :min="minValue"
-      :aria-describedby="`${inputId}-zone`"
       data-test="hunt-ends-at"
     />
-    <p :id="`${inputId}-zone`" class="hunt-end-form__note" data-test="hunt-ends-zone">In your time zone, {{ zone }}.</p>
-    <p v-if="refusal" class="hunt-end-form__error" role="alert" data-test="hunt-ends-refusal">{{ refusal }}</p>
     <div class="hunt-end-form__actions">
       <AspButton v-if="cancellable" type="button" variant="secondary" :disabled="busy" data-test="hunt-end-cancel" @click="$emit('cancel')">Cancel</AspButton>
       <AspButton type="submit" :variant="variant" :loading="busy" :disabled="!endsAt" data-test="hunt-end-submit">{{ buttonLabel }}</AspButton>
@@ -31,7 +31,7 @@
 </template>
 
 <script>
-  import { AspButton } from '@aspirant/design-system';
+  import { AspButton, AspDateInput } from '@aspirant/design-system';
 
   const pad = (n) => String(n).padStart(2, '0');
 
@@ -51,11 +51,9 @@
     return `${value.length === 16 ? `${value}:00` : value}${sign}${pad(Math.floor(abs / 60))}:${pad(abs % 60)}`;
   }
 
-  let uid = 0;
-
   export default {
     name: 'HuntEndForm',
-    components: { AspButton },
+    components: { AspButton, AspDateInput },
     props: {
       heading: { type: String, required: true },
       buttonLabel: { type: String, required: true },
@@ -73,11 +71,9 @@
     },
     emits: ['submit', 'cancel'],
     data() {
-      uid += 1;
       return {
         endsAt: '',
         refusal: '',
-        inputId: `hunt-ends-at-${uid}`,
         minValue: localInputValue(new Date()),
       };
     },
@@ -138,46 +134,10 @@
     color: var(--feedback-error-text);
   }
 
-  .hunt-end-form__label {
-    font-weight: var(--font-weight-medium);
-  }
-
-  /* The house field, as LuddeAnalytics' date-and-time field (system_3
-     #11018): AspInput takes no datetime-local (§3.85). 16px or more on a
-     phone (§3.122 P9). */
-  .hunt-end-form__input {
-    box-sizing: border-box;
-    width: 100%;
-    min-width: 0;
-    max-width: 22rem;
-    min-height: var(--asp-input-height, 2.75rem);
-    padding: 0 var(--space-sm);
-    font: inherit;
-    font-size: max(16px, var(--text-base));
-    color: var(--text-on-light);
-    background: var(--surface-elevated);
-    border: 1px solid var(--border-control);
-    border-radius: var(--radius-md);
-  }
-
-  .hunt-end-form__input:focus-visible {
-    outline: none;
-    border-color: var(--text-body);
-    box-shadow: var(--shadow-focus);
-  }
-
   .hunt-end-form__actions {
     display: flex;
     flex-wrap: wrap;
     gap: var(--space-sm);
-  }
-
-  /* 16px or more on a phone only (§3.122 P9); wider, the house's small
-     size, so the field fits the game's 240px side panel. */
-  @media (min-width: 641px) {
-    .hunt-end-form__input {
-      font-size: var(--text-sm);
-    }
   }
 
   /* In the dark Admin card. The view's own card rules are scoped to it and

@@ -637,3 +637,44 @@ test.describe('#12780 the pictures are drawn inverted on the dark card', () => {
     expect(frame && img && frame.width - img.width).toBeLessThanOrEqual(2);
   });
 });
+
+/** system_3 #12811: Control's eight time fields are the design system's date
+ *  field. Each box is 34px, each label names its input, and the inputs take
+ *  the theme's color-scheme, so the browser's calendar button follows it. */
+test.describe('#12811 Control\'s times are the shared date field', () => {
+  for (const width of [390, 1440]) {
+    for (const theme of ['light', 'dark'] as const) {
+      test(`their shape at ${width}px, ${theme} theme`, async ({ page }) => {
+        await page.setViewportSize({ width, height: width === 390 ? 844 : 900 });
+        await page.addInitScript((t) => localStorage.setItem('theme', t), theme);
+        await page.emulateMedia({ colorScheme: theme });
+        await seedAdminSession(page);
+        await install(page, newFake());
+        await page.goto('/admin/christmas/control');
+        await dismissMobileSidebarIfPresent(page);
+        await page.locator('[data-test="christmas-opens-edit"]').click();
+
+        const fields: Array<[string, string]> = [['One a day from', 'date']];
+        for (let n = 1; n <= 7; n++) fields.push([`Card ${n} opens`, 'datetime-local']);
+        const found: string[] = [];
+        for (const [label, type] of fields) {
+          const input = page.getByLabel(label, { exact: true });
+          if ((await input.count()) !== 1) {
+            found.push(`${label}: ${await input.count()} elements`);
+            continue;
+          }
+          const got = await input.evaluate((el) => ({
+            tag: el.tagName,
+            type: (el as HTMLInputElement).type,
+            box: (el.closest('.field__control') as HTMLElement | null)?.getBoundingClientRect().height ?? -1,
+            scheme: getComputedStyle(el).colorScheme,
+          }));
+          if (got.tag !== 'INPUT' || got.type !== type) found.push(`${label}: the label names ${got.tag} ${got.type}`);
+          if (got.box !== 34) found.push(`${label}: the box is ${got.box}px`);
+          if ((got.scheme === 'dark') !== (theme === 'dark')) found.push(`${label}: color-scheme ${got.scheme}`);
+        }
+        expect(found).toEqual([]);
+      });
+    }
+  }
+});
