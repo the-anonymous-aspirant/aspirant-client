@@ -97,34 +97,39 @@
              comma follows directly (system_3 #10040: a break here rendered
              "3 imported , 0 already imported"). -->
         PayPal {{ paypalNoun }}: read {{ summary.rows_read }} rows: <strong>{{ summary.imported }}</strong> imported<template v-if="summary.withdrawals"> (including {{ summary.withdrawals }} bank withdrawals)</template>,
-        <template v-if="summary.refunds">{{ summary.refunds }} set to Refund, </template>{{ paypalPrior.already }} already imported, {{ summary.skipped }} skipped<template v-if="paypalPrior.removed"> ·&nbsp;<span data-test="paypal-summary-removed">{{ paypalPrior.removed }} removed earlier: <button type="button" class="summary__link" data-test="removed-link-in" @click="openRemoved('in')">restore it on Transactions</button></span></template><template v-if="paypalPrior.deleted"> ·&nbsp;<span data-test="paypal-summary-deleted">{{ deletedClause(paypalPrior.deleted) }}</span></template>.<template v-if="paypalDifferingLine">
+        <template v-if="summary.refunds">{{ summary.refunds }} set to Refund, </template><template v-if="summary.refunds_or_reversals"><span data-test="paypal-summary-rows">{{ rowsAddedClause }}</span>, </template>{{ paypalPrior.already }} already imported, {{ summary.skipped }} skipped<template v-if="paypalPrior.removed"> ·&nbsp;<span data-test="paypal-summary-removed">{{ paypalPrior.removed }} removed earlier: <button type="button" class="summary__link" data-test="removed-link-in" @click="openRemoved('in')">restore it on Transactions</button></span></template><template v-if="paypalPrior.deleted"> ·&nbsp;<span data-test="paypal-summary-deleted">{{ deletedClause(paypalPrior.deleted) }}</span></template>.<template v-if="paypalDifferingLine">
           {{ ' ' }}<span data-test="paypal-summary-differing">{{ paypalDifferingLine }}</span></template><template v-if="expenseParts(paypalExpenses).length">
           {{ ' ' }}<span data-test="paypal-summary-expenses">Money out: <template v-for="(part, i) in expenseParts(paypalExpenses)" :key="part.key"><template v-if="i"> ·&nbsp;</template><span :data-test="`paypal-summary-expenses-${part.key}`"><template v-if="part.key === 'removed'">{{ part.count }} removed earlier: <button type="button" class="summary__link" data-test="removed-link-out" @click="openRemoved('out')">restore it on Transactions</button></template><template v-else>{{ part.text }}</template></span></template>.</span></template><template v-if="paypalCopyKept">
           {{ ' ' }}<span data-test="paypal-summary-copy-kept">{{ paypalCopyKept }}</span></template><template v-if="payerCandidates.length">
           {{ ' ' }}<span data-test="payers-clause">{{ payersClause }}</span></template>
       </p>
-      <!-- A reversal or refund in the file that takes back a payment already
-           in the book: one lead-in, then one line each naming the payment, the
-           day the money went back, what the Book does with the payment now,
-           and its issued invoice, with the payment's door. It advises nothing
-           (system_3 #12259, design_agent c76311): the step that corrects the
-           Book is its own spec. The import changed nothing. -->
-      <div v-if="paypalUndone.length" class="summary__undone" data-test="paypal-undone">
-        <p class="summary__line" data-test="paypal-undone-lead">{{ undoneLead }}</p>
-        <ul class="summary__undone-list">
-          <li v-for="u in paypalUndone" :key="u.transaction_id" class="summary__undone-line" data-test="paypal-undone-line" :data-payment="u.payment.id">
-            <span class="summary__undone-text" data-test="paypal-undone-text">{{ undoneText(u) }}</span>
-            <AspButton
-              v-if="undonePayment(u)"
-              variant="secondary"
-              size="sm"
-              data-test="paypal-undone-open"
-              :aria-label="`Open the payment of ${formatMoney(u.payment.gross_cents, u.payment.currency)}${u.payment.sender_name ? ` from ${u.payment.sender_name}` : ''} on ${writtenDay(u.payment.paid_on)}`"
-              @click="openEdit(undonePayment(u))"
-              >Open</AspButton
-            >
-          </li>
-        </ul>
+      <!-- A refund or reversal of a payment in the book, stored by this
+           import or answered by a payment or row it stored (system_3 #12350,
+           ruling 5): one lead-in, then one line each naming the payment, the
+           day the money went back and what the Book counts of it, and its
+           issued invoice, with the payment's door while the payment is live.
+           Then a muted line each for the rows that found no payment and those
+           already in the book as an expense. -->
+      <div v-if="paypalRows.lines.length || paypalRows.unmatched || paypalRows.asExpense" class="summary__undone" data-test="paypal-undone">
+        <template v-if="paypalRows.lines.length">
+          <p class="summary__line" data-test="paypal-undone-lead">{{ rowsLead }}</p>
+          <ul class="summary__undone-list">
+            <li v-for="l in paypalRows.lines" :key="l.transaction_id" class="summary__undone-line" data-test="paypal-undone-line" :data-payment="l.payment.id">
+              <span class="summary__undone-text" data-test="paypal-undone-text">{{ rowLineText(l) }}</span>
+              <AspButton
+                v-if="rowPayment(l)"
+                variant="secondary"
+                size="sm"
+                data-test="paypal-undone-open"
+                :aria-label="`Open the payment of ${formatMoney(l.payment.gross_cents, l.payment.currency)}${l.payment.sender_name ? ` from ${l.payment.sender_name}` : ''} on ${writtenDay(l.payment.paid_on)}`"
+                @click="openEdit(rowPayment(l))"
+                >Open</AspButton
+              >
+            </li>
+          </ul>
+        </template>
+        <p v-if="paypalRows.unmatched" class="summary__line muted" data-test="paypal-rows-unmatched">{{ rowsUnmatchedLine }}</p>
+        <p v-if="paypalRows.asExpense" class="summary__line muted" data-test="paypal-rows-as-expense">{{ rowsAsExpenseLine }}</p>
       </div>
       <!-- Its own line under the sentence, as a bordered button: at the end
            of the sentence in text style it was easy to miss (operator c70806
@@ -177,7 +182,8 @@
         <span v-if="manualSummary.counted" data-test="manual-summary-counted">{{ ' ' }}{{ manualSummary.counted }}</span>
       </p>
       <p v-else class="summary__line">
-        By hand: saved {{ formatMoney(manualSummary.gross_cents, manualSummary.currency) }}<template v-if="manualSummary.sender_name"> from {{ manualSummary.sender_name }}</template>.<template v-if="manualSummary.client_name">
+        By hand: saved {{ formatMoney(manualSummary.gross_cents, manualSummary.currency) }}<template v-if="manualSummary.sender_name"> from {{ manualSummary.sender_name }}</template>.<template v-if="manualSummary.followers">
+          {{ ' ' }}<span data-test="manual-summary-followers">{{ manualSummary.followers === 1 ? '1 refund or reversal stored earlier now follows it.' : `${manualSummary.followers} refunds or reversals stored earlier now follow it.` }}</span></template><template v-if="manualSummary.client_name">
           {{ ' ' }}<span data-test="manual-summary-client-added">Added {{ manualSummary.client_name }} to your client book.</span></template>
       </p>
     </AspCard>
@@ -787,6 +793,7 @@
     formatMoney,
     importPayPalCSV,
     listExpenseCategories,
+    listPayPalRows,
     listPayerCandidates,
     payersSavedLine,
     parseN26PDFs,
@@ -800,6 +807,7 @@
   } from './api.js';
   import { invoiceState, receiptButtonLabel, rowName, transactionRows } from './ledgerRows.js';
   import { groupByMonth, landedRows, monthKey, monthSpanLabel, openGroupKeys } from './listGroups.js';
+  import { REFUND_PAID, REVERSAL_RETURNED } from './refundRows.js';
   import { countsInBook } from './bookSelection.js';
   import { categoryOptions, inCategoryOrder, liveNames, withCategory } from './expenseCategories.js';
   import { PROXY_MAX_BYTES, refusalOf } from './refusals.js';
@@ -968,7 +976,7 @@
         // (system_3 #10438), and how many the owner added.
         paypalExpenseCandidates: [],
         // The last PayPal file's rows that undo a stored payment (#12259).
-        paypalUndone: [],
+        paypalRows: { lines: [], unmatched: 0, asExpense: 0 },
         paypalExpensesOpen: false,
         paypalExpensesAdded: 0,
         // What the PayPal expense confirm counted as removed or deleted
@@ -1061,11 +1069,33 @@
       // The expense sentence's counts: expenses added, and outgoing rows
       // matching an expense ze removed or deleted for good, from the
       // review's flags plus any its confirm met (c66307).
-      // design_agent c76311 answer 1, counted by payment: a partial refund and
-      // a later reversal of the same payment are one payment, two lines.
-      undoneLead() {
-        const n = new Set(this.paypalUndone.map((u) => u.payment.id)).size;
-        return n === 1 ? '1 payment you already imported was refunded or reversed:' : `${n} payments you already imported were refunded or reversed:`;
+      // Ruling 5's count clause, beside "N set to Refund".
+      rowsAddedClause() {
+        const n = (this.summary && this.summary.refunds_or_reversals) || 0;
+        return n === 1 ? '1 refund or reversal of a payment added' : `${n} refunds or reversals of payments added`;
+      },
+      // Ruling 5's lead-in, counted by payment: a partial refund and a later
+      // reversal of the same payment are one payment, two lines. A payment
+      // from this same file is in the book too, so it does not say "already
+      // imported".
+      rowsLead() {
+        const lines = this.paypalRows.lines;
+        const n = new Set(lines.map((l) => l.payment.id)).size;
+        if (lines.every((l) => l.kind === REVERSAL_RETURNED)) {
+          return n === 1 ? '1 payment in your book had a reversal returned:' : `${n} payments in your book had reversals returned:`;
+        }
+        return n === 1 ? '1 payment in your book was refunded or reversed:' : `${n} payments in your book were refunded or reversed:`;
+      },
+      // The two muted lines: they state the rule (§3.130 Decision 2).
+      rowsUnmatchedLine() {
+        return this.paypalRows.unmatched === 1
+          ? '1 refund or reversal could not be matched to a payment in your book. It is stored, and counts only once that payment is in your book.'
+          : `${this.paypalRows.unmatched} refunds or reversals could not be matched to payments in your book. They are stored, and count only once those payments are in your book.`;
+      },
+      rowsAsExpenseLine() {
+        return this.paypalRows.asExpense === 1
+          ? '1 refund or reversal is already in your book as an expense, so it does not follow its payment. To change that, delete the expense for good (remove it first if it is still on Transactions) and import this file again.'
+          : `${this.paypalRows.asExpense} refunds or reversals are already in your book as expenses, so they do not follow their payments. To change that, delete the expenses for good (remove them first if they are still on Transactions) and import this file again.`;
       },
       paypalExpenses() {
         const exp = countPrior(this.paypalExpenseCandidates);
@@ -1914,32 +1944,61 @@
         this.editPayment = payment;
         this.editOpen = true;
       },
-      // design_agent c76311 answers 2-4: the payment as the list shows it,
-      // the undo row's own day, then what the Book does with the payment
-      // today and its issued invoice. The payer's name comes from the file:
-      // text interpolation only.
-      undoneText(u) {
-        const p = u.payment;
+      // Ruling 5's line for one row: the payment as the list shows it and the
+      // row's own day, then what the Book counts of the row as the import
+      // found it, then its issued invoice. The payer's name comes from the
+      // file: text interpolation only.
+      rowLineText(l) {
+        const p = l.payment;
         const gross = formatMoney(p.gross_cents, p.currency);
+        const amount = formatMoney(l.amount_cents, l.currency || p.currency);
         const from = p.sender_name ? ` from ${p.sender_name}` : '';
-        const verb = u.kind === 'refund' ? 'refunded' : 'reversed';
-        const parts = [
-          u.full
-            ? `${gross}${from}, ${writtenDay(p.paid_on)}, was ${verb} in full on ${writtenDay(u.paid_on)}.`
-            : `${formatMoney(u.amount_cents, p.currency)} of ${gross}${from}, ${writtenDay(p.paid_on)}, was ${verb} on ${writtenDay(u.paid_on)}.`,
-        ];
-        // The panel's own Book test, on the payment as it is now: a category
-        // changed since the import changes the sentence.
-        const listed = this.undonePayment(u);
-        if (listed) parts.push(this.inBook({ direction: 'in', payment: listed }) ? 'The Book still counts it in full.' : 'It is not in the Book.');
-        if (u.invoice) parts.push(`It is on invoice ${u.invoice.invoice_number}.`);
-        return parts.join(' ');
+        const paidOn = writtenDay(p.paid_on);
+        const day = writtenDay(l.paid_on);
+        const returned = l.kind === REVERSAL_RETURNED;
+        const verb = l.kind === REFUND_PAID ? 'refunded' : 'reversed';
+        let first;
+        if (returned) first = `${amount} was returned to you on ${day} after a reversal of the payment of ${gross}${from}, ${paidOn}.`;
+        else if (l.amount_cents < p.gross_cents) first = `${amount} of ${gross}${from}, ${paidOn}, was ${verb} on ${day}.`;
+        else if (l.amount_cents === p.gross_cents) first = `${gross}${from}, ${paidOn}, was ${verb} in full on ${day}.`;
+        else first = `${amount} was ${verb} on ${day} for the payment of ${gross}${from}, ${paidOn}.`;
+        const parts = [first, this.rowBookSentence(l)];
+        if (l.invoice) parts.push(`It is on invoice ${l.invoice.invoice_number}.`);
+        return parts.filter(Boolean).join(' ');
       },
-      // The payment as the list holds it, for its Edit dialog and the Book
-      // sentence. A payment this same import stored is there once the list
-      // has reloaded.
-      undonePayment(u) {
-        return this.payments.find((p) => p.id === u.payment.id) || null;
+      // Ruling 5's second sentence, by the server's reading of the row in the
+      // Book (ruling 3): the first state that fits.
+      rowBookSentence(l) {
+        const b = l.book || {};
+        const counted = formatMoney(b.counted_cents || 0, l.currency || l.payment.currency);
+        const returned = l.kind === REVERSAL_RETURNED;
+        switch (b.state) {
+          case 'payment_removed':
+            return 'Its payment is removed, so neither is in the Book.';
+          case 'payment_not_counted':
+            return 'It is not in the Book until its payment is.';
+          case 'full':
+            return 'The Book counts it on that day.';
+          case 'part':
+            if (!returned) return `The Book counts ${counted} of it: the rest is more than the payment brought in. Check it in PayPal.`;
+            return b.over_before
+              ? `The Book counts ${counted} of it: the refunds and reversals before it came to more than the payment.`
+              : `The Book counts ${counted} of it: no more than that was reversed in your book.`;
+          case 'none':
+            if (!returned) return 'The Book counts none of it: the payment was already taken back in full. Check it in PayPal.';
+            return b.over_before
+              ? 'The Book counts none of it: the refunds and reversals before it came to more than the payment.'
+              : 'The Book counts none of it: no reversal of this payment is left to return in your book.';
+          default:
+            return '';
+        }
+      },
+      // The payment as the list holds it, for its Edit dialog: none while it
+      // is removed (ruling 5: a removed payment's line has no door). A
+      // payment this same import stored is there once the list has reloaded.
+      rowPayment(l) {
+        if (l.payment.removed) return null;
+        return this.payments.find((p) => p.id === l.payment.id) || null;
       },
       async openExpenseEdit(expense) {
         this.editExpense = expense;
@@ -2133,12 +2192,33 @@
         this.summary = null;
         this.n26Summary = null;
         this.payersSummary = null;
-        this.manualSummary = {
+        const line = {
           gross_cents: payment.gross_cents,
           currency: payment.currency,
           sender_name: payment.sender_name,
           client_name: client ? client.name : '',
+          followers: 0,
         };
+        this.manualSummary = line;
+        // The reactive proxy, as `this.manualSummary` reads back: the count
+        // lands only while this save's line is still the one shown.
+        this.countFollowers(payment, this.manualSummary);
+      },
+      // A PayPal payment entered by hand with PayPal's id as its reference
+      // picks up the refunds and reversals stored before it (system_3
+      // #12350, ruling 5). Only such a payment can be followed, so no other
+      // save asks. Read after the save, so the server's own look-up decides;
+      // if the read fails the line just leaves the count out.
+      async countFollowers(payment, line) {
+        if (payment.method !== 'paypal' || !payment.reference) return;
+        let rows;
+        try {
+          rows = await listPayPalRows();
+        } catch {
+          return;
+        }
+        const n = rows.filter((r) => r.payment_id === payment.id).length;
+        if (n && this.manualSummary === line) this.manualSummary = { ...line, followers: n };
       },
       async runImport(dateOrder) {
         this.importing = true;
@@ -2150,22 +2230,20 @@
         this.payerCandidates = [];
         this.paypalExpensesAdded = 0;
         this.paypalExpensePrior = { removed: 0, deleted: 0 };
-        this.paypalUndone = [];
+        this.paypalRows = { lines: [], unmatched: 0, asExpense: 0 };
         try {
-          const { summary, expenseCandidates, undone } = await importPayPalCSV(this.pendingFile, dateOrder);
+          const { summary, expenseCandidates, paypalRows } = await importPayPalCSV(this.pendingFile, dateOrder);
           this.summary = summary;
-          this.paypalUndone = undone;
+          this.paypalRows = paypalRows;
           this.needsDateOrder = false;
           // As for N26: an import that stored no payment offers no payers.
           if (summary.imported) this.refreshPayerCandidates();
           this.importChanged();
           // Offer the outgoing payments only when one is new to the book. A
-          // refund or reversal of a stored payment is left out, as an outgoing
-          // refund always was: counted as an expense it would not be tied to
-          // its payment (design_agent c76311 answer 7, system_3 #12259).
-          const offered = expenseCandidates.filter((row) => !row.refund_of);
-          this.paypalExpenseCandidates = offered;
-          this.paypalExpensesOpen = offered.some((row) => !row.already_imported);
+          // refund or reversal of a payment is never a candidate: the import
+          // stores it beside its payment (system_3 #12350, ruling 4).
+          this.paypalExpenseCandidates = expenseCandidates;
+          this.paypalExpensesOpen = expenseCandidates.some((row) => !row.already_imported);
         } catch (err) {
           const failure = errorOf(err);
           if (failure.code === 'date_order_ambiguous') {
@@ -2584,6 +2662,12 @@
     display: flex;
     flex-direction: column;
     gap: var(--space-xs);
+  }
+
+  /* The muted lines after the named rows keep the list's own gap from the
+     last row's door, instead of sitting against it. */
+  .summary__undone-list + .summary__line {
+    margin-top: var(--space-xs);
   }
 
   /* The line's text, then its door at the right edge, as a row's door sits

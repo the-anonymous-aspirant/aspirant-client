@@ -20,6 +20,9 @@ interface Fake {
   /** system_3 #12295: the row a create looks like; answered 409
    *  possible_duplicate until the request confirms. */
   twin?: Json;
+  /** system_3 #12350: the stored PayPal refunds and reversals, each with the
+   *  id of the payment it follows. */
+  paypalRows?: Json[];
 }
 
 const manualRow = (over: Json = {}) => ({
@@ -51,6 +54,7 @@ async function mock(page: Page, fake: Fake): Promise<void> {
     if (path === '/invoicing/profile') return json(route, 200, { saved: true, profile: { full_name: 'Flower Example', address: 'A', steuernummer: '12/345/67890', is_kleinunternehmer: true, invoice_number_prefix: '2026', next_invoice_number: 1 } });
     if (path === '/invoicing/clients') return json(route, 200, { clients: fake.clients });
     if (path === '/invoicing/payments' && method === 'GET') return json(route, 200, { payments: fake.payments });
+    if (path === '/invoicing/paypal-rows' && method === 'GET') return json(route, 200, { rows: fake.paypalRows || [] });
     if (path === '/invoicing/payments/manual' && method === 'POST') {
       const posted = JSON.parse(req.postData() || '{}');
       if (fake.twin && posted.confirm_duplicate !== true) {
@@ -612,5 +616,60 @@ test.describe('#12295 the same payment typed twice', () => {
     const door = await page.locator('[data-test="manual-twin-open"]').boundingBox();
     expect(door!.height).toBeGreaterThanOrEqual(44);
     expect(door!.y).toBeGreaterThanOrEqual(line!.y + line!.height - 1);
+  });
+});
+
+// system_3 #12350 ruling 5: a PayPal payment entered by hand with PayPal's id
+// as its reference picks up the refunds and reversals stored before it, and
+// the region says how many.
+test.describe('#12350 a hand entry that picks up a stored refund or reversal says so', () => {
+  const row = (id: string, paymentId: number | null) => ({
+    id: 1, transaction_id: id, reference_txn_id: '8AB12345CD678901E', kind: 'refund_paid', paid_on: '2026-08-02T00:00:00Z',
+    currency: 'EUR', amount_cents: 3000, fee_cents: 0, payment_id: paymentId,
+  });
+
+  async function saveByHand(page: Page, method: 'PayPal' | 'Bank transfer'): Promise<void> {
+    await openWaysIn(page);
+    await page.locator('[data-test="manual-new"]').click();
+    await expect(page.locator('[data-test="manual-form"]')).toBeVisible();
+    await page.locator('[data-test="manual-date"]').fill('2026-07-14');
+    await page.locator('[data-test="manual-amount"]').fill('350,00');
+    if (method === 'PayPal') {
+      await page.locator('[data-test="manual-method"]').click();
+      await page.getByRole('option', { name: 'PayPal' }).click();
+    }
+    await page.locator('[data-test="manual-reference"]').fill('8AB12345CD678901E');
+    await page.locator('[data-test="manual-save"]').click();
+    await expect(page.locator('[data-test="manual-form"]')).toHaveCount(0);
+  }
+
+  for (const [n, text] of [
+    [1, 'By hand: saved €350.00. 1 refund or reversal stored earlier now follows it.'],
+    [2, 'By hand: saved €350.00. 2 refunds or reversals stored earlier now follow it.'],
+  ] as const) {
+    test(`${n} row(s) now following the new payment are counted`, async ({ page }) => {
+      const rows = [row('PPREF00001', 41), row('PPREF00002', n === 2 ? 41 : null), row('PPREF00003', 12)];
+      const fake = newFake({ clients: [], paypalRows: rows });
+      await open(page, fake);
+      await saveByHand(page, 'PayPal');
+      await expect(page.locator('[data-test="manual-summary-followers"]')).toBeVisible();
+      await expect(page.locator('[data-test="manual-summary"]')).toHaveText(text);
+      const posted = JSON.parse(fake.requests.find((r) => r.method === 'POST')!.body);
+      expect(posted).toMatchObject({ method: 'paypal', reference: '8AB12345CD678901E' });
+    });
+  }
+
+  test('no row following it adds nothing, and a payment that is not PayPal does not ask', async ({ page }) => {
+    const fake = newFake({ clients: [], paypalRows: [row('PPREF00001', null)] });
+    await open(page, fake);
+    await saveByHand(page, 'PayPal');
+    await expect.poll(() => fake.requests.filter((r) => r.path === '/invoicing/paypal-rows').length).toBe(1);
+    await expect(page.locator('[data-test="manual-summary"]')).toHaveText('By hand: saved €350.00.');
+    await expect(page.locator('[data-test="manual-summary-followers"]')).toHaveCount(0);
+
+    fake.paypalRows = [row('PPREF00001', 41)];
+    await saveByHand(page, 'Bank transfer');
+    await expect(page.locator('[data-test="manual-summary"]')).toHaveText('By hand: saved €350.00.');
+    expect(fake.requests.filter((r) => r.path === '/invoicing/paypal-rows').length).toBe(1);
   });
 });
