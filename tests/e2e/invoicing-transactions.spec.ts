@@ -25,7 +25,7 @@ interface Fake {
 const newFake = (over: Partial<Fake> = {}): Fake => ({
   payments: [],
   expenses: [],
-  categories: CATEGORIES.map((name, i) => ({ id: i + 1, name, counts_as: name, created_at: '2026-01-01T00:00:00Z' })),
+  categories: CATEGORIES.map((name, i) => ({ id: i + 1, name, counts_as: name, builtin: true, created_at: '2026-01-01T00:00:00Z' })),
   requests: [],
   ...over,
 });
@@ -150,8 +150,9 @@ test.describe('#10627 Invoices app: Transactions, its lead and four ways in', ()
     const expense = page.getByRole('dialog', { name: 'Enter expense by hand' });
     await expect(expense).toBeVisible();
     await expense.getByRole('combobox', { name: 'Category' }).click();
-    await expect(page.getByRole('option')).toHaveText(CATEGORIES);
-    await page.getByRole('option', { name: 'travel' }).click();
+    // Starters with their capital, in the one order (#12288).
+    await expect(page.getByRole('option')).toHaveText(['Materials and supplies', 'Other', 'Travel']);
+    await page.getByRole('option', { name: 'Travel' }).click();
     // A category was chosen, so Cancel asks before it is thrown away
     // (system_3 #11668); "Discard changes" closes.
     await expense.getByRole('button', { name: 'Cancel', exact: true }).click();
@@ -401,7 +402,7 @@ test.describe('#10630 Transactions: one list of money in and out', () => {
     // Money out has its category, and no client or invoice.
     // An expense's category is a select on a wide screen (system_3 #11567)
     // and text on a phone card, as a payment's.
-    await expect(row(page, 'N26-E1').locator('[data-test="table-expense-category"], [data-test="row-category"]')).toContainText('materials and supplies');
+    await expect(row(page, 'N26-E1').locator('[data-test="table-expense-category"], [data-test="row-category"]')).toContainText('Materials and supplies');
     await expect(row(page, 'N26-E1').locator('[data-test="row-client"], [data-test="row-invoice"]')).toHaveCount(0);
 
     // §3.140 Decision 2: in in body ink, out in the error text red.
@@ -451,17 +452,17 @@ test.describe('#10630 Transactions: one list of money in and out', () => {
     expect(both.plain, '"All categories" sits in no group').toEqual(['All categories']);
     expect(both.groups).toEqual([
       ['In', ['Uncategorised', 'Paid work', 'Gift', 'Loan', 'Refund', 'Other']],
-      ['Out', ['materials and supplies', 'other', 'travel']],
+      ['Out', ['Materials and supplies', 'Other', 'Travel']],
     ]);
     const labels = both.groups.flatMap(([, options]) => options);
     expect(labels.filter((l) => /^(In|Out) · /.test(l)), 'no prefixed labels').toEqual([]);
     for (const [name, options] of both.groups) {
       expect(new Set(options).size, `no duplicate labels in ${name}`).toBe(options.length);
     }
-    await pickCategory(page, 'other', 'Out');
+    await pickCategory(page, 'Other', 'Out');
     await expect.poll(() => txns(page)).toEqual(['N26-E3']);
     expect(await page.locator(ROWS).evaluateAll((els) => els.map((el) => el.getAttribute('data-direction'))), 'Out\'s other is expenses only').toEqual(['out']);
-    await expect(page.locator('[data-test="category-filter"]')).toContainText('Out · other');
+    await expect(page.locator('[data-test="category-filter"]')).toContainText('Out · Other');
     await pickCategory(page, 'Other', 'In');
     await expect.poll(() => txns(page)).toEqual(['PP-P4']);
     await pickCategory(page, 'All categories');
@@ -471,8 +472,8 @@ test.describe('#10630 Transactions: one list of money in and out', () => {
     // Under In or Out the labels are bare: the direction is already chosen.
     await direction.getByRole('radio', { name: 'Out' }).click();
     await expect.poll(() => txns(page)).toEqual(['N26-E1', 'M-e2', 'N26-E3']);
-    expect(await categoryOptions(page)).toEqual(['All categories', 'materials and supplies', 'other', 'travel']);
-    await pickCategory(page, 'travel');
+    expect(await categoryOptions(page)).toEqual(['All categories', 'Materials and supplies', 'Other', 'Travel']);
+    await pickCategory(page, 'Travel');
     await expect.poll(() => txns(page)).toEqual(['M-e2']);
 
     // In does not offer travel, so the category falls back to all.
@@ -501,7 +502,7 @@ test.describe('#10630 Transactions: one list of money in and out', () => {
     await filter.click();
     await expect(page.locator('.select__search-input:visible')).toHaveCount(1);
     await page.locator('.select__search-input:visible').fill('trav');
-    await expect(page.getByRole('option')).toHaveText(['travel']);
+    await expect(page.getByRole('option')).toHaveText(['Travel']);
     await page.keyboard.press('Escape');
     await direction.getByRole('radio', { name: 'In' }).click();
     await filter.click();
@@ -613,7 +614,7 @@ test.describe('#10630 Transactions: one list of money in and out', () => {
 
 /** #10631 (§3.143 Decision 4): one selection feeds every action, each
  *  enabled by its own condition. Set category acts on one direction at a
- *  time; "Remove (N)" arms to "Remove N rows" before it acts; a row on an
+ *  time; "Remove (N)" arms to "Remove N transactions" before it acts; a row on an
  *  issued invoice cannot be selected. The selection is keyed by row
  *  (`p<id>` / `e<id>`), because payment and expense ids share one number
  *  space (security c66333 on system_3 #10630, carried in c66336). */
@@ -653,7 +654,7 @@ test.describe('#10631 Transactions: selection actions for both directions', () =
 
     await expect(bulkCategory(page)).toBeDisabled();
     const hint = page.locator('[data-test="set-category-hint"]');
-    await expect(hint).toHaveText('Choose only money in or only money out to set a category');
+    await expect(hint).toHaveText('Choose only In or only Out to set a category');
     await expect(bulkCategory(page)).toHaveAttribute('aria-describedby', 'set-category-hint');
     // Remove still acts on both; Create invoice stays the one primary.
     await expect(bulkRemove(page)).toBeEnabled();
@@ -669,10 +670,10 @@ test.describe('#10631 Transactions: selection actions for both directions', () =
     await select(page, 'PP-P4').uncheck();
     await select(page, 'M-e2').check();
     await expect(bulkCategory(page)).toBeEnabled();
-    // In the server's order, the Edit expense dialog's (system_3 #11567).
-    await expect.poll(() => bulkOptions(page)).toEqual(['materials and supplies', 'travel', 'other']);
+    // In the one order, the Edit expense dialog's (system_3 #11567, #12288).
+    await expect.poll(() => bulkOptions(page)).toEqual(['Materials and supplies', 'Other', 'Travel']);
     await bulkCategory(page).click();
-    await page.getByRole('option', { name: 'other', exact: true }).click();
+    await page.getByRole('option', { name: 'Other', exact: true }).click();
     await expect.poll(() => sent(fake, 'PATCH', /^\/invoicing\/(payments|expenses)\//).length).toBe(1);
     const [write] = sent(fake, 'PATCH', /^\/invoicing\/(payments|expenses)\//);
     expect(write.path).toBe('/invoicing/expenses/102');
@@ -680,7 +681,7 @@ test.describe('#10631 Transactions: selection actions for both directions', () =
     await expect(select(page, 'M-e2')).not.toBeChecked();
   });
 
-  test('Remove (N) arms to "Remove N rows", then removes both directions in one go', async ({ page, isMobile }) => {
+  test('Remove (N) arms to "Remove N transactions", then removes both directions in one go', async ({ page, isMobile }) => {
     const fake = mixedFake();
     await open(page, fake);
     await openAllMonths(page);
@@ -696,7 +697,7 @@ test.describe('#10631 Transactions: selection actions for both directions', () =
     await select(page, 'M-e2').check();
     await expect(bulkRemove(page)).toHaveText('Remove (2)');
     await bulkRemove(page).click();
-    await expect(bulkRemove(page)).toHaveText('Remove 2 rows');
+    await expect(bulkRemove(page)).toHaveText('Remove 2 transactions');
     await expect(page.locator('[data-test="bulk-remove-consequence"]')).toHaveText('1 of them is also taken off its draft invoice.');
     expect(sent(fake, 'POST', /\/remove$/)).toHaveLength(0);
 
@@ -705,7 +706,7 @@ test.describe('#10631 Transactions: selection actions for both directions', () =
     await expect(bulkRemove(page)).toHaveText('Remove (3)');
     await select(page, 'M-p3').uncheck();
     await bulkRemove(page).click();
-    await expect(bulkRemove(page)).toHaveText('Remove 2 rows');
+    await expect(bulkRemove(page)).toHaveText('Remove 2 transactions');
     await bulkRemove(page).click();
 
     await expect.poll(() => sent(fake, 'POST', /\/remove$/).length).toBe(2);
@@ -729,7 +730,7 @@ test.describe('#10631 Transactions: selection actions for both directions', () =
     await page.locator('[data-test="select-all-shown"]').getByRole('checkbox').check();
     await expect(bulkRemove(page)).toHaveText('Remove (6)');
     await bulkRemove(page).click();
-    await expect(bulkRemove(page)).toHaveText('Remove 6 rows');
+    await expect(bulkRemove(page)).toHaveText('Remove 6 transactions');
     await bulkRemove(page).click();
 
     await expect.poll(() => sent(fake, 'POST', /\/remove$/).length).toBe(2);
@@ -783,7 +784,7 @@ test.describe('#10631 Transactions: selection actions for both directions', () =
     await expect(bulkCategory(page)).toContainText(setCategoryText(1));
     await expect(page.locator('[data-test="set-category-hint"]')).toHaveCount(0);
     await bulkCategory(page).click();
-    await page.getByRole('option', { name: 'materials and supplies', exact: true }).click();
+    await page.getByRole('option', { name: 'Materials and supplies', exact: true }).click();
     await expect.poll(() => sent(fake, 'PATCH', /^\/invoicing\//).length).toBe(1);
     expect(sent(fake, 'PATCH', /^\/invoicing\//)[0].path).toBe('/invoicing/expenses/5');
     expect(fake.payments[0].category).toBe('uncategorised');
@@ -953,15 +954,15 @@ test.describe('#11020 Transactions says which payments are not invoiced', () => 
     await page.setViewportSize({ width: 1440, height: 900 });
     await open(page, invoiceFake());
     // Counted across every month, folded or not: only October is open here.
-    expect(await invoiceFilterOptions(page)).toEqual(['All invoice states', 'Not invoiced (2)', 'Draft (1)', 'Invoiced (2)', 'No invoice needed (2)']);
+    expect(await invoiceFilterOptions(page)).toEqual(['All invoice statuses', 'Not invoiced (2)', 'Draft (1)', 'Invoiced (2)', 'No invoice needed (2)']);
     await pickInvoiceFilter(page, 'Not invoiced (2)');
     await expect.poll(() => txns(page)).toEqual(['M-p6', 'PP-P5']);
     await pickInvoiceFilter(page, 'No invoice needed (2)');
     await expect.poll(() => txns(page)).toEqual(['M-p3', 'PP-P4']);
     // The counts follow the category filter, and a zero is said.
-    await pickInvoiceFilter(page, 'All invoice states');
+    await pickInvoiceFilter(page, 'All invoice statuses');
     await pickCategory(page, 'Gift', 'In');
-    expect(await invoiceFilterOptions(page)).toEqual(['All invoice states', 'Not invoiced (0)', 'Draft (0)', 'Invoiced (0)', 'No invoice needed (1)']);
+    expect(await invoiceFilterOptions(page)).toEqual(['All invoice statuses', 'Not invoiced (0)', 'Draft (0)', 'Invoiced (0)', 'No invoice needed (1)']);
   });
 
   test('money out has no invoice, so the filter is not offered under Out and resets', async ({ page }) => {
@@ -973,7 +974,7 @@ test.describe('#11020 Transactions says which payments are not invoiced', () => 
     await expect(invoiceFilter(page)).toHaveCount(0);
     await expect.poll(() => txns(page)).toEqual(['N26-E1', 'M-e2', 'N26-E3']);
     await page.locator('[data-test="direction-filter"]').getByText('All', { exact: true }).click();
-    await expect(invoiceFilter(page)).toContainText('All invoice states');
+    await expect(invoiceFilter(page)).toContainText('All invoice statuses');
   });
 
   test('Select all says what it selects and out of how many, on one line, in every case', async ({ page }) => {
@@ -1068,7 +1069,7 @@ test.describe('#12286 the selection bar on Transactions', () => {
     if (ids.length === 0) await page.locator('[data-test="select-all-shown"]').getByRole('checkbox').check();
     for (const id of ids) await select(page, id).check();
   };
-  const SET_CATEGORY = 'set-category-hint=Choose only money in or only money out to set a category';
+  const SET_CATEGORY = 'set-category-hint=Choose only In or only Out to set a category';
 
   // The states of the task and of the rulings, with what the phone bar says.
   // No ids is Select all: five payments (two of them not Paid work) and three
@@ -1161,7 +1162,7 @@ test.describe('#12286 the selection bar on Transactions', () => {
     // An expense makes it a selection of both kinds: Set category's caption
     // alone, pointed at by the trigger (c81385).
     await select(page, 'M-e2').check();
-    await expect(hint(page, 'set-category-hint')).toHaveText('Choose only money in or only money out to set a category');
+    await expect(hint(page, 'set-category-hint')).toHaveText('Choose only In or only Out to set a category');
     await expect(bulkCategory(page)).toHaveAttribute('aria-describedby', 'set-category-hint');
     await expect(hint(page, 'create-invoice-hint')).toHaveCount(0);
     await expect(generate(page)).toHaveCount(0);

@@ -245,7 +245,7 @@ test.describe('#11580 add a category in the select, remove it under the field', 
     await open(page, newFake());
     const dialog = await openNew(page);
     await addTyped(page, dialog, 'Gig snacks');
-    await choose(page, dialog, 'travel');
+    await choose(page, dialog, 'Travel');
     await field(dialog).click();
     expect(await optionTexts(page)).not.toContain('Gig snacks');
   });
@@ -258,14 +258,14 @@ test.describe('#11580 add a category in the select, remove it under the field', 
     await page.keyboard.press('Enter');
     await expect(page.getByRole('option', { name: 'Add “Gig snacks”' }), 'the add row is still only offered').toBeVisible();
     await page.keyboard.press('Escape');
-    await expect(field(dialog)).toContainText('other');
+    await expect(field(dialog)).toContainText('Other');
     await expect(hint(dialog)).toHaveText(HINT);
   });
 
   test('a starter type and Private show the hint and no action; the old add form is gone', async ({ page }) => {
     await open(page, newFake());
     const dialog = await openEdit(page, 'N26-imp-e');
-    await expect(field(dialog)).toContainText('travel');
+    await expect(field(dialog)).toContainText('Travel');
     await expect(action(dialog)).toHaveCount(0);
     await expect(hint(dialog)).toHaveText(HINT);
     await choose(page, dialog, 'Private');
@@ -320,7 +320,7 @@ test.describe('#11580 add a category in the select, remove it under the field', 
     await choose(page, dialog, 'Studio snacks');
     await expect(action(dialog)).toHaveText('Remove from your categories');
     await action(dialog).click();
-    await expect(field(dialog)).toContainText('travel');
+    await expect(field(dialog)).toContainText('Travel');
     await expect(hint(dialog)).toHaveText('Removed “Studio snacks” from your categories.');
     await expect(action(dialog)).toHaveText('Restore “Studio snacks”');
     await expect(action(dialog)).toHaveAttribute('aria-label', 'Restore “Studio snacks” to your categories');
@@ -336,7 +336,7 @@ test.describe('#11580 add a category in the select, remove it under the field', 
     // Removed again, then the field changes: the offer ends.
     await action(dialog).click();
     await expect(action(dialog)).toHaveText('Restore “Studio snacks”');
-    await choose(page, dialog, 'other');
+    await choose(page, dialog, 'Other');
     await expect(action(dialog)).toHaveCount(0);
     await expect(hint(dialog)).toHaveText(HINT);
   });
@@ -346,7 +346,7 @@ test.describe('#11580 add a category in the select, remove it under the field', 
     const dialog = await openNew(page);
     await choose(page, dialog, 'Studio snacks');
     await action(dialog).click();
-    await expect(field(dialog)).toContainText('other');
+    await expect(field(dialog)).toContainText('Other');
     await expect(action(dialog)).toHaveText('Restore “Studio snacks”');
   });
 
@@ -405,10 +405,10 @@ test.describe('#11580 a removed category is not offered for a new choice on Tran
   test('a row select lists live categories, plus its own removed one', async ({ page }) => {
     await open(page, newFake());
     await select(page, 'N26-imp-e').click();
-    expect(await optionTexts(page)).toEqual(['materials and supplies', 'other', 'travel', 'Studio snacks', 'Private']);
+    expect(await optionTexts(page)).toEqual(['Materials and supplies', 'Other', 'Studio snacks', 'Travel', 'Private']);
     await page.keyboard.press('Escape');
     await select(page, 'M-frame-e').click();
-    expect(await optionTexts(page)).toEqual(['materials and supplies', 'other', 'travel', 'Studio snacks', 'Private', 'Frames']);
+    expect(await optionTexts(page)).toEqual(['Materials and supplies', 'Other', 'Studio snacks', 'Travel', 'Private', 'Frames']);
   });
 
   test('Set category leaves out a removed category even when a row carries it', async ({ page }) => {
@@ -503,7 +503,7 @@ test.describe('#12284 a new category the Book\'s list leaves out: the dialog say
     await expect(countLine(dialog)).toHaveText("Counted while the Book's selection stays as it is.");
 
     // Another category ends the offer; the same name typed again starts unticked.
-    await choose(page, dialog, 'travel');
+    await choose(page, dialog, 'Travel');
     await expect(countBox(dialog)).toHaveCount(0);
     await addTyped(page, dialog, 'Gig snacks');
     await expect(countBox(dialog).getByRole('checkbox', { name: 'Count it in the Book' })).not.toBeChecked();

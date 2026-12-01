@@ -279,8 +279,10 @@ test.describe('#11567 an expense row\'s category is a select on its row', () => 
   test('each expense row shows its category; the list loads on the first open, in the dialog\'s order', async ({ page }) => {
     const fake = newFake();
     await open(page, fake);
-    await expect(select(page, 'M-hand-e')).toContainText('other');
-    await expect(select(page, 'N26-imp-e')).toContainText('travel');
+    // Before any list is read, a starter shows with its capital (the
+    // server's rule, mirrored: design_agent c77170 on system_3 #12288).
+    await expect(select(page, 'M-hand-e')).toContainText('Other');
+    await expect(select(page, 'N26-imp-e')).toContainText('Travel');
     expect(categoryReads(fake), 'opening Transactions asks for no categories').toBe(0);
     await select(page, 'M-hand-e').click();
     await expect(page.locator('.select__search-input:visible')).toHaveCount(1);
@@ -324,10 +326,11 @@ test.describe('#11567 an expense row\'s category is a select on its row', () => 
     await open(page, fake);
     await select(page, 'M-hand-e').click();
     await expect(page.locator('[data-test="payment-error"]')).toHaveText('Your categories could not be loaded. Try again by opening the list.');
-    expect(await optionTexts(page)).toEqual(['other']);
+    expect(await optionTexts(page)).toEqual(['Other']);
     await page.keyboard.press('Escape');
-    await expect(select(page, 'M-hand-e')).toContainText('other');
+    await expect(select(page, 'M-hand-e')).toContainText('Other');
     fake.categoriesStatus = 200;
+    // Once read, the list decides: this fake's rows carry no builtin.
     await select(page, 'M-hand-e').click();
     await expect.poll(() => optionTexts(page)).toEqual(['materials and supplies', 'other', 'travel']);
   });
@@ -367,7 +370,7 @@ test('#11567 on a phone an expense card still reads its category as text', async
   test.skip(!isMobile, 'the phone card');
   await open(page, newFake());
   await expect(row(page, 'M-hand-e').locator('[data-test="table-expense-category"]')).toHaveCount(0);
-  await expect(row(page, 'M-hand-e').locator('[data-test="row-category"]')).toHaveText('other');
+  await expect(row(page, 'M-hand-e').locator('[data-test="row-category"]')).toHaveText('Other');
 });
 
 // system_3 #12295 ruling 3: the same question for an expense by hand, on the

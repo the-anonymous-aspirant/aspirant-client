@@ -57,8 +57,8 @@
       },
       line() {
         if (this.repeat === 'joined') {
-          const line = 'Same name as a row above: one client is added for all of them.';
-          return this.keepsFirstEmail ? `${line} The client keeps the first row's PayPal email.` : line;
+          const line = 'Same name as a payer above: one client is added for all of them.';
+          return this.keepsFirstEmail ? `${line} The client keeps the first payer's PayPal email.` : line;
         }
         if (this.repeat === 'second') return `Save adds a second “${this.name.trim()}”.`;
         if (this.match.state === 'close' && this.asNew) return `Save adds “${this.name.trim()}” as a new client.`;

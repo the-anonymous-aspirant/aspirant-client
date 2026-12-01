@@ -762,7 +762,7 @@ test.describe('#9873 Payments: PayPal Excel, set the category of several at once
     // Below 640px the bar that holds this trigger is not on the page while
     // nothing is ticked (system_3 #11371), so there is nothing to read here.
     if (!isMobile) {
-      await expect(bulk(page)).toContainText('Set category of selected rows');
+      await expect(bulk(page)).toContainText('Set category of selected transactions');
       await expect(bulk(page)).toBeDisabled();
     }
     for (const txn of ['TX1', 'TX2', 'TX3']) await page.getByRole('checkbox', { name: `Select ${txn}` }).check();
@@ -779,7 +779,7 @@ test.describe('#9873 Payments: PayPal Excel, set the category of several at once
       await expect(categoryOf(page, txn)).toContainText('Other');
       await expect(page.getByRole('checkbox', { name: `Select ${txn}` })).not.toBeChecked();
     }
-    if (!isMobile) await expect(bulk(page)).toContainText('Set category of selected rows');
+    if (!isMobile) await expect(bulk(page)).toContainText('Set category of selected transactions');
     await expect(page.locator('[data-test="bulk-error"]')).toHaveCount(0);
   });
 
@@ -813,7 +813,7 @@ test.describe('#9873 Payments: PayPal Excel, set the category of several at once
     const create = page.locator('[data-test="create-invoice"]');
     const caption = page.locator('[data-test="create-invoice-hint"]');
     // Below 640px nothing of the bar is on the page while nothing is ticked.
-    if (!isMobile) await expect(caption).toHaveText('Select rows to set their category or remove them, or paid-work payments to invoice them.');
+    if (!isMobile) await expect(caption).toHaveText('Select transactions to set their category or remove them, or paid-work payments to invoice them.');
     await page.getByRole('checkbox', { name: 'Select TX1' }).check();
     await page.getByRole('checkbox', { name: 'Select TX3' }).check();
     // Not Paid work: held from 640px; below it the invoice row is not drawn
@@ -854,7 +854,7 @@ test.describe('#9873 Payments: PayPal Excel, set the category of several at once
     await expect(all).toBeChecked();
     await all.uncheck();
     // Below 640px nothing of the bar is on the page once nothing is ticked.
-    if (!isMobile) await expect(bulk(page)).toContainText('Set category of selected rows');
+    if (!isMobile) await expect(bulk(page)).toContainText('Set category of selected transactions');
   });
 
   test('on a phone the stacked toolbar buttons wrap instead of overflowing', async ({ page }) => {
@@ -941,7 +941,7 @@ test.describe('#10438 PayPal import — outgoing payments reviewed as work expen
     // The payment line is unchanged; the expenses get their own sentence.
     const summary = page.locator('[data-test="import-summary"]');
     await expect(summary).toContainText('PayPal CSV: read 4 rows: 2 imported, 0 already imported, 2 skipped.');
-    await expect(page.locator('[data-test="paypal-summary-expenses"]')).toHaveText('1 expense added to your book.');
+    await expect(page.locator('[data-test="paypal-summary-expenses"]')).toHaveText('Money out: 1 expense added to your book.');
   });
 
   test('"Not now" adds nothing and the payments stay imported', async ({ page }) => {
@@ -991,7 +991,7 @@ test.describe('#10438 PayPal import — outgoing payments reviewed as work expen
     await importPayPal(page, fake);
     await ppxRows(page).nth(0).locator('input[type="checkbox"]').check();
     await page.locator('[data-test="paypal-expenses-confirm"]').click();
-    await expect(page.locator('[data-test="paypal-summary-expenses"]')).toHaveText('1 expense added to your book.');
+    await expect(page.locator('[data-test="paypal-summary-expenses"]')).toHaveText('Money out: 1 expense added to your book.');
     const confirmAt = fake.requests.findIndex((r) => r.method === 'POST' && r.path === '/invoicing/expenses/import-paypal/confirm');
     await expect.poll(() => fake.requests.slice(confirmAt + 1).some((r) => r.method === 'GET' && r.path === '/invoicing/expenses')).toBe(true);
 
@@ -1079,7 +1079,7 @@ test.describe('#10634 PayPal import — removed and deleted rows are named and c
     await expect(ppxReview(page)).toBeHidden();
     expect(JSON.parse(ppxConfirms(fake)[0].body).rows.map((r: Json) => r.transaction_id)).toEqual(['8HH88883HH8888888']);
     await expect(page.locator('[data-test="import-summary"] .summary__line')).toHaveText(
-      'PayPal CSV: read 4 rows: 2 imported, 0 already imported, 2 skipped. 1 expense added to your book · 1 removed earlier: restore it on Transactions · 1 deleted earlier.',
+      'PayPal CSV: read 4 rows: 2 imported, 0 already imported, 2 skipped. Money out: 1 expense added to your book · 1 removed earlier: restore it on Transactions · 1 deleted earlier.',
     );
     // The outgoing rows are already in "skipped": counting them on the payment
     // sentence too broke its sum (§3.130; #10634 dogfood, c66307).
@@ -1120,7 +1120,7 @@ test.describe('#10634 PayPal import — removed and deleted rows are named and c
     const line = page.locator('[data-test="import-summary"] .summary__line');
     await expect(line).toHaveText(
       'PayPal CSV: read 7 rows: 0 imported, 1 already imported, 4 skipped · 1 removed earlier: restore it on Transactions · 1 deleted earlier. ' +
-        '1 expense added to your book · 1 removed earlier: restore it on Transactions · 1 deleted earlier.',
+        'Money out: 1 expense added to your book · 1 removed earlier: restore it on Transactions · 1 deleted earlier.',
     );
     // The payment sentence adds up: imported + already + skipped + removed + deleted = rows read.
     const text = (await line.innerText()).replace(/\s+/g, ' ');
@@ -1142,7 +1142,7 @@ test.describe('#10634 PayPal import — removed and deleted rows are named and c
     await importPayPal(page, fake);
     await expect(ppxReview(page)).toHaveCount(0);
     await expect(page.locator('[data-test="import-summary"] .summary__line')).toHaveText(
-      'PayPal CSV: read 4 rows: 2 imported, 0 already imported, 2 skipped. Expenses: 1 removed earlier: restore it on Transactions.',
+      'PayPal CSV: read 4 rows: 2 imported, 0 already imported, 2 skipped. Money out: 1 removed earlier: restore it on Transactions.',
     );
   });
 });

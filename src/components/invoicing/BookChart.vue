@@ -8,7 +8,7 @@
     :data-income-color="seriesColors.income"
     :data-expense-color="seriesColors.expense"
   >
-    <figcaption><h3>Income vs expenses per month</h3></figcaption>
+    <figcaption><h3>In and out per month</h3></figcaption>
     <p v-if="!labels.length" class="muted" data-test="book-chart-empty">Nothing in the book yet.</p>
     <template v-else>
       <AspChart
@@ -17,7 +17,7 @@
         :options="options"
         :height="180"
         :plugins="[axisProbe]"
-        aria-label="Income and expenses per month in euros"
+        aria-label="In and out per month in euros"
       />
       <p class="stat__range muted" data-test="book-chart-range">{{ caption }}</p>
     </template>
@@ -115,13 +115,13 @@
         );
       },
       // A sentence, with the current month "so far" (system_3 #12282, the
-      // review's point 2).
+      // review's point 2), in the chart's In and Out (#12288, c76515).
       caption() {
         const i = this.months.indexOf(this.currentKey);
-        const head = 'Income and expenses by the month they were paid.';
+        const head = 'In and out by the month the money moved.';
         if (i < 0) return head;
         const money = (v) => formatMoney(Math.round(v * 100));
-        return `${head} ${MONTHS[Number(this.currentKey.slice(5)) - 1]} so far: income ${money(this.incomeEuros[i])}, expenses ${money(this.expenseEuros[i])}.`;
+        return `${head} ${MONTHS[Number(this.currentKey.slice(5)) - 1]} so far: In ${money(this.incomeEuros[i])}, Out ${money(this.expenseEuros[i])}.`;
       },
       seriesColors() {
         // eslint-disable-next-line no-unused-expressions
@@ -136,8 +136,8 @@
         return {
           labels: this.labels,
           datasets: [
-            { label: 'Income', data: this.incomeEuros, backgroundColor: c.income, borderColor: c.income },
-            { label: 'Expenses', data: this.expenseEuros, backgroundColor: c.expense, borderColor: c.expense },
+            { label: 'In', data: this.incomeEuros, backgroundColor: c.income, borderColor: c.income },
+            { label: 'Out', data: this.expenseEuros, backgroundColor: c.expense, borderColor: c.expense },
           ],
         };
       },

@@ -49,7 +49,7 @@ function newFake(over: Partial<Fake> = {}): Fake {
     clients: [{ id: 1, name: 'Galerie Nord', address: 'Nordweg 2\n13353 Berlin' }],
     payments: [],
     expenses: [],
-    categories: DEFAULT_CATEGORIES.map((name, i) => ({ id: i + 1, name, counts_as: name, created_at: '2026-01-01T00:00:00Z' })),
+    categories: DEFAULT_CATEGORIES.map((name, i) => ({ id: i + 1, name, counts_as: name, builtin: true, created_at: '2026-01-01T00:00:00Z' })),
     requests: [],
     nextExpenseId: 100,
     nextCategoryId: DEFAULT_CATEGORIES.length + 1,
@@ -82,7 +82,7 @@ async function mock(page: Page, fake: Fake): Promise<void> {
       if (fake.categories.some((c) => c.name.toLowerCase() === String(body.name).toLowerCase())) {
         return json(route, 409, { error: { code: 'duplicate_category', message: `category "${body.name}" already exists` } });
       }
-      const category = { id: fake.nextCategoryId, name: body.name, counts_as: body.counts_as || 'other', created_at: '2026-07-20T00:00:00Z' };
+      const category = { id: fake.nextCategoryId, name: body.name, counts_as: body.counts_as || 'other', builtin: false, created_at: '2026-07-20T00:00:00Z' };
       fake.nextCategoryId += 1;
       fake.categories.push(category);
       return json(route, 201, { category });
@@ -97,7 +97,7 @@ async function mock(page: Page, fake: Fake): Promise<void> {
           return json(route, 400, { error: { code: 'too_long', field: 'category', limit: 100, message: 'category: must be one line of at most 100 characters' } });
         }
         if (!fake.categories.some((c) => c.name.toLowerCase() === String(body.category).toLowerCase())) {
-          fake.categories.push({ id: fake.nextCategoryId, name: body.category, counts_as: 'other', created_at: '2026-07-20T00:00:00Z', removed_at: null });
+          fake.categories.push({ id: fake.nextCategoryId, name: body.category, counts_as: 'other', builtin: false, created_at: '2026-07-20T00:00:00Z', removed_at: null });
           fake.nextCategoryId += 1;
         }
         delete body.create_category;
@@ -335,7 +335,7 @@ test.describe('#10729 a Book row opens its edit dialog', () => {
     await open(page, fake);
     const dialog = await openRowEdit(page, 'out');
     await dialog.locator('[data-test="expense-category"]').click();
-    await page.getByRole('option', { name: 'travel', exact: true }).click();
+    await page.getByRole('option', { name: 'Travel', exact: true }).click();
     const before = fake.requests.length;
     await dialog.getByRole('button', { name: 'Save changes' }).click();
     await expect(dialog).toBeHidden();
@@ -345,7 +345,9 @@ test.describe('#10729 a Book row opens its edit dialog', () => {
     // cannot leave the Book over a category until the Book counts by category,
     // system_3 #10635.)
     await expect.poll(() => fake.requests.slice(before).some((r) => r.method === 'GET' && r.path === '/invoicing/expenses')).toBe(true);
-    await expect(page.locator('[data-test="book-row"][data-type="out"]:visible').first()).toContainText('travel');
+    // The Book reads its list when it opens (#12283), and the list marks
+    // travel a starter, so it shows with its capital.
+    await expect(page.locator('[data-test="book-row"][data-type="out"]:visible').first()).toContainText('Travel');
   });
 
   test('Save on a payment from the Book sends only what changed', async ({ page }) => {
@@ -425,7 +427,7 @@ test.describe('#10414-D Invoices app — the Book chart', () => {
     for (const t of ticks) expect(t).not.toMatch(/\.0k$/);
     for (const t of ticks) expect(t).toMatch(/^€(\d+|\d+(\.[1-9])?k)$/);
     const caption = page.locator('[data-test="book-chart-range"]');
-    await expect(caption).toHaveText('Income and expenses by the month they were paid. Sep so far: income €120.00, expenses €0.00.');
+    await expect(caption).toHaveText('In and out by the month the money moved. Sep so far: In €120.00, Out €0.00.');
     await expect(caption).toHaveCSS('text-align', 'left');
   });
 
@@ -439,7 +441,7 @@ test.describe('#10414-D Invoices app — the Book chart', () => {
     await expect(chart).toHaveAttribute('data-income', '350,0,0,0');
     // The caption's "so far" reads the same month (system_3 #12282).
     await expect(page.locator('[data-test="book-chart-range"]')).toHaveText(
-      'Income and expenses by the month they were paid. Oct so far: income €0.00, expenses €0.00.'
+      'In and out by the month the money moved. Oct so far: In €0.00, Out €0.00.'
     );
   });
 
@@ -1024,7 +1026,8 @@ test.describe('#11512 the Book exports its entries as a PDF', () => {
     expect(july.table.keepWithHeaderRows).toBe(1);
     // "who · what"; "—" when both are empty; the minus on Out.
     expect(july.table.body.slice(2).map(cells)).toEqual([
-      ['2026-07-20', 'Guitar strings', 'materials and supplies', '', '', '-€45.99'],
+      // The PDF prints a category as the tab shows it (#12288).
+      ['2026-07-20', 'Guitar strings', 'Materials and supplies', '', '', '-€45.99'],
       ['2026-07-14', 'Galerie Nord · Wandbild Juli', 'Paid work', '', '€350.00', ''],
       ['2026-07-02', '—', 'Paid work', '', '€5.00', ''],
     ]);

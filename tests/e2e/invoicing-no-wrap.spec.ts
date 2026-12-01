@@ -11,7 +11,7 @@ async function openMoreFilters(page: Page): Promise<void> {
 }
 
 /** Invoices app (system_3 #9968/#9965, operator c61550): "make sure that
- *  buttons like (Set category of selected rows), and banuberviesning
+ *  buttons like (Set category of selected transactions), and banuberviesning
  *  (bank transfer) are big enough that we don't have text wrapping".
  *  A control's lines are the distinct line-box tops of its text nodes. */
 
@@ -64,8 +64,8 @@ for (const width of [1440, 1024, 768, 700, 390]) {
       // the short form, "Set category (1)".
       if (width < 640) await page.getByRole('checkbox', { name: 'Select TX1' }).check();
       const setCategory = page.locator('.set-category [role="combobox"]');
-      await expect(setCategory).toContainText(width < 640 ? 'Set category (1)' : 'Set category of selected rows');
-      expect(await lines(setCategory), 'Set category of selected rows').toBe(1);
+      await expect(setCategory).toContainText(width < 640 ? 'Set category (1)' : 'Set category of selected transactions');
+      expect(await lines(setCategory), 'Set category of selected transactions').toBe(1);
       expect(await noSideScroll(page), 'payments: no side scroll').toBe(true);
 
       await openWaysIn(page);

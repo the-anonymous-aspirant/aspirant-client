@@ -155,7 +155,7 @@ test.describe('#10550 Add payers to your client book', () => {
     await open(page, newFake());
     await openFromImport(page);
     await expect(save(page)).toBeDisabled();
-    await expect(hint(page)).toHaveText('Tick at least one payer');
+    await expect(hint(page)).toHaveText('Select at least one payer');
 
     // New: tidied from all capitals (Decision 6).
     await check(page, 0).check();

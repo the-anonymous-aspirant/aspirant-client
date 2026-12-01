@@ -3,7 +3,7 @@ import { seedTrustedSessionAs, dismissMobileSidebarIfPresent } from './helpers/m
 import { expectTickArea } from './helpers/tickArea';
 
 /** The removed view on Transactions (system_3 #10633, design §3.143 Decision
- *  6): "Show N removed rows" below the list, absent at zero; the rows open in
+ *  6): "Show N removed transactions" below the list, absent at zero; the rows open in
  *  place with "Back to transactions"; Restore brings a row back unchanged;
  *  Delete for good arms first and never promises erasure (security c66065);
  *  the import line's "restore it on Transactions" opens the view (D14).
@@ -78,7 +78,7 @@ async function open(page: Page, fake: Fake) {
 const posts = (fake: Fake) => fake.requests.filter((r) => r.method === 'POST').map((r) => ({ path: r.path, body: JSON.parse(r.body) }));
 
 test.describe('#10633 Removed rows on Transactions', () => {
-  test('"Show N removed rows" is absent when nothing is removed', async ({ page }) => {
+  test('"Show N removed transactions" is absent when nothing is removed', async ({ page }) => {
     const fake = newFake(false);
     await open(page, fake);
     // Positive control: the panel did ask for the removed lists.
@@ -89,11 +89,11 @@ test.describe('#10633 Removed rows on Transactions', () => {
   test('the ghost opens the removed rows in place, and Back returns to the list', async ({ page }) => {
     await open(page, newFake());
     const show = page.locator('[data-test="removed-show"]');
-    await expect(show).toHaveText('Show 3 removed rows');
+    await expect(show).toHaveText('Show 3 removed transactions');
     await show.click();
     const view = page.locator('[data-test="removed-view"]');
     await expect(view).toBeVisible();
-    await expect(view.getByRole('heading', { name: 'Removed rows' })).toBeVisible();
+    await expect(view.getByRole('heading', { name: 'Removed transactions' })).toBeVisible();
     await expect(view.locator('[data-test="removed-payment-row"], [data-test="removed-expense-row"]')).toHaveCount(3);
     // In place: the list and its toolbar are gone while the view is open.
     await expect(page.locator('[data-test="payment-row"], [data-test="category-filter"], [data-test="removed-show"]')).toHaveCount(0);
@@ -121,7 +121,7 @@ test.describe('#10633 Removed rows on Transactions', () => {
     await expect(back.locator('[data-test="payment-category"], [data-test="row-category"]')).toContainText('Gift');
     await expect(back.locator('[data-test="row-client"]')).toContainText('Galerie Nord');
     await expect(page.locator('[data-test="expense-row"][data-txn="M-exp-gone"] [data-test="row-amount"]')).toHaveText('-€89.00');
-    await expect(page.locator('[data-test="removed-show"]')).toHaveText('Show 1 removed row');
+    await expect(page.locator('[data-test="removed-show"]')).toHaveText('Show 1 removed transaction');
   });
 
   test('Delete for good arms first, never promises erasure, then purges', async ({ page }) => {
@@ -133,7 +133,7 @@ test.describe('#10633 Removed rows on Transactions', () => {
     const purge = view.locator('[data-test="removed-purge"]');
     await expect(purge).toHaveText('Delete for good');
     await purge.click();
-    await expect(purge).toHaveText('Delete 3 rows for good');
+    await expect(purge).toHaveText('Delete 3 transactions for good');
     await expect(view.locator('[data-test="removed-purge-note"]')).toHaveText('Deleted from your book; the change is kept in its history.');
     await expect(view).not.toContainText(/erase|no trace|gone forever/i);
     expect(posts(fake)).toEqual([]);

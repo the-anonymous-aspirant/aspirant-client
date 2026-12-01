@@ -163,7 +163,7 @@
          "Invoice list (single PDF)" below (#9960, design ack c61576). Shows
          only when one of the other kinds is on screen. -->
     <p v-if="!loadError && hasUnselectable" class="caption" data-test="merge-left-out">
-      Only issued invoices can be ticked for the PDF: a draft has no PDF yet, and a cancelled invoice is left out.
+      Only issued invoices can be selected for the PDF: a draft has no PDF yet, and a cancelled invoice is left out.
     </p>
     <details
       v-for="group in groups"
@@ -587,9 +587,9 @@
       // in the list, so the count is restated here.
       mergeScope() {
         const n = this.selected.length;
-        if (n === 0) return 'Tick issued invoices in the list to get them in one PDF.';
-        if (n === 1) return '1 ticked invoice in one PDF.';
-        return `${n} ticked invoices in one PDF, in number order.`;
+        if (n === 0) return 'Select issued invoices in the list to get them in one PDF.';
+        if (n === 1) return '1 selected invoice in one PDF.';
+        return `${n} selected invoices in one PDF, in number order.`;
       },
       // The CSV holds every numbered invoice (server: `number IS NOT NULL`;
       // invoice_number is set with number at issue and never cleared), the

@@ -180,6 +180,7 @@ async function open(page: Page, width = 1440): Promise<void> {
           id: i + 1,
           name,
           counts_as: name,
+          builtin: STARTER.includes(name),
           created_at: '2026-01-01T00:00:00Z',
         })),
       });
@@ -338,7 +339,9 @@ test.describe('#12275 Transactions at desktop: a row in two lines, every categor
       for (const [i, name] of [...STARTER, CUSTOM_20].entries()) {
         const txn = `N26-E${i}`;
         const c = await cut(txn);
-        expect(c.text, txn).toBe(name);
+        // A starter shows with its capital (#12288); the stored name is
+        // what is sent. The length is the stored name's.
+        expect(c.text, txn).toBe(STARTER.includes(name) ? name.charAt(0).toUpperCase() + name.slice(1) : name);
         expect(c.wide || c.tall || c.ellipsis, `"${name}" is cut`).toBe(false);
         expect(
           await linesOf(row(page, txn).locator('.select__value')),

@@ -3,6 +3,8 @@
 // so the two never disagree. The server applies the same rule to the
 // bookkeeping CSV (aspirant-server `invoicing_book_report.go`).
 
+import { inCategoryOrder } from './expenseCategories.js';
+
 export const WORK_ONLY = 'work_only';
 export const PRIVATE_CATEGORY = 'private';
 
@@ -69,14 +71,13 @@ function andList(items) {
   return `${items.slice(0, -1).join(', ')} and ${items[items.length - 1]}`;
 }
 
-const byName = (a, b) => a.localeCompare(b);
-
 function paymentsPart(selection, incomeLabels) {
   const income = INCOME_ORDER.filter((c) => selection.income.includes(c)).map((c) => incomeLabels[c] || c);
   return income.length ? `payments marked ${orList(income)}` : 'no payments';
 }
 
-// The expenses half. `categories` is the names of zir listed expense
+// The expenses half, in the one category order and shown through `label`
+// (system_3 #12288). `categories` is the names of zir listed expense
 // categories, Private among them, or null while they are unread or their read
 // failed: then the ticked ones are listed by name, as the Book PDF always
 // lists them (system_3 #12283, after review 1 and 2). Read, the tab counts
@@ -84,24 +85,25 @@ function paymentsPart(selection, incomeLabels) {
 // out when that is three or fewer: "11 of your 12 expense categories (all but
 // Private)". A ticked name no longer listed still counts toward the 12, so
 // the count is never larger than its whole.
-function expensesPart(selection, categories) {
+function expensesPart(selection, categories, label) {
   if (selection.expense_all) return 'every expense except Private';
-  const ticked = [...selection.expense].sort(byName);
+  const ticked = inCategoryOrder(selection.expense);
   if (!ticked.length) return 'no expenses';
-  if (!categories || ticked.length <= 3) return `expenses marked ${orList(ticked)}`;
+  if (!categories || ticked.length <= 3) return `expenses marked ${orList(ticked.map(label))}`;
   const all = new Set([...categories, ...ticked]);
-  const left = [...all].filter((n) => !ticked.includes(n)).sort(byName);
+  const left = inCategoryOrder([...all].filter((n) => !ticked.includes(n)));
   if (!left.length) return `all ${all.size} of your expense categories`;
   const count = `${ticked.length} of your ${all.size} expense categories`;
-  return left.length <= 3 ? `${count} (all but ${andList(left)})` : count;
+  return left.length <= 3 ? `${count} (all but ${andList(left.map(label))})` : count;
 }
 
 // "Counting with Work only: payments marked Paid work, and every expense
-// except Private." The labels are the ones the row's category reads by.
+// except Private." The labels are the ones the row's category reads by, and
+// expenseLabel shows an expense category as the rows do (system_3 #12288).
 // Without `categories` it is the list form, which the Book PDF carries: on
 // paper there are no ticks to read (§3.159 Decision 2).
-export function countingSentence(selection, presets, incomeLabels, categories = null) {
-  return `Counting with ${selectionName(selection, presets)}: ${paymentsPart(selection, incomeLabels)}, and ${expensesPart(selection, categories)}.`;
+export function countingSentence(selection, presets, incomeLabels, categories = null, expenseLabel = (n) => n) {
+  return `Counting with ${selectionName(selection, presets)}: ${paymentsPart(selection, incomeLabels)}, and ${expensesPart(selection, categories, expenseLabel)}.`;
 }
 
 // Nothing is ticked: no payment and no expense category counts.
