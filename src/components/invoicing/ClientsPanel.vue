@@ -109,7 +109,9 @@
         <a v-if="mailtoHref(row.email)" class="client-contact client-email" :href="mailtoHref(row.email)" data-test="client-email">{{ row.email }}</a>
         <span v-else-if="row.email" class="muted" data-test="client-email-plain">{{ row.email }}</span>
         <a v-if="row.phone" class="client-contact" :href="`tel:${row.phone.replace(/[^0-9+]/g, '')}`" data-test="client-phone">{{ row.phone }}</a>
-        <span v-if="safeSocialUrl('instagram', row.instagram_url) || safeSocialUrl('telegram', row.telegram_url)" class="client-social" data-test="client-social">
+        <!-- The two handles joined by a dot that never ends a line (system_3
+             #12287 ruling 10): side by side, or on two lines with none. -->
+        <span v-if="safeSocialUrl('instagram', row.instagram_url) || safeSocialUrl('telegram', row.telegram_url)" class="client-social dot-join" data-test="client-social"><span class="dot-join__line">
           <a
             v-if="safeSocialUrl('instagram', row.instagram_url)"
             :href="safeSocialUrl('instagram', row.instagram_url)"
@@ -118,16 +120,17 @@
             :aria-label="`Instagram: ${socialHandle(safeSocialUrl('instagram', row.instagram_url))} (opens in a new tab)`"
             data-test="client-instagram"
             >Instagram {{ socialHandle(safeSocialUrl('instagram', row.instagram_url)) }}</a
-          ><span v-if="safeSocialUrl('instagram', row.instagram_url) && safeSocialUrl('telegram', row.telegram_url)" aria-hidden="true"> · </span
-          ><a
-            v-if="safeSocialUrl('telegram', row.telegram_url)"
-            :href="safeSocialUrl('telegram', row.telegram_url)"
-            target="_blank"
-            rel="noopener noreferrer"
-            :aria-label="`Telegram: ${socialHandle(safeSocialUrl('telegram', row.telegram_url))} (opens in a new tab)`"
-            data-test="client-telegram"
-            >Telegram {{ socialHandle(safeSocialUrl('telegram', row.telegram_url)) }}</a
-          >
+          ><span v-if="safeSocialUrl('telegram', row.telegram_url)"
+            ><span v-if="safeSocialUrl('instagram', row.instagram_url)" class="dot-join__sep" aria-hidden="true"> · </span
+            ><a
+              :href="safeSocialUrl('telegram', row.telegram_url)"
+              target="_blank"
+              rel="noopener noreferrer"
+              :aria-label="`Telegram: ${socialHandle(safeSocialUrl('telegram', row.telegram_url))} (opens in a new tab)`"
+              data-test="client-telegram"
+              >Telegram {{ socialHandle(safeSocialUrl('telegram', row.telegram_url)) }}</a
+            ></span
+          ></span>
         </span>
         <!-- The address imports link by, labelled: the card has no column
              head to say which email is which (§3.173 Decision 40, #12285). -->

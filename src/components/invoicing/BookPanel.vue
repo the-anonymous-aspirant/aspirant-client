@@ -170,29 +170,33 @@
                    reader (system_3 #11661, design ruling c72063 on #11022).
                    Receipt follows it. -->
               <button type="button" class="card-body" :aria-label="cardBodyName(row)" data-test="card-body" @click="openEdit(row)">
+              <!-- One anatomy with Transactions' card (system_3 #12287,
+                   §3.145 Decision 1): who and amount; date · source and the
+                   door word; what it was for; the category, then the client
+                   only when it is not the payer (§3.142 Decision 4) or is
+                   missing. An expense prints no client. The issued invoice
+                   stays last (§3.140 Decision 1 as amended by #11509). -->
               <div class="book-card__top">
-                <span class="nowrap">{{ formatDay(row.paid_on) }}</span>
+                <span class="book-card__who" data-test="book-card-who">{{ row.who || row.what || '—' }}</span>
                 <strong class="nowrap amount" :class="row.type === 'in' ? 'in-amount' : 'out-amount'">
                   {{ row.type === 'in' ? formatMoney(row.amount_cents, row.currency) : formatSignedMoney(-row.amount_cents, row.currency) }}
                 </strong>
               </div>
-              <span class="description" data-test="book-row-description">
-                <template v-if="row.who">{{ row.who }}</template>
-                <template v-if="row.who && row.what"> · </template>
-                <span v-if="row.what" :class="{ muted: !!row.who }">{{ row.what }}</span>
-                <template v-if="!row.who && !row.what">—</template>
-              </span>
-              <!-- The card says at rest that it opens (system_3 #11022, UX walk AM5;
-                 design ack c72063): the tab's own door word, muted, at the end
-                 of a line the card already has, so no card grows. It is part of
-                 the card's one tap, not a second door (§3.159 Decision 3); a
-                 screen reader and a keyboard are #11661's. -->
+              <!-- The card says at rest that it opens (system_3 #11022, UX walk
+                 AM5; design ack c72063): the door word, muted, at the right of
+                 line 2 on Transactions and the Book (#12287). It is part of the
+                 card's one tap, not a second door (§3.159 Decision 3); a screen
+                 reader and a keyboard are #11661's. -->
               <span class="card-line">
-                <span class="muted">{{ row.categoryLabel }}</span>
+                <span class="muted card-text" data-test="book-card-date-line"><span class="nowrap">{{ formatDay(row.paid_on) }}</span> · {{ row.source }}</span>
                 <span class="muted card-door" aria-hidden="true" data-test="card-door">Edit</span>
               </span>
-              <span v-if="row.issuedInvoice && row.issuedInvoice.line" class="muted" data-test="book-row-invoice">{{ row.issuedInvoice.line }}</span>
-              <span v-if="!row.counted" class="muted" data-test="book-row-not-counted">{{ NOT_COUNTED_ROW }}</span>
+              <span v-if="row.who && row.what" class="book-card__what" data-test="book-card-what">{{ row.what }}</span>
+              <span class="muted card-text dot-join" data-test="book-card-category"><span class="dot-join__line"><span>{{ row.categoryLabel }}</span><span
+                v-if="row.type === 'in' && cardClient(row.payment) !== null"
+              ><span class="dot-join__sep"> · </span><span data-test="book-card-client">{{ cardClient(row.payment) }}</span></span></span></span>
+              <span v-if="row.issuedInvoice && row.issuedInvoice.line" class="muted card-text" data-test="book-row-invoice">{{ row.issuedInvoice.line }}</span>
+              <span v-if="!row.counted" class="muted card-text" data-test="book-row-not-counted">{{ NOT_COUNTED_ROW }}</span>
               </button>
               <div v-if="row.type === 'out'" class="book-card__expense-actions">
                 <AspButton variant="ghost" size="sm" data-test="book-expense-receipt" @click="openReceipt(row)">
@@ -374,7 +378,8 @@
   } from './api.js';
   import { focusAfterRefusal } from './refusalFocus.js';
   import { refusalOf } from './refusals.js';
-  import { bookInvoice, expenseParts, newestFirst, paymentParts, receiptButtonLabel, rowName } from './ledgerRows.js';
+  import { bookInvoice, expenseParts, newestFirst, paymentParts, receiptButtonLabel, rowName, sourceLabel } from './ledgerRows.js';
+  import { namesAreSame } from './payerMatch.js';
   import { fillEmptyMonths, groupByMonth, landedRows, monthKey, monthLabel, openGroupKeys } from './listGroups.js';
   import { BOOK_PDF_BUTTON, NOT_COUNTED_ROW, bookPdfCaption, bookPdfDoc, bookPdfFileName } from './bookPdf.js';
   import { INCOME_ORDER, WORK_ONLY, countableExpenseNames, countingSentence, countsInBook, nothingTicked, selectionName } from './bookSelection.js';
@@ -647,6 +652,7 @@
             paid_on: p.paid_on,
             created_at: p.created_at,
             ...paymentParts(p),
+            source: sourceLabel(p),
             categoryLabel: CATEGORY_LABELS[p.category] || p.category,
             // Its issued invoice, as the column and as a line (system_3
             // #11509). An expense row has neither. Not named `invoice`: the
@@ -667,6 +673,7 @@
           created_at: e.created_at,
           // Who and what, named as on Transactions (ledgerRows.js).
           ...expenseParts(e),
+          source: sourceLabel(e),
           categoryLabel: e.category,
           amount_cents: e.amount_cents,
           currency: e.currency || BOOK_CURRENCY,
@@ -1050,6 +1057,13 @@
         this.receiptExpenseId = row.id;
         this.receiptExpenseLabel = `${this.formatDay(row.paid_on)} · ${this.formatMoney(row.amount_cents, row.currency)}${row.who ? ` · ${row.who}` : ''}`;
         this.receiptOpen = true;
+      },
+      // The card's client (system_3 #12287), by Transactions' rule: "no
+      // client" when none is linked, null when the client is the payer.
+      cardClient(payment) {
+        const c = payment && payment.client_id ? this.clients.find((x) => x.id === payment.client_id) : null;
+        if (!c) return 'no client';
+        return namesAreSame(c.name, payment.sender_name) ? null : c.name;
       },
       // The card's body button's name (system_3 #11661): what it opens, and
       // the row, named as Transactions names it (#11567, #12257; rowName).
@@ -1485,6 +1499,30 @@
     align-items: center;
     justify-content: space-between;
     gap: var(--space-sm);
+  }
+
+  /* The card's lines in Transactions' type (system_3 #12287): who and what
+     in body ink, every other line muted at the small size. A payer's or a
+     note's text may break anywhere. */
+  .book-card__who,
+  .book-card__what {
+    display: block;
+    min-width: 0;
+    overflow-wrap: anywhere;
+  }
+
+  .book-card__what {
+    white-space: pre-line;
+  }
+
+  .book-card .card-door {
+    font-size: var(--text-sm);
+  }
+
+  .book-card .card-text {
+    display: block;
+    font-size: var(--text-sm);
+    overflow-wrap: anywhere;
   }
 
   @media (max-width: 640px) {

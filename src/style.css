@@ -158,3 +158,43 @@ details[open] > .fold-summary::before {
     transition: none;
   }
 }
+
+/* Facts joined by a middle dot: "Paid work · Galerie Nord · Not invoiced"
+   (system_3 #12287 ruling 10, review finding D1-14; design ruling c81455).
+   The line (.dot-join) holds one .dot-join__line, drawn 3ch to the left of
+   it. Each fact is a flex item with 3ch of padding at its start: a line
+   breaks between facts, and a fact wraps inside itself only when it alone is
+   wider than the line (min-width 0). Every fact after the first opens with
+   its dot, hung in that 3ch. The line clips its inline axis, so a dot that
+   lands at a line's start falls outside it and is not seen: no line starts
+   or ends with a dot, and two facts on two lines have none between them. A
+   fact's own text, wrapped or not, always starts after its 3ch, inside the
+   line. `clip`, not `hidden`: no scroll container, and the block axis (a
+   descender, a focus ring) is left as it is. This amends §3.167 Decision 2's
+   no-break join. */
+.dot-join {
+  display: block;
+  overflow-x: clip;
+  overflow-clip-margin: 4px;
+}
+
+.dot-join__line {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  margin-left: -3ch;
+}
+
+.dot-join__line > * {
+  min-width: 0;
+  padding-left: 3ch;
+  overflow-wrap: anywhere;
+}
+
+.dot-join__sep {
+  display: inline-block;
+  width: 3ch;
+  margin-left: -3ch;
+  text-align: center;
+  white-space: pre;
+}

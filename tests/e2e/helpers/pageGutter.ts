@@ -36,7 +36,8 @@ export interface Geometry {
   toggleBottom: number | null;
 }
 
-/** The view's first content edge (leftmost in-flow box with size), the first
+/** The view's first content edge (leftmost in-flow box with size, from where
+ *  it can be seen: an ancestor's overflow clip cuts it), the first
  *  heading's top, the document's scroll extent, and any in-flow text block
  *  that centres itself. */
 export function measure(page: Page): Promise<Geometry> {
@@ -65,6 +66,17 @@ export function measure(page: Page): Promise<Geometry> {
       }
       return false;
     };
+    // Where a box can be seen from: the right-most left edge of the
+    // ancestors that clip it on the inline axis. A box laid out into a band
+    // its ancestor clips, as a dot-joined line's first 3ch is (system_3
+    // #12287), paints nothing there, so its edge is the clip's.
+    const clipLeft = (el: HTMLElement) => {
+      let left = -Infinity;
+      for (let n = el.parentElement; n && n !== root; n = n.parentElement) {
+        if (getComputedStyle(n).overflowX !== 'visible') left = Math.max(left, n.getBoundingClientRect().left);
+      }
+      return left;
+    };
     let edge = Infinity;
     const centred: string[] = [];
     for (const el of Array.from(root.querySelectorAll<HTMLElement>('*'))) {
@@ -72,7 +84,9 @@ export function measure(page: Page): Promise<Geometry> {
       if (cs.position === 'fixed' || cs.visibility === 'hidden') continue;
       const r = el.getBoundingClientRect();
       if (r.width === 0 || r.height === 0) continue;
-      edge = Math.min(edge, r.left);
+      const seenLeft = Math.max(r.left, clipLeft(el));
+      if (seenLeft >= r.right) continue;
+      edge = Math.min(edge, seenLeft);
       // Page-level text only: a card (any box below the root that paints its
       // own ground) lays out its own interior. So does the DS AspEmptyState,
       // which centres its heading and message by design and paints no ground

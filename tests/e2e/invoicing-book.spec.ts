@@ -303,7 +303,7 @@ const narrowOf = (page: Page) => page.evaluate(() => window.matchMedia('(max-wid
 
 async function openRowEdit(page: Page, type: 'in' | 'out') {
   const row = page.locator(`[data-test="book-row"][data-type="${type}"]:visible`).first();
-  if (await narrowOf(page)) await row.locator('[data-test="book-row-description"]').click();
+  if (await narrowOf(page)) await row.locator('[data-test="book-card-who"]').click();
   else await row.locator('[data-test="book-row-edit"]').click();
   const dialog = page.getByRole('dialog', { name: type === 'in' ? 'Edit payment' : 'Edit expense' });
   await expect(dialog).toBeVisible();
@@ -500,6 +500,18 @@ test.describe('#10414-E Invoices app — the bookkeeping report export', () => {
 // free-text `reference` is never shown as a counterparty.
 test.describe('#10459 Invoices app — the Book shows who was paid', () => {
   const descriptions = (page: Page) => page.locator('[data-test="book-row-description"]');
+  // Who and what for, as text, row by row. On a phone the card puts who on
+  // line 1 and what on line 3, as Transactions' card does (system_3 #12287);
+  // they are read here as the table's cell reads them, "who · what".
+  const descriptionTexts = (page: Page) =>
+    page.evaluate(() => {
+      const t = (e: Element | null) => (e ? (e.textContent || '').replace(/\s+/g, ' ').trim() : '');
+      if (!window.matchMedia('(max-width: 640px)').matches) return [...document.querySelectorAll('[data-test="book-row-description"]')].map(t);
+      return [...document.querySelectorAll('[data-test="book-row"]')].map((card) => {
+        const what = t(card.querySelector('[data-test="book-card-what"]'));
+        return what ? `${t(card.querySelector('[data-test="book-card-who"]'))} · ${what}` : t(card.querySelector('[data-test="book-card-who"]'));
+      });
+    });
 
   // The computed colour of the cell's own text and of its muted note, next to
   // the resolved tokens they must equal.
@@ -527,7 +539,10 @@ test.describe('#10459 Invoices app — the Book shows who was paid', () => {
     await open(page, newFake({
       expenses: [expenseRow(101, { source: 'n26', entry: 'import', reference: 'Colorificio Esempio', note: 'Pagamento con carta' })],
     }));
-    await expect(descriptions(page)).toHaveText(['Colorificio Esempio · Pagamento con carta']);
+    await expect.poll(() => descriptionTexts(page)).toEqual(['Colorificio Esempio · Pagamento con carta']);
+    // The muted note is the table cell's; the phone card's line 3 is body
+    // ink, as on Transactions (system_3 #12287).
+    if (await narrowOf(page)) return;
     const c = await inks(page, 0);
     expect(c.body).not.toBe(c.muted);
     expect(c.cell).toBe(c.body);
@@ -538,7 +553,7 @@ test.describe('#10459 Invoices app — the Book shows who was paid', () => {
     await open(page, newFake({
       expenses: [expenseRow(101, { source: 'paypal', entry: 'import', reference: 'Print Shop', note: '' })],
     }));
-    await expect(descriptions(page)).toHaveText(['Print Shop']);
+    await expect.poll(() => descriptionTexts(page)).toEqual(['Print Shop']);
   });
 
   test('a part that already contains the other is shown once, the longer one, in body ink', async ({ page }) => {
@@ -549,7 +564,8 @@ test.describe('#10459 Invoices app — the Book shows who was paid', () => {
       ],
     }));
     // Newest day first (§3.145): the 21st above the 20th.
-    await expect(descriptions(page)).toHaveText(['Tipografia Esempio SRL', 'Payment to Print Shop GmbH']);
+    await expect.poll(() => descriptionTexts(page)).toEqual(['Tipografia Esempio SRL', 'Payment to Print Shop GmbH']);
+    if (await narrowOf(page)) return;
     const c = await inks(page, 1);
     expect(c.note).toBe(c.body);
   });
@@ -562,7 +578,8 @@ test.describe('#10459 Invoices app — the Book shows who was paid', () => {
       ],
     }));
     // With a note, the note alone; with none, the reference stands in, as before.
-    await expect(descriptions(page)).toHaveText(['RE-2026-18', 'Guitar strings']);
+    await expect.poll(() => descriptionTexts(page)).toEqual(['RE-2026-18', 'Guitar strings']);
+    if (await narrowOf(page)) return;
     const c = await inks(page, 1);
     expect(c.note).toBe(c.body);
   });
@@ -577,7 +594,7 @@ test.describe('#10459 Invoices app — the Book shows who was paid', () => {
       ],
     }));
     // Newest day first (§3.145): the 17th down to the 14th.
-    await expect(descriptions(page)).toHaveText(['—', 'Mara Esempio', 'Cash at the market', 'Galerie Nord · Wandbild Juli']);
+    await expect.poll(() => descriptionTexts(page)).toEqual(['—', 'Mara Esempio', 'Cash at the market', 'Galerie Nord · Wandbild Juli']);
   });
 });
 

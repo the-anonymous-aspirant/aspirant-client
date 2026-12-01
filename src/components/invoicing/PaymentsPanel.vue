@@ -495,27 +495,33 @@
           <span class="muted" data-test="row-date-line"><span class="nowrap">{{ formatDay(row.paid_on) }}</span> · <span data-test="row-source">{{ row.source }}</span></span>
           <span v-if="row.payment || row.expense" class="muted card-door" aria-hidden="true" data-test="card-door">Edit</span>
         </span>
-        <span v-if="row.payment && row.payment.sender_email" class="muted">{{ row.payment.sender_email }}</span>
         <span v-if="row.who && row.what" class="note" data-test="row-what">{{ row.what }}</span>
         <template v-if="row.payment">
-          <span v-if="row.payment.entry === 'manual'" class="muted manual-line" data-test="payment-manual">{{ manualLine(row.payment) }}</span>
+          <!-- The card is one anatomy on Transactions and the Book (system_3
+               #12287, review points 2 and 5): who and amount, date · source
+               and "Edit", what, then category · client · state. The payer's
+               email and a hand entry's method and reference are in Edit
+               payment, not on the card, and the client is named only when it
+               is not the payer (§3.142 Decision 4's "the same"). -->
           <!-- Read as text on a phone; tapping the card opens Edit payment,
                which has both selects (§3.143 Decision 5). The two labelled
                selects made each card about 310px, so a 390x844 screen held
                fewer than three (system_3 #11019-A4, UX walk AM2; Design ack
                c69874 item 5, amending §3.143 Decision 3's Phone clause).
                Muted, except "Uncategorised", which is the value that decides
-               "does it still need an invoice?" (S2). The separator is joined
-               to the category by a no-break space, so it never starts a line. -->
-          <span class="category-line muted" data-test="row-category-client"><span
+               "does it still need an invoice?" (S2). Each fact is a .dot-join
+               unit: a phrase never breaks while it fits a line, and a line
+               neither starts nor ends with a dot (system_3 #12287 ruling 10). -->
+          <span class="category-line muted dot-join" data-test="row-category-client"><span class="dot-join__line"><span
             :class="{ 'category-line__open': row.payment.category === 'uncategorised' }"
             data-test="row-category"
-          >{{ row.categoryLabel }}</span>&nbsp;· <span data-test="row-client">{{ clientNameOf(row.payment) || 'no client' }}</span><template
+          >{{ row.categoryLabel }}</span><span v-if="cardClient(row.payment) !== null"
+          ><span class="dot-join__sep"> · </span><span data-test="row-client">{{ cardClient(row.payment) }}</span></span><span
             v-if="cardStateOnCategoryLine(row)"
-          >&nbsp;· <span
+          ><span class="dot-join__sep"> · </span><span
             :class="{ 'invoice-state--open': invoiceStateOf(row.payment) === 'none' }"
             data-test="row-invoice-state"
-          >{{ invoiceStateText(row.payment) }}</span></template></span>
+          >{{ invoiceStateText(row.payment) }}</span></span></span></span>
           <!-- With no live invoice and no Generate button, the state ends the
                category line, which already carries the open mark, so the card
                gains no line (system_3 #11020, design ruling c73504 item 1).
@@ -1802,6 +1808,14 @@
         else if (!namesAreSame(client, payment.sender_name)) parts.push({ test: 'row-client', text: `Client: ${client}` });
         return parts;
       },
+      // The card's client (system_3 #12287): "no client" when none is
+      // linked, null when the client is the payer, so the card names the
+      // payer once, as the desktop row does.
+      cardClient(payment) {
+        const client = this.clientNameOf(payment);
+        if (!client) return 'no client';
+        return namesAreSame(client, payment.sender_name) ? null : client;
+      },
       // The phone card's client, as text (#11019-A4); '' when none is linked.
       clientNameOf(payment) {
         const c = payment.client_id ? this.clients.find((x) => x.id === payment.client_id) : null;
@@ -2962,8 +2976,12 @@
     margin-top: var(--space-xs);
   }
 
+  /* The card's one action is a standalone touch control on a phone, so it
+     takes the 44px house target in height; its label and padding stay sm
+     (system_3 #12287, review point 6; §3.99 Tier 2). */
   .card-generate-row .card-generate {
     margin-top: 0;
+    min-height: 44px;
   }
 
   /* An expense card's Receipt, at the card's start as on the Book's card. */
@@ -3044,23 +3062,36 @@
     border-color: var(--text-body);
   }
 
-  /* The checkbox, outside the button, over its spot in the top line: the
-     card's padding, a box as tall as that line, centred in it. */
+  /* The checkbox, outside the button, over its spot in the top line, with
+     a 44x44 hit area centred on the 16px box (system_3 #12287 ruling 8, as
+     the Invoices card's): the label is the area, so a tap anywhere in it
+     ticks and never opens the card. The area starts 14px left of the box
+     and 10px above the top line (44 = 16 + 2 x 14; 44 = 24 + 2 x 10). */
   .card-check {
     position: absolute;
-    top: var(--space-sm);
-    left: var(--space-md);
-    height: 24px;
+    top: calc(var(--space-sm) - 10px);
+    left: calc(var(--space-md) - 14px);
+    height: 44px;
     display: flex;
     align-items: center;
     z-index: 1;
   }
 
+  .card-check :deep(.checkbox) {
+    width: 44px;
+    height: 44px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+  }
+
+  /* The room before the name is 24px, not the box's 16, so the 44px area
+     ends before the name begins: a tap on the name opens the card. */
   .card-check-space {
     visibility: hidden;
     display: inline-block;
     flex: none;
-    width: 16px;
+    width: 24px;
     height: 16px;
   }
 
@@ -3108,8 +3139,9 @@
     min-block-size: 24px;
   }
 
-  /* The phone card's "{category} · {client}" (#11019-A4). It wraps between
-     the two phrases, never inside the category's joined separator. */
+  /* The phone card's "{category} · {client} · {state}" (#11019-A4): facts
+     joined by the global .dot-join, so it wraps between whole phrases and no
+     line starts or ends with a dot (system_3 #12287 ruling 10). */
   .category-line {
     overflow-wrap: anywhere;
   }

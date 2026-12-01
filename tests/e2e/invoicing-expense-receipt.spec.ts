@@ -501,7 +501,7 @@ test.describe('#11510 a receipt while entering an expense by hand', () => {
     const fake = newFake();
     await open(page, fake);
     const row = page.locator('[data-test="book-row"][data-type="out"]:visible').first();
-    if (await page.evaluate(() => window.matchMedia('(max-width: 640px)').matches)) await row.locator('[data-test="book-row-description"]').click();
+    if (await page.evaluate(() => window.matchMedia('(max-width: 640px)').matches)) await row.locator('[data-test="book-card-who"]').click();
     else await row.locator('[data-test="book-row-edit"]').click();
     await expect(page.getByRole('dialog', { name: 'Edit expense' })).toBeVisible();
     await expect(page.locator('[data-test="expense-receipt"]')).toHaveCount(0);

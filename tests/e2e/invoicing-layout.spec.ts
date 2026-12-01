@@ -175,29 +175,27 @@ test.describe('#8400 Invoices app layout (spec #8399, §3.114)', () => {
   });
 
   // system_3 #11027 (UX walk AM9, PR 481): "No line starts with a separator."
-  // §3.122 P3 wraps between whole phrases (§3.53), so the "·" ends the item
-  // before it: when the line wraps it stays at the end of the first line. This
-  // test used to assert the opposite (the dot sits with the text after it),
-  // which #11027 deliberately reversed; aligned in system_3 #11281.
-  test('every "·" on the Issuer line stays with the item it ends', async ({ page }) => {
+  // #11027 made the "·" end the name, which then left it ending a line when
+  // the badge wrapped. system_3 #12287 (ruling 10, design ack c81455) joins
+  // the two with .dot-join: the dot opens the badge's fact and is clipped
+  // when the badge starts a line, so it neither starts nor ends one.
+  test('on the Issuer line the "·" never starts or ends a line', async ({ page }) => {
     // Missing Steuernummer: the one line with a separator (the name, then
     // the badge; Design ack c69874 item 3), the likeliest to wrap at 390.
     await open(page, 'light', { steuernummer: '' });
-    // Same line = vertical centres closer than half a line; separate flex
-    // items on one line can differ by a pixel, a wrap moves a whole line.
-    const pairs = await page.locator('[data-test="profile-card"]').evaluate((card) => {
-      const centre = (el: Element) => { const r = el.getBoundingClientRect(); return r.top + r.height / 2; };
-      return [...card.querySelectorAll('span')]
-        .filter((s) => s.textContent!.trim() === '·')
-        .map((dot) => ({
-          gap: Math.abs(centre(dot) - centre(dot.previousElementSibling!)),
-          lineHeight: dot.getBoundingClientRect().height,
-        }));
-    });
-    expect(pairs.length, 'one separator, between the name and the badge').toBe(1);
-    for (const { gap, lineHeight } of pairs) {
-      expect(gap, 'the separator sits on the line of the item before it').toBeLessThan(lineHeight / 2);
-    }
+    const seps = await page.locator('[data-test="profile-card"]').evaluate((card) =>
+      [...card.querySelectorAll('.dot-join__sep')].map((sep) => {
+        const centre = (r: DOMRect) => r.top + r.height / 2;
+        const s = sep.getBoundingClientRect();
+        const next = sep.nextElementSibling!.getBoundingClientRect();
+        return {
+          seen: s.right > sep.closest('.dot-join')!.getBoundingClientRect().left + 1,
+          withNext: Math.abs(centre(s) - centre(next)) < s.height / 2,
+        };
+      }));
+    expect(seps.length, 'one separator, between the name and the badge').toBe(1);
+    // A dot that is seen has the badge after it on its own line.
+    for (const { seen, withNext } of seps) if (seen) expect(withNext, 'the separator sits on the line of the badge after it').toBe(true);
   });
 
   // The list folds by month (§3.145, system_3 #10636), so the first group's

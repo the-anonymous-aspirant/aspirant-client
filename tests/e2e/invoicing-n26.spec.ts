@@ -1,5 +1,6 @@
 import { test, expect, type Page, type Route } from '@playwright/test';
 import { seedTrustedSessionAs, dismissMobileSidebarIfPresent } from './helpers/mockBackend';
+import { expectTickArea } from './helpers/tickArea';
 import { openWaysIn } from './helpers/waysIn';
 
 /** N26 PDF import in the Invoices app (system_3 #9760-B1), over aspirant-server's
@@ -1401,4 +1402,21 @@ test.describe('#12388 N26 import dialog — a file names its rows of €0.00', (
 
     await expect(page.locator('[data-test="n26-nothing"]')).toHaveText('Nothing to import: every row read is a transfer from PayPal or a row of €0.00.');
   });
+});
+
+// system_3 #12287 ruling 8: the review's bare tick boxes have a 44x44 area on
+// a phone, payments and expenses alike. The expense rows are the section
+// "Add PayPal expenses" shows as well (ExpenseCandidatesSection).
+test.describe('#12287 the N26 review tick areas on a phone', () => {
+  for (const width of [390, 360]) {
+    test(`at ${width}px a tap anywhere in a row's 44x44 area ticks it`, async ({ page }) => {
+      await page.setViewportSize({ width, height: 800 });
+      await open(page, withOutgoing([outgoingRow(1)]));
+      await upload(page, ['conferma.pdf', 'statement.pdf']);
+      const pay = page.locator('[data-test="n26-row"]').filter({ has: page.locator('input[type="checkbox"]') }).first();
+      await expectTickArea(page, pay);
+      await expectTickArea(page, expenseRows(page).first());
+      expect(await noSideScroll(page)).toBe(true);
+    });
+  }
 });

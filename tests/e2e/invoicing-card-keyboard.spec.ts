@@ -238,7 +238,7 @@ test.describe('#11661 phone: each card opens by keyboard and is announced as a b
     const body = out.locator('[data-test="card-body"]');
     await expect(body).toHaveAccessibleName('Edit expense for N26-E1');
     await expect(page.getByRole('button', { name: 'Edit payment for PP-P1', exact: true })).toBeVisible();
-    await expect(body.locator('[data-test="book-row-description"]')).toBeVisible();
+    await expect(body.locator('[data-test="book-card-who"]')).toBeVisible();
     await body.focus();
     await page.keyboard.press('Tab');
     expect(await active(page)).toBe('book-expense-receipt');
