@@ -3,9 +3,21 @@
     <h1>Advisor</h1>
     <h2 class="page-subtitle">Ask questions about your contracts, insurance, and legal documents</h2>
 
+    <!-- The service not answering is one fact, said once, with one Retry, as
+         on Voice Commander (UX walk AA-2, system_3 #12878; D1, S3, D2). A card
+         whose read did not answer is not drawn, and every control that needs
+         the service is held back with its reason. A 4xx is not "down": it
+         keeps its card's own line. -->
+    <div v-if="serviceUnreachable" class="status-banner degraded" role="alert" data-test="advisor-service-banner">
+      <span class="status-dot degraded"></span>
+      <span class="status-label">{{ serviceBannerMessage }}</span>
+      <AspButton variant="secondary" size="sm" data-test="advisor-service-retry" :disabled="retrying" @click="retryAll">{{ retrying ? 'Retrying…' : 'Retry' }}</AspButton>
+    </div>
+
     <!-- Source Registry -->
-    <div class="sources-card">
+    <div v-if="!sourcesUnreachable || sourcesLoaded" class="sources-card" data-test="advisor-sources-card">
       <h3>Knowledge Base</h3>
+      <p v-if="sourcesUnreachable" class="stale-line" data-test="advisor-sources-stale">Sources could not be refreshed.</p>
       <div v-if="sourcesLoading" class="loading-text">Loading sources...</div>
       <div v-else-if="sourcesError" class="read-failed" role="alert" data-test="advisor-sources-failed">
         <p class="error-text">{{ sourcesError }}</p>
@@ -104,7 +116,7 @@
             placeholder="Ask a question..."
             :rows="2"
             :max-rows="6"
-            :disabled="querying"
+            :disabled="querying || serviceUnreachable"
             maxlength="2000"
             @keydown.enter.exact.prevent="askQuestion"
           />
@@ -112,12 +124,15 @@
         <AspButton
           variant="primary"
           @click="askQuestion"
-          :disabled="querying || !question.trim()"
+          :disabled="querying || serviceUnreachable || !question.trim()"
         >
           <span v-if="querying">Thinking...</span>
           <span v-else>Send</span>
         </AspButton>
       </div>
+      <p v-if="serviceUnreachable" class="held-back" data-test="advisor-question-held-back">
+        Questions are held back until the advisor responds.
+      </p>
     </div>
 
     <!-- Document Management (Admin only) -->
@@ -137,7 +152,7 @@
                 :options="domainOptions"
                 placeholder="Select domain"
                 aria-label="Domain"
-                :disabled="uploading"
+                :disabled="uploading || serviceUnreachable"
               />
             </div>
             <div class="form-group">
@@ -146,7 +161,7 @@
                 v-model="uploadAccess"
                 :options="accessOptions"
                 aria-label="Access Level"
-                :disabled="uploading"
+                :disabled="uploading || serviceUnreachable"
               />
             </div>
           </div>
@@ -162,12 +177,12 @@
                 ref="fileInput"
                 class="file-input-hidden"
                 accept=".pdf,.docx,.txt"
-                :disabled="uploading"
+                :disabled="uploading || serviceUnreachable"
                 multiple
                 data-test="advisor-file-input"
                 @change="onFilesSelected"
               />
-              <AspButton variant="secondary" size="sm" :disabled="uploading" data-test="advisor-choose-files" @click="$refs.fileInput.click()">Choose files</AspButton>
+              <AspButton variant="secondary" size="sm" :disabled="uploading || serviceUnreachable" data-test="advisor-choose-files" @click="$refs.fileInput.click()">Choose files</AspButton>
               <span class="file-pick__names" data-test="advisor-chosen-files">{{ chosenFilesLine }}</span>
             </div>
           </div>
@@ -175,11 +190,14 @@
             class="btn-upload"
             variant="primary"
             @click="uploadDocuments"
-            :disabled="uploading || selectedFiles.length === 0 || !uploadDomain"
+            :disabled="uploading || serviceUnreachable || selectedFiles.length === 0 || !uploadDomain"
           >
             <span v-if="uploading">Uploading {{ uploadProgress }}...</span>
             <span v-else>Upload{{ selectedFiles.length > 1 ? ` (${selectedFiles.length} files)` : '' }}</span>
           </AspButton>
+          <p v-if="serviceUnreachable" class="held-back" data-test="advisor-upload-held-back">
+            Uploads are held back until the advisor responds.
+          </p>
           <div v-if="uploadMessage" class="upload-message" :class="uploadMessageClass">
             {{ uploadMessage }}
           </div>
@@ -187,8 +205,9 @@
       </div>
 
       <!-- Document List -->
-      <div class="docs-list-section">
+      <div v-if="!docsUnreachable || docsLoaded" class="docs-list-section" data-test="advisor-docs-section">
         <h4>Uploaded Documents</h4>
+        <p v-if="docsUnreachable" class="stale-line" data-test="advisor-docs-stale">Documents could not be refreshed.</p>
         <div v-if="docsLoading" class="loading-text">Loading...</div>
         <!-- A failed read is not an empty list (D2, UX walk AA3): before this,
              a 502 here showed "No documents uploaded yet." and logged the
@@ -222,6 +241,12 @@
 import axios from 'axios';
 import { AspButton, AspSelect, AspTextarea } from '@aspirant/design-system';
 
+// Not merely failed: the service did not answer at all (no response, or a
+// 5xx). The same rule as Voice Commander's (system_3 #11006, #12878).
+function isUnreachable(err) {
+  return !err?.response || err.response.status >= 500;
+}
+
 export default {
   components: {
     AspButton,
@@ -234,6 +259,8 @@ export default {
       sources: null,
       sourcesLoading: true,
       sourcesError: null,
+      sourcesUnreachable: false,
+      sourcesLoaded: false,
       expandedDomain: null,
 
       // Chat
@@ -245,6 +272,10 @@ export default {
       documents: [],
       docsLoading: true,
       docsError: null,
+      docsUnreachable: false,
+      docsLoaded: false,
+      // The banner's Retry while its re-reads are in flight (§3.188 Decision 1).
+      retrying: false,
       uploading: false,
       uploadDomain: '',
       uploadAccess: 'admin',
@@ -270,6 +301,19 @@ export default {
   computed: {
     isAdmin() {
       return localStorage.getItem('user_role') === 'Admin';
+    },
+    // Either read went unanswered: one banner, and everything that needs the
+    // service held back (system_3 #12878).
+    serviceUnreachable() {
+      return this.sourcesUnreachable || this.docsUnreachable;
+    },
+    // The banner names the read that went unanswered, so leaving its card out
+    // folds the failure into this line instead of hiding it (D2; design ack
+    // c82105 on #12878). Both: the service as a whole.
+    serviceBannerMessage() {
+      if (this.sourcesUnreachable && this.docsUnreachable) return 'The advisor service is not responding.';
+      const what = this.sourcesUnreachable ? 'Sources' : 'Documents';
+      return `${what} could not be read — the advisor service is not responding.`;
     },
     domainList() {
       return this.sources?.domains || [];
@@ -311,8 +355,13 @@ export default {
         const resp = await axios.get('/api/advisor/sources');
         this.sources = resp.data;
         this.sourcesError = null;
+        this.sourcesUnreachable = false;
+        this.sourcesLoaded = true;
       } catch (err) {
-        this.sourcesError = 'Failed to load sources: ' + (err.response?.data?.detail || 'the advisor service did not answer');
+        this.sourcesUnreachable = isUnreachable(err);
+        this.sourcesError = this.sourcesUnreachable
+          ? null
+          : 'Failed to load sources: ' + (err.response?.data?.detail || 'the advisor service did not answer');
       }
       this.sourcesLoading = false;
     },
@@ -324,9 +373,14 @@ export default {
         const d = resp.data;
         this.documents = Array.isArray(d) ? d : d?.items || d?.documents || [];
         this.docsError = null;
+        this.docsUnreachable = false;
+        this.docsLoaded = true;
       } catch (err) {
+        this.docsUnreachable = isUnreachable(err);
         // The sources card's own words for the same service (UX walk AA3).
-        this.docsError = 'Failed to load documents: ' + (err.response?.data?.detail || 'the advisor service did not answer');
+        this.docsError = this.docsUnreachable
+          ? null
+          : 'Failed to load documents: ' + (err.response?.data?.detail || 'the advisor service did not answer');
       }
       this.docsLoading = false;
     },
@@ -343,9 +397,23 @@ export default {
       this.fetchDocuments();
     },
 
+    // The banner's one Retry: both reads get another try (#12878). It reads
+    // "Retrying…" and is disabled until both have answered or failed, and
+    // the banner keeps the name of a read that fails again (§3.188
+    // Decision 1). The banner does not flicker away while they are in flight.
+    async retryAll() {
+      if (this.retrying) return;
+      this.retrying = true;
+      try {
+        await Promise.all([this.fetchSources(), this.fetchDocuments()]);
+      } finally {
+        this.retrying = false;
+      }
+    },
+
     async askQuestion() {
       const q = this.question.trim();
-      if (!q || this.querying) return;
+      if (!q || this.querying || this.serviceUnreachable) return;
 
       this.messages.push({ role: 'user', text: q });
       this.question = '';
@@ -410,7 +478,7 @@ export default {
     },
 
     async uploadDocuments() {
-      if (this.selectedFiles.length === 0 || !this.uploadDomain) return;
+      if (this.selectedFiles.length === 0 || !this.uploadDomain || this.serviceUnreachable) return;
       this.uploading = true;
       this.uploadMessage = null;
 
@@ -513,6 +581,52 @@ export default {
   flex-direction: column;
   align-items: flex-start;
   gap: var(--space-sm);
+}
+
+/* The service-down banner, the same shape as Voice Commander's and System
+   Health's (system_3 #11006, #12878). */
+.status-banner {
+  display: flex;
+  align-items: center;
+  gap: var(--space-sm);
+  padding: var(--space-sm) var(--space-xl);
+  border-radius: var(--radius-lg);
+  margin-bottom: var(--space-lg);
+  font-weight: 600;
+  flex-wrap: wrap;
+}
+
+.status-banner.degraded {
+  background-color: var(--surface-elevated);
+  background-image: linear-gradient(var(--feedback-warning-bg), var(--feedback-warning-bg));
+  border: 2px solid var(--feedback-warning);
+  color: var(--feedback-warning-text);
+}
+
+.status-label {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.status-dot {
+  flex-shrink: 0;
+  width: 12px;
+  height: 12px;
+  border-radius: var(--radius-full);
+  display: inline-block;
+}
+
+.status-dot.degraded {
+  background-color: var(--feedback-warning-text);
+}
+
+/* Why a control is held back, under it, in the card's muted ink (as Voice
+   Commander's Start Recording says it, #11006). */
+.held-back,
+.stale-line {
+  color: var(--text-muted);
+  font-size: var(--text-sm);
+  margin: var(--space-sm) 0 0;
 }
 
 /* Sources Card */
@@ -837,10 +951,13 @@ export default {
 }
 
 /* Upload Form */
-.upload-section {
-  margin-bottom: var(--space-lg);
-  padding-bottom: var(--space-lg);
-  border-bottom: 1px solid rgba(255, 255, 255, 0.1);
+/* The rule between the upload form and the documents list belongs to the
+   list, so a list left out while its read goes unanswered takes it along
+   instead of leaving a line under nothing (#12878). */
+.docs-list-section {
+  margin-top: var(--space-lg);
+  padding-top: var(--space-lg);
+  border-top: 1px solid rgba(255, 255, 255, 0.1);
 }
 
 .upload-form {

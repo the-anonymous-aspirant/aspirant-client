@@ -10,10 +10,17 @@ import { seedAdminSession, dismissMobileSidebarIfPresent } from './helpers/mockB
  * button.
  *
  * Fixed shape: one line at the top, in words, with a retry, when the service
- * does not answer; the affected cards read "Not loaded"; no raw object or
- * transport string ever reaches the page; Start Recording is held back and
- * says so; Process Transcriptions names what it does and lives in the
- * Messages card.
+ * does not answer; no raw object or transport string ever reaches the page;
+ * Start Recording is held back and says so; Process Transcriptions names what
+ * it does and lives in the Messages card.
+ *
+ * UX walk AA-2 (system_3 #12878): the four "Not loaded" cards kept their
+ * controls (Process Transcriptions, the Filters card) on offer into the dead
+ * service. Now a card whose read never answered is not drawn, the banner's
+ * sentence already names it, and Process Transcriptions is held back with its
+ * reason while the messages or tasks read goes unanswered. A card that had
+ * loaded keeps its data through a failed re-read and says so, and Retry is
+ * busy while it re-reads (design conventions §3.188).
  */
 
 const gatewayError = (route: Route) =>
@@ -33,13 +40,21 @@ const VOCABULARY = { grammar: 'COMMAND <op> <table>', operations: ['create'], pr
 
 type Answer = 'ok' | 502;
 
+type State = { messages: Answer; tasks: Answer; notes: Answer; vocabulary: Answer; gate: Promise<void> | null };
+
 async function open(page: Page, answers: { messages?: Answer; tasks?: Answer; notes?: Answer; vocabulary?: Answer }) {
-  const state = { messages: 'ok', tasks: 'ok', notes: 'ok', vocabulary: 'ok', ...answers } as Record<string, Answer>;
+  // Flip a field to change what the next read of that section gets; set
+  // `gate` to hold every answer until it resolves.
+  const state: State = { messages: 'ok', tasks: 'ok', notes: 'ok', vocabulary: 'ok', gate: null, ...answers };
+  const answer = (key: 'messages' | 'tasks' | 'notes' | 'vocabulary', body: unknown) => async (route: Route) => {
+    if (state.gate) await state.gate;
+    return state[key] === 'ok' ? ok(body)(route) : gatewayError(route);
+  };
   await page.route(/\/api\//, (route) => route.fulfill({ status: 404, contentType: 'application/json', body: '{"error":{"code":"not_found","message":"not stubbed"}}' }));
-  await page.route(/\/api\/voice-messages$/, (route) => (state.messages === 'ok' ? ok(MESSAGES)(route) : gatewayError(route)));
-  await page.route(/\/api\/commander\/tasks/, (route) => (state.tasks === 'ok' ? ok(TASKS)(route) : gatewayError(route)));
-  await page.route(/\/api\/commander\/notes/, (route) => (state.notes === 'ok' ? ok(NOTES)(route) : gatewayError(route)));
-  await page.route(/\/api\/commander\/vocabulary/, (route) => (state.vocabulary === 'ok' ? ok(VOCABULARY)(route) : gatewayError(route)));
+  await page.route(/\/api\/voice-messages$/, answer('messages', MESSAGES));
+  await page.route(/\/api\/commander\/tasks/, answer('tasks', TASKS));
+  await page.route(/\/api\/commander\/notes/, answer('notes', NOTES));
+  await page.route(/\/api\/commander\/vocabulary/, answer('vocabulary', VOCABULARY));
   await seedAdminSession(page);
   await page.goto('/admin/voice-commander');
   await dismissMobileSidebarIfPresent(page);
@@ -51,7 +66,7 @@ const noSideways = (page: Page) =>
 
 for (const theme of ['light', 'dark'] as const) {
   for (const width of [390, 1440]) {
-    test(`service fully down: one banner, four "Not loaded" cards, no raw object (${theme}, ${width}px)`, async ({ page }) => {
+    test(`service fully down: one banner, no card that needs the service, no raw object (${theme}, ${width}px)`, async ({ page }) => {
       await page.addInitScript((t) => localStorage.setItem('theme', t), theme);
       await page.setViewportSize({ width, height: width === 390 ? 844 : 900 });
       await open(page, { messages: 502, tasks: 502, notes: 502, vocabulary: 502 });
@@ -64,10 +79,13 @@ for (const theme of ['light', 'dark'] as const) {
       const box = (await banner.boundingBox())!;
       expect(box.y + box.height).toBeLessThanOrEqual(page.viewportSize()!.height);
 
-      await expect(page.locator('[data-test="messages-not-loaded"]')).toHaveText('Not loaded');
-      await expect(page.locator('[data-test="tasks-not-loaded"]')).toHaveText('Not loaded');
-      await expect(page.locator('[data-test="notes-not-loaded"]')).toHaveText('Not loaded');
-      await expect(page.locator('[data-test="vocabulary-not-loaded"]')).toHaveText('Not loaded');
+      // The cards collapse into the banner's sentence: none is drawn, so none
+      // of their controls is on offer.
+      for (const card of ['messages-card', 'filter-card', 'tasks-card', 'notes-card', 'vocabulary-card']) {
+        await expect(page.locator(`[data-test="${card}"]`), card).toHaveCount(0);
+      }
+      await expect(page.getByText('Not loaded')).toHaveCount(0);
+      await expect(page.getByRole('button', { name: 'Process Transcriptions' })).toHaveCount(0);
 
       await expect(page.getByText('[object Object]')).toHaveCount(0);
       await expect(page.getByText('undefined', { exact: false })).toHaveCount(0);
@@ -76,10 +94,6 @@ for (const theme of ['light', 'dark'] as const) {
       const startButton = page.getByRole('button', { name: 'Start Recording' });
       await expect(startButton).toBeDisabled();
       await expect(page.locator('.record-destination')).toContainText('held back');
-
-      // Process Transcriptions names what it does and left the Filters card.
-      await expect(page.locator('.filter-card').getByRole('button')).toHaveCount(0);
-      await expect(page.locator('.messages-card').getByRole('button', { name: 'Process Transcriptions' })).toBeVisible();
 
       expect(await noSideways(page)).toBeLessThanOrEqual(0);
     });
@@ -92,9 +106,8 @@ test('only vocabulary down: the banner names it, the other three cards show thei
   const banner = page.locator('[data-test="service-banner"]');
   await expect(banner).toContainText('Vocabulary could not be read — the voice commander service is not responding.');
   await expect(banner.getByRole('button', { name: 'Retry' })).toBeVisible();
-  await expect(page.locator('[data-test="vocabulary-not-loaded"]')).toHaveText('Not loaded');
+  await expect(page.locator('[data-test="vocabulary-card"]')).toHaveCount(0);
 
-  await expect(page.locator('[data-test="messages-not-loaded"]')).toHaveCount(0);
   await expect(page.locator('.messages-table')).toBeVisible();
   await expect(page.locator('.tasks-table')).toBeVisible();
   await expect(page.locator('.notes-list')).toBeVisible();
@@ -102,6 +115,80 @@ test('only vocabulary down: the banner names it, the other three cards show thei
   // Recording is unaffected: the messages read (what recording depends on) is fine.
   await expect(page.getByRole('button', { name: 'Start Recording' })).toBeEnabled();
   await expect(page.locator('.record-destination')).toContainText('go to the voice commander');
+
+  // Processing posts /api/commander/process and reports on the Tasks card,
+  // so it waits only on messages and tasks (design c82133 on #12878).
+  await expect(page.locator('[data-test="process-transcriptions"]')).toBeEnabled();
+  await expect(page.locator('[data-test="process-held-back"]')).toHaveCount(0);
+});
+
+test('only tasks down: the Tasks card and the Filters card that filters it are not drawn', async ({ page }) => {
+  await open(page, { tasks: 502 });
+
+  await expect(page.locator('[data-test="service-banner"]')).toContainText('Tasks could not be read — the voice commander service is not responding.');
+  await expect(page.locator('[data-test="tasks-card"]')).toHaveCount(0);
+  await expect(page.locator('[data-test="filter-card"]')).toHaveCount(0);
+  await expect(page.locator('.messages-table')).toBeVisible();
+  await expect(page.locator('.notes-list')).toBeVisible();
+  await expect(page.locator('[data-test="process-transcriptions"]')).toBeDisabled();
+  await expect(page.locator('[data-test="process-held-back"]')).toHaveText('Processing is held back until the voice commander responds.');
+});
+
+test('only messages down: Recording and Processing are both held back', async ({ page }) => {
+  await open(page, { messages: 502 });
+  await expect(page.locator('[data-test="service-banner"]')).toContainText('Messages could not be read — the voice commander service is not responding.');
+  await expect(page.locator('[data-test="messages-card"]')).toHaveCount(0);
+  await expect(page.getByRole('button', { name: 'Start Recording' })).toBeDisabled();
+  await expect(page.locator('[data-test="process-transcriptions"]')).toHaveCount(0);
+  await expect(page.locator('.tasks-table')).toBeVisible();
+});
+
+// §3.188 Decision 2 (design c82133 on #12878): a card that had loaded keeps
+// its data through a failed re-read, says so on the card, and the banner names it.
+test('a loaded card whose re-read fails keeps its data, says so, and is named in the banner', async ({ page }) => {
+  const state = await open(page, {});
+  await expect(page.locator('.tasks-table')).toContainText('buy milk');
+  state.tasks = 502;
+  const status = page.getByRole('combobox', { name: 'Status' }).first();
+  await status.click();
+  const listbox = page.getByRole('listbox').first();
+  await expect(listbox).toBeVisible();
+  await listbox.getByRole('option', { name: 'Open', exact: true }).first().click();
+
+  await expect(page.locator('[data-test="service-banner"]')).toContainText('Tasks could not be read — the voice commander service is not responding.');
+  await expect(page.locator('[data-test="tasks-card"]')).toBeVisible();
+  await expect(page.locator('[data-test="tasks-stale"]')).toHaveText('Tasks could not be refreshed.');
+  await expect(page.locator('.tasks-table')).toContainText('buy milk');
+  await expect(page.locator('[data-test="filter-card"]')).toBeVisible();
+  await expect(page.locator('[data-test="process-transcriptions"]')).toBeDisabled();
+
+  state.tasks = 'ok';
+  await page.locator('[data-test="service-banner-retry"]').click();
+  await expect(page.locator('[data-test="service-banner"]')).toHaveCount(0);
+  await expect(page.locator('[data-test="tasks-stale"]')).toHaveCount(0);
+  await expect(page.locator('[data-test="process-transcriptions"]')).toBeEnabled();
+});
+
+// §3.188 Decision 1: Retry is busy while its re-reads are in flight, and a
+// read that fails again keeps its name in the banner.
+test('Retry reads "Retrying…" and is disabled while it re-reads; a read that fails again stays named', async ({ page }) => {
+  const state = await open(page, { tasks: 502, notes: 502 });
+  const banner = page.locator('[data-test="service-banner"]');
+  await expect(banner).toContainText('Tasks and notes could not be read');
+  let release!: () => void;
+  state.gate = new Promise<void>((r) => { release = r; });
+  state.tasks = 'ok';
+  await page.locator('[data-test="service-banner-retry"]').click();
+  const retry = page.locator('[data-test="service-banner-retry"]');
+  await expect(retry).toHaveText('Retrying…');
+  await expect(retry).toBeDisabled();
+  await expect(banner).toContainText('Tasks and notes could not be read');
+  release();
+  state.gate = null;
+  await expect(retry).toHaveText('Retry');
+  await expect(retry).toBeEnabled();
+  await expect(banner).toContainText('Notes could not be read — the voice commander service is not responding.');
+  await expect(page.locator('[data-test="tasks-card"]')).toBeVisible();
 });
 
 test('Retry re-reads every section, and the banner clears once they answer', async ({ page }) => {
@@ -115,10 +202,14 @@ test('Retry re-reads every section, and the banner clears once they answer', asy
   await expect(page.getByText('COMMAND <op> <table>')).toBeVisible();
 });
 
-test('every read answers: no banner, no "Not loaded", normal page', async ({ page }) => {
+test('every read answers: no banner, every card drawn, nothing held back', async ({ page }) => {
   await open(page, {});
   await expect(page.locator('[data-test="service-banner"]')).toHaveCount(0);
-  await expect(page.locator('.not-loaded-text')).toHaveCount(0);
+  for (const card of ['messages-card', 'filter-card', 'tasks-card', 'notes-card', 'vocabulary-card']) {
+    await expect(page.locator(`[data-test="${card}"]`), card).toBeVisible();
+  }
+  await expect(page.locator('[data-test="process-transcriptions"]')).toBeEnabled();
+  await expect(page.locator('[data-test="process-held-back"]')).toHaveCount(0);
   await expect(page.getByRole('button', { name: 'Start Recording' })).toBeEnabled();
   await expect(page.locator('.record-destination')).toContainText('go to the voice commander');
 });

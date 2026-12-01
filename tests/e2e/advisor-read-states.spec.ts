@@ -6,7 +6,13 @@ import { dismissMobileSidebarIfPresent } from './helpers/mockBackend';
  *  D9). Before, a failed documents read showed "No documents uploaded yet."
  *  and in the light theme the upload labels, the question hint and the empty
  *  line took the page's dark ink on the dark card. Every /api call is answered
- *  here; a catch-all /api/ is registered first. */
+ *  here; a catch-all /api/ is registered first.
+ *
+ *  UX walk AA-2 (system_3 #12878): with the service not answering (no reply,
+ *  or a 5xx) the question box, Send and the whole Upload form stayed live.
+ *  That state is now one banner with Retry, no card that needs the service,
+ *  and every control held back with its reason. A 4xx is not "down" and keeps
+ *  its card's own line, which the #11005 cases below now use. */
 
 const json = (route: Route, status: number, body: unknown) =>
   route.fulfill({ status, contentType: 'application/json', body: JSON.stringify(body) });
@@ -62,9 +68,10 @@ async function contrastRatio(locator: Locator): Promise<number> {
 }
 
 test.describe('#11005 a failed documents read is not an empty list', () => {
-  test('a 502 says so in the sources card\'s words, with no empty line, and Try again recovers', async ({ page }) => {
-    await open(page, [{ status: 502 }, { status: 200, body: [{ id: 1, filename: 'contract.pdf', domain: 'legal', access_level: 'admin', chunk_count: 4 }] }]);
-    await expect(failed(page)).toContainText('Failed to load documents: the advisor service did not answer');
+  test('a refused read says so in the sources card\'s words, with no empty line, and Try again recovers', async ({ page }) => {
+    await open(page, [{ status: 403, body: { detail: 'not allowed' } }, { status: 200, body: [{ id: 1, filename: 'contract.pdf', domain: 'legal', access_level: 'admin', chunk_count: 4 }] }]);
+    await expect(failed(page)).toContainText('Failed to load documents: not allowed');
+    await expect(page.locator('[data-test="advisor-service-banner"]')).toHaveCount(0);
     await expect(empty(page)).toHaveCount(0);
     await expect(page.getByText('No documents uploaded yet.')).toHaveCount(0);
     await page.locator('[data-test="advisor-docs-retry"]').click();
@@ -80,8 +87,8 @@ test.describe('#11005 a failed documents read is not an empty list', () => {
 
   test('a failed sources read offers a retry too', async ({ page }) => {
     let first = true;
-    await open(page, [{ status: 200, body: [] }], { status: 502, body: {} });
-    await expect(page.locator('[data-test="advisor-sources-failed"]')).toContainText('Failed to load sources: the advisor service did not answer');
+    await open(page, [{ status: 200, body: [] }], { status: 403, body: { detail: 'not allowed' } });
+    await expect(page.locator('[data-test="advisor-sources-failed"]')).toContainText('Failed to load sources: not allowed');
     await page.unroute(/\/api\/advisor\/sources/);
     await page.route(/\/api\/advisor\/sources/, (r) => {
       first = false;
@@ -90,6 +97,149 @@ test.describe('#11005 a failed documents read is not an empty list', () => {
     await page.locator('[data-test="advisor-sources-retry"]').click();
     await expect(page.locator('.sources-stats')).toContainText('1 documents');
     expect(first).toBe(false);
+  });
+});
+
+test.describe('#12878 the advisor not answering holds back what needs it', () => {
+  const banner = (page: Page) => page.locator('[data-test="advisor-service-banner"]');
+
+  test('both reads 502: one banner with Retry, no card that needs the service, every control held back', async ({ page }) => {
+    await open(page, [{ status: 502 }], { status: 502, body: {} });
+    await expect(banner(page).locator('.status-label')).toHaveText('The advisor service is not responding.');
+    await expect(banner(page).getByRole('button', { name: 'Retry' })).toBeVisible();
+
+    await expect(page.locator('[data-test="advisor-sources-card"]')).toHaveCount(0);
+    await expect(page.locator('[data-test="advisor-docs-section"]')).toHaveCount(0);
+    await expect(page.locator('[data-test="advisor-sources-failed"]')).toHaveCount(0);
+    await expect(failed(page)).toHaveCount(0);
+
+    await expect(page.locator('.chat-input textarea')).toBeDisabled();
+    await expect(page.getByRole('button', { name: 'Send' })).toBeDisabled();
+    await expect(page.locator('[data-test="advisor-question-held-back"]')).toHaveText('Questions are held back until the advisor responds.');
+
+    await expect(page.locator('[data-test="advisor-choose-files"]')).toBeDisabled();
+    await expect(page.locator('[data-test="advisor-file-input"]')).toBeDisabled();
+    await expect(page.locator('.btn-upload')).toBeDisabled();
+    await expect(page.locator('[data-test="advisor-upload-held-back"]')).toHaveText('Uploads are held back until the advisor responds.');
+  });
+
+  // The card that is left out is named in the banner, so the failure is
+  // folded, never hidden (D2; design ack c82105 on #12878).
+  test('only the documents read 502: the banner names the documents, and the sources still show', async ({ page }) => {
+    await open(page, [{ status: 502 }]);
+    await expect(banner(page).locator('.status-label')).toHaveText('Documents could not be read — the advisor service is not responding.');
+    await expect(page.locator('.sources-stats')).toContainText('1 documents');
+    await expect(page.locator('[data-test="advisor-docs-section"]')).toHaveCount(0);
+    await expect(page.getByRole('button', { name: 'Send' })).toBeDisabled();
+  });
+
+  test('only the sources read 502: the banner names the sources, and the documents still show', async ({ page }) => {
+    await open(page, [{ status: 200, body: [{ id: 1, filename: 'contract.pdf', domain: 'legal', access_level: 'admin', chunk_count: 4 }] }], { status: 502, body: {} });
+    await expect(banner(page).locator('.status-label')).toHaveText('Sources could not be read — the advisor service is not responding.');
+    await expect(page.locator('[data-test="advisor-sources-card"]')).toHaveCount(0);
+    await expect(page.locator('.doc-row')).toContainText('contract.pdf');
+    await expect(page.getByRole('button', { name: 'Send' })).toBeDisabled();
+  });
+
+  // D13: nothing the operator entered is lost. The page is up, a refused
+  // documents read shows its card's line, the operator fills both forms, then
+  // that card's Try again finds the service down, and the banner's Retry finds
+  // it back.
+  test('a typed question, the chosen file, Domain and Access survive a down-and-Retry cycle', async ({ page }) => {
+    await open(page, [{ status: 403, body: { detail: 'not allowed' } }]);
+    const box = page.locator('.chat-input textarea');
+    const chosen = page.locator('[data-test="advisor-chosen-files"]');
+    const domain = page.getByRole('combobox', { name: 'Domain' }).first();
+    const access = page.getByRole('combobox', { name: 'Access Level' }).first();
+    const pick = async (trigger: Locator, option: string) => {
+      await trigger.click();
+      const listbox = page.getByRole('listbox').first();
+      await expect(listbox).toBeVisible();
+      await listbox.getByRole('option', { name: option, exact: true }).first().click();
+      await expect(listbox).toBeHidden();
+    };
+
+    await box.fill('what does the lease say about notice');
+    const chooser = page.waitForEvent('filechooser');
+    await page.locator('[data-test="advisor-choose-files"]').click();
+    await (await chooser).setFiles([{ name: 'lease.pdf', mimeType: 'application/pdf', buffer: Buffer.from('%PDF-1.4') }]);
+    await pick(domain, 'Legal');
+    await pick(access, 'Family');
+    await expect(page.locator('.btn-upload')).toBeEnabled();
+
+    await page.unroute(/\/api\/advisor\/documents/);
+    await page.route(/\/api\/advisor\/documents/, (r) => json(r, 502, {}));
+    await page.locator('[data-test="advisor-docs-retry"]').click();
+    await expect(banner(page)).toBeVisible();
+    await expect(box).toBeDisabled();
+    await expect(box).toHaveValue('what does the lease say about notice');
+    await expect(chosen).toHaveText('lease.pdf');
+    await expect(page.locator('.btn-upload')).toBeDisabled();
+
+    await page.unroute(/\/api\/advisor\/documents/);
+    await page.route(/\/api\/advisor\/documents/, (r) => json(r, 200, []));
+    await banner(page).getByRole('button', { name: 'Retry' }).click();
+    await expect(banner(page)).toHaveCount(0);
+    await expect(box).toBeEnabled();
+    await expect(box).toHaveValue('what does the lease say about notice');
+    await expect(page.getByRole('button', { name: 'Send' })).toBeEnabled();
+    await expect(chosen).toHaveText('lease.pdf');
+    await expect(domain).toContainText('Legal');
+    await expect(access).toContainText('Family');
+    await expect(page.locator('.btn-upload')).toBeEnabled();
+  });
+
+  // §3.188 Decision 2: a list that had loaded keeps its rows through a failed
+  // re-read, says so, and the banner names it.
+  test('loaded documents whose re-read fails keep their rows, say so, and are named in the banner', async ({ page }) => {
+    await open(page, [{ status: 200, body: [{ id: 1, filename: 'contract.pdf', domain: 'legal', access_level: 'admin', chunk_count: 4 }] }, { status: 502 }], { status: 502, body: {} });
+    await expect(banner(page).locator('.status-label')).toHaveText('Sources could not be read — the advisor service is not responding.');
+    await expect(page.locator('.doc-row')).toContainText('contract.pdf');
+    await banner(page).getByRole('button', { name: 'Retry' }).click();
+    await expect(banner(page).locator('.status-label')).toHaveText('The advisor service is not responding.');
+    await expect(page.locator('[data-test="advisor-docs-section"]')).toBeVisible();
+    await expect(page.locator('[data-test="advisor-docs-stale"]')).toHaveText('Documents could not be refreshed.');
+    await expect(page.locator('.doc-row')).toContainText('contract.pdf');
+    await expect(failed(page)).toHaveCount(0);
+  });
+
+  // §3.188 Decision 1: Retry is busy while it re-reads.
+  test('Retry reads "Retrying…" and is disabled until its re-reads answer', async ({ page }) => {
+    await open(page, [{ status: 502 }]);
+    let release!: () => void;
+    const gate = new Promise<void>((r) => { release = r; });
+    await page.unroute(/\/api\/advisor\/documents/);
+    await page.route(/\/api\/advisor\/documents/, async (r) => { await gate; return json(r, 200, []); });
+    const retry = page.locator('[data-test="advisor-service-retry"]');
+    await retry.click();
+    await expect(retry).toHaveText('Retrying…');
+    await expect(retry).toBeDisabled();
+    await expect(banner(page)).toBeVisible();
+    release();
+    await expect(banner(page)).toHaveCount(0);
+    await expect(page.locator('.chat-input textarea')).toBeEnabled();
+  });
+
+  test('Retry re-reads both, and the page comes back once they answer', async ({ page }) => {
+    await open(page, [{ status: 502 }, { status: 200, body: [{ id: 1, filename: 'contract.pdf', domain: 'legal', access_level: 'admin', chunk_count: 4 }] }], { status: 502, body: {} });
+    await expect(banner(page)).toBeVisible();
+    await page.unroute(/\/api\/advisor\/sources/);
+    await page.route(/\/api\/advisor\/sources/, (r) => json(r, 200, SOURCES));
+    await banner(page).getByRole('button', { name: 'Retry' }).click();
+    await expect(banner(page)).toHaveCount(0);
+    await expect(page.locator('.sources-stats')).toContainText('1 documents');
+    await expect(page.locator('.doc-row')).toContainText('contract.pdf');
+    await expect(page.locator('.chat-input textarea')).toBeEnabled();
+    await expect(page.locator('[data-test="advisor-question-held-back"]')).toHaveCount(0);
+    await expect(page.locator('[data-test="advisor-upload-held-back"]')).toHaveCount(0);
+  });
+
+  test('every read answers: no banner, nothing held back', async ({ page }) => {
+    await open(page, [{ status: 200, body: [] }]);
+    await expect(banner(page)).toHaveCount(0);
+    await expect(page.locator('.chat-input textarea')).toBeEnabled();
+    await expect(page.locator('[data-test="advisor-choose-files"]')).toBeEnabled();
+    await expect(page.locator('.held-back')).toHaveCount(0);
   });
 });
 
@@ -109,8 +259,15 @@ for (const scheme of ['light', 'dark'] as const) {
     });
 
     test('the failed line reads at AA on its card', async ({ page }) => {
-      await open(page, [{ status: 502 }]);
+      await open(page, [{ status: 403, body: { detail: 'not allowed' } }]);
       expect(await contrastRatio(failed(page).locator('.error-text')), 'failed line').toBeGreaterThanOrEqual(4.5);
+    });
+
+    test('the down banner and both held-back lines read at AA', async ({ page }) => {
+      await open(page, [{ status: 502 }], { status: 502, body: {} });
+      expect(await contrastRatio(page.locator('[data-test="advisor-service-banner"] .status-label')), 'banner').toBeGreaterThanOrEqual(4.5);
+      expect(await contrastRatio(page.locator('[data-test="advisor-question-held-back"]')), 'question held back').toBeGreaterThanOrEqual(4.5);
+      expect(await contrastRatio(page.locator('[data-test="advisor-upload-held-back"]')), 'upload held back').toBeGreaterThanOrEqual(4.5);
     });
   });
 }
