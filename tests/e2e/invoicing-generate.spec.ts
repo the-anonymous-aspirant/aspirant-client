@@ -1691,7 +1691,7 @@ test.describe('#12279 Invoices on a phone: the first screen and the selection', 
     await expect(namesLine(page)).toHaveCount(0);
     await door(page).click();
     await expect(page.getByRole('combobox', { name: 'Status' })).toBeHidden();
-    await expect(namesLine(page)).toHaveText('Status: Issued · Issued from 2026-11-01');
+    await expect(namesLine(page)).toHaveText('Status: Issued · Issued from 1 Nov 2026');
     // Closed, the filters still filter: the last read sent both, and the
     // draft is gone from the list. (This file's fake filters by status and
     // search, not by date, so the date is read off the request.)

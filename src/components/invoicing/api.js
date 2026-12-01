@@ -4,6 +4,7 @@
 // wrappers only move data; they never decide.
 
 import axios from 'axios';
+import { formatBerlinDay, writtenBerlinDay } from './days.js';
 
 const base = '/api/invoicing';
 
@@ -255,10 +256,11 @@ export function countPrior(rows) {
 
 // The sentence after a failed import file's message, only when the server
 // kept a copy of it and says until when (design_agent c65231 on system_3
-// #10536, #10567). The date is zir calendar day in the payments list's
-// spelling. No date, no sentence: it never claims a copy that doesn't exist.
+// #10536, #10567). The date is zir calendar day, written as every day on
+// screen is (#12290). No date, no sentence: it never claims a copy that
+// doesn't exist.
 export function copyKeptSentence(copyExpiresAt) {
-  const day = formatBerlinDay(copyExpiresAt);
+  const day = writtenBerlinDay(copyExpiresAt);
   // The clause on who can open it was the operator's yes (c66369 on system_3
   // #9656) to security's optional point (c66341), #10672.
   return day ? `A copy is kept until ${day} so this can be fixed; only the administrator can open it.` : '';
@@ -276,22 +278,9 @@ export function formatMoney(cents, currency = 'EUR') {
   }
 }
 
-// Dates arrive as ISO timestamps at UTC midnight for a calendar day; show the
-// day itself, not a local-time shift of it.
-export function formatDay(iso) {
-  if (!iso) return '';
-  return String(iso).slice(0, 10);
-}
-
-// The calendar day of a moment in zir calendar (Berlin), in the app's ISO
-// day spelling: "2026-11-06" (system_3 #10003, design_agent c62046). sv-SE is
-// the locale whose date format is exactly YYYY-MM-DD.
-export function formatBerlinDay(iso) {
-  if (!iso) return '';
-  const d = new Date(iso);
-  if (Number.isNaN(d.getTime())) return '';
-  return new Intl.DateTimeFormat('sv-SE', { timeZone: 'Europe/Berlin', year: 'numeric', month: '2-digit', day: '2-digit' }).format(d);
-}
+// The day helpers live in days.js, which a spec can load on its own
+// (system_3 #12290); every panel keeps importing them from here.
+export { MONTHS_SHORT, formatDay, formatBerlinDay, writtenDay, writtenBerlinDay } from './days.js';
 
 // The month a moment falls in, in zir calendar (Berlin): "2026-07". The
 // charts' current month, the one they call "so far", is this month, not the

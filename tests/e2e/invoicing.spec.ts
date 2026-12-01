@@ -499,7 +499,7 @@ test.describe('#8367 Invoices app — profile, clients, import, categorisation',
     const error = page.locator('[data-test="import-error"]');
     await input.setInputFiles(csvFile);
     await expect(error).toHaveText(
-      "PayPal file: this is not PayPal's activity export. Choose the CSV or Excel export from PayPal's activity download. A copy is kept until 2026-11-19 so this can be fixed; only the administrator can open it.",
+      "PayPal file: this is not PayPal's activity export. Choose the CSV or Excel export from PayPal's activity download. A copy is kept until 19 Nov 2026 so this can be fixed; only the administrator can open it.",
     );
 
     await input.setInputFiles(csvFile);
@@ -514,7 +514,7 @@ test.describe('#8367 Invoices app — profile, clients, import, categorisation',
     await expect(copyLine).toHaveCount(0);
 
     await input.setInputFiles(csvFile);
-    await expect(copyLine).toHaveText('A copy is kept until 2026-11-18 so this can be fixed; only the administrator can open it.');
+    await expect(copyLine).toHaveText('A copy is kept until 18 Nov 2026 so this can be fixed; only the administrator can open it.');
   });
 
   test('an ambiguous-date file asks which order, then re-uploads with date_order', async ({ page }) => {
@@ -795,7 +795,7 @@ test.describe('#9873 Payments: PayPal Excel, set the category of several at once
 
     const alert = page.locator('[data-test="bulk-error"]');
     await expect(alert).toHaveAttribute('role', 'alert');
-    await expect(alert).toHaveText('1 of 3 kept its category: 2026-07-20 €50.00 (on an issued invoice; cancel it first).');
+    await expect(alert).toHaveText('1 of 3 kept its category: 20 Jul 2026 €50.00 (on an issued invoice; cancel it first).');
     await expect(page.getByRole('checkbox', { name: 'Select TX2' })).toBeChecked();
     await expect(page.getByRole('checkbox', { name: 'Select TX1' })).not.toBeChecked();
     await expect(page.getByRole('checkbox', { name: 'Select TX3' })).not.toBeChecked();
@@ -1018,7 +1018,7 @@ test.describe('#10438 PayPal import — outgoing payments reviewed as work expen
     await ppxRows(page).nth(0).locator('input[type="checkbox"]').check();
     await page.locator('[data-test="paypal-expenses-confirm"]').click();
     // The refused row named by its payee and day (system_3 #12300 ruling 3).
-    await expect(page.locator('[data-test="paypal-expenses-error"]')).toHaveText('Some Shop, 2026-07-21: this could not be imported.');
+    await expect(page.locator('[data-test="paypal-expenses-error"]')).toHaveText('Some Shop, 21 Jul 2026: this could not be imported.');
     await expect(ppxReview(page)).toBeVisible();
   });
 });

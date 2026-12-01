@@ -366,7 +366,7 @@
   import { loadDismissed, pairKey, reviewOf, reviewSentences, saveDismissed } from './clientReview.js';
   import { focusAfterRefusal } from './refusalFocus.js';
   import { refusalOf } from './refusals.js';
-  import { clientsCsvUrl, createClient, downloadBlob, errorOf, formatBerlinDay, formatDay, formatMoney, groupIban, listInvoices, listPayerCandidates, mailtoHref, payersSavedLine, safeSocialUrl, socialHandle, updateClient } from './api.js';
+  import { clientsCsvUrl, createClient, downloadBlob, errorOf, formatBerlinDay, formatDay, formatMoney, groupIban, listInvoices, listPayerCandidates, mailtoHref, payersSavedLine, safeSocialUrl, socialHandle, updateClient, writtenDay } from './api.js';
 
   // The longest book shown flat (§3.145 Decision 3, amended 2026-11-14).
   const FLAT_MAX = 10;
@@ -543,7 +543,8 @@
         const added = formatBerlinDay(c.created_at);
         const updated = formatBerlinDay(c.updated_at);
         if (!added) return '';
-        return updated && updated !== added ? `Added ${added} · updated ${updated}` : `Added ${added}`;
+        // Compared as stored days; written as every day on screen (#12290).
+        return updated && updated !== added ? `Added ${writtenDay(added)} · updated ${writtenDay(updated)}` : `Added ${writtenDay(added)}`;
       },
     },
     mounted() {
@@ -776,7 +777,8 @@
           const sums = {};
           for (const i of issued) sums[i.currency || 'EUR'] = (sums[i.currency || 'EUR'] || 0) + (Number(i.total_cents) || 0);
           const currencies = Object.keys(sums).sort((a, b) => (a === 'EUR' ? -1 : b === 'EUR' ? 1 : a.localeCompare(b)));
-          const last = issued.map((i) => formatDay(i.issue_date)).filter(Boolean).sort().pop() || '';
+          // The stored days sort; the last is written (#12290 review 1).
+          const last = writtenDay(issued.map((i) => formatDay(i.issue_date)).filter(Boolean).sort().pop());
           this.stats = { count: issued.length, totalLabel: currencies.map((c) => formatMoney(sums[c], c)).join(' + '), last };
           this.statsState = issued.length ? 'ready' : 'none';
         } catch {

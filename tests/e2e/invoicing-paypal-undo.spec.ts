@@ -100,10 +100,10 @@ test.describe('#12259 a later reversal or refund names the payment it takes back
     // Counted by payment: four lines, two payments.
     await expect(lead(page)).toHaveText('2 payments you already imported were refunded or reversed:');
     await expect(texts(page)).toHaveText([
-      '€120.00 from Mara Esempio, 2026-10-03, was refunded in full on 2026-11-12. The Book still counts it in full.',
-      '€120.00 from Mara Esempio, 2026-10-03, was reversed in full on 2026-11-12. The Book still counts it in full.',
-      '€30.00 of €80.00 from Luca Beispiel, 2026-10-20, was refunded on 2026-10-25. It is not in the Book.',
-      '€20.00 of €80.00 from Luca Beispiel, 2026-10-20, was reversed on 2026-10-28. It is not in the Book.',
+      '€120.00 from Mara Esempio, 3 Oct 2026, was refunded in full on 12 Nov 2026. The Book still counts it in full.',
+      '€120.00 from Mara Esempio, 3 Oct 2026, was reversed in full on 12 Nov 2026. The Book still counts it in full.',
+      '€30.00 of €80.00 from Luca Beispiel, 20 Oct 2026, was refunded on 25 Oct 2026. It is not in the Book.',
+      '€20.00 of €80.00 from Luca Beispiel, 20 Oct 2026, was reversed on 28 Oct 2026. It is not in the Book.',
     ]);
     // It advises nothing.
     for (const t of await texts(page).allTextContents()) expect(t).not.toMatch(/\b(remove|cancel|add)\b/i);
@@ -114,7 +114,7 @@ test.describe('#12259 a later reversal or refund names the payment it takes back
     await open(page, fake);
     await importFile(page);
     await expect(lead(page)).toHaveText('1 payment you already imported was refunded or reversed:');
-    const door = page.getByRole('button', { name: 'Open the payment of €120.00 from Mara Esempio on 2026-10-03' });
+    const door = page.getByRole('button', { name: 'Open the payment of €120.00 from Mara Esempio on 3 Oct 2026' });
     await expect(door).toHaveText('Open');
     await door.click();
     await expect(page.locator('[data-test="manual-form"]')).toBeVisible();
@@ -132,8 +132,8 @@ test.describe('#12259 a later reversal or refund names the payment it takes back
     await open(page, fake);
     await importFile(page);
     await expect(texts(page)).toHaveText([
-      '€350.00 from Galerie Nord, 2026-09-14, was refunded in full on 2026-11-12. The Book still counts it in full. It is on invoice 2026-012.',
-      '€120.00 from Mara Esempio, 2026-10-03, was reversed in full on 2026-11-12. The Book still counts it in full.',
+      '€350.00 from Galerie Nord, 14 Sep 2026, was refunded in full on 12 Nov 2026. The Book still counts it in full. It is on invoice 2026-012.',
+      '€120.00 from Mara Esempio, 3 Oct 2026, was reversed in full on 12 Nov 2026. The Book still counts it in full.',
     ]);
     await page.locator('[data-test="paypal-undone-line"][data-payment="2"] [data-test="paypal-undone-open"]').click();
     await expect(page.locator('[data-test="edit-issued-line"]')).toBeVisible();
@@ -174,7 +174,7 @@ test.describe('#12259 a later reversal or refund names the payment it takes back
     const fake: Fake = { undone: [undoneOf(p)], candidates: [], requests: [], payments: [p] };
     await open(page, fake);
     await importFile(page);
-    await expect(texts(page).first()).toContainText('from <b data-test="injected">Mara</b>, 2026-10-03,');
+    await expect(texts(page).first()).toContainText('from <b data-test="injected">Mara</b>, 3 Oct 2026,');
     await expect(page.locator('[data-test="injected"]')).toHaveCount(0);
   });
 

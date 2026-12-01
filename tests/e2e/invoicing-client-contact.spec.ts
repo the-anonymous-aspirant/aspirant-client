@@ -239,14 +239,14 @@ test.describe('#10003 Clients — phone and social links', () => {
     fake.clients.push({ id: 3, name: 'Late Example', address: '', email: '', paypal_email: '', notes: '', created_at: '2026-11-05T23:30:00Z', updated_at: '2026-11-05T23:45:00Z' });
     await open(page, fake);
     await openClientEdit(page, 1);
-    await expect(page.locator('[data-test="client-stamp"]')).toHaveText('Added 2026-11-05 · updated 2026-11-06');
+    await expect(page.locator('[data-test="client-stamp"]')).toHaveText('Added 5 Nov 2026 · updated 6 Nov 2026');
     await page.getByRole('button', { name: 'Cancel', exact: true }).click();
     // Updated the same day it was added: no "updated".
     await openClientEdit(page, 2);
-    await expect(page.locator('[data-test="client-stamp"]')).toHaveText('Added 2026-07-01');
+    await expect(page.locator('[data-test="client-stamp"]')).toHaveText('Added 1 Jul 2026');
     await page.getByRole('button', { name: 'Cancel', exact: true }).click();
     await openClientEdit(page, 3);
-    await expect(page.locator('[data-test="client-stamp"]')).toHaveText('Added 2026-11-06');
+    await expect(page.locator('[data-test="client-stamp"]')).toHaveText('Added 6 Nov 2026');
     await page.getByRole('button', { name: 'Cancel', exact: true }).click();
     // A new client has no times yet.
     await page.locator('[data-test="client-add"]').click();
@@ -398,7 +398,7 @@ test.describe("#10006 Clients — a client's figures", () => {
     await openClientEdit(page, 1);
     await expect(page.locator('[data-test="client-stats-count"]')).toHaveText('2');
     await expect(page.locator('[data-test="client-stats-total"]')).toHaveText('€470.00');
-    await expect(page.locator('[data-test="client-stats-last"]')).toHaveText('2026-09-21');
+    await expect(page.locator('[data-test="client-stats-last"]')).toHaveText('21 Sep 2026');
     await expect(page.locator('[data-test="client-stats"]')).toContainText('Issued invoices');
   });
 

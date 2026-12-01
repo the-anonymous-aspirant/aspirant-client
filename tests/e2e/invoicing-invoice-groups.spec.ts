@@ -280,12 +280,12 @@ test.describe('#11021 UX walk AM4: labelled dates and a draft named by its clien
     // status badge is still the only place that reads "Draft".
     await expect(draftRow).toContainText('Studio Erfunden');
     await expect(draftRow.getByText('Draft', { exact: true })).toHaveCount(1);
-    await expect(draftRow).toContainText('Work done 2026-08-01');
+    await expect(draftRow).toContainText('Work done 1 Aug 2026');
     await expect(draftRow).not.toContainText('Issued');
 
     const issuedRow = page.locator('[data-test="invoice-row"][data-invoice-id="7"]');
     await expect(issuedRow).toContainText('2026-007');
-    await expect(issuedRow).toContainText('Work done 2026-08-01 · Issued 2026-11-18');
+    await expect(issuedRow).toContainText('Work done 1 Aug 2026 · Issued 18 Nov 2026');
   });
 
   // #12280 amends this: a draft's Number cell reads "—" and its client is in

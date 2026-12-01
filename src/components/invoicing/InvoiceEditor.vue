@@ -11,14 +11,14 @@
       <template v-if="!isDraft">
         <dl class="facts">
           <div><dt>Invoice number</dt><dd data-test="invoice-number">{{ invoice.invoice_number }}</dd></div>
-          <div><dt class="fact-label">Issue date<AspLabelHint label="Issue date" :content="hints.issueDate" /></dt><dd data-test="invoice-issue-date">{{ formatDay(invoice.issue_date) }}</dd></div>
+          <div><dt class="fact-label">Issue date<AspLabelHint label="Issue date" :content="hints.issueDate" /></dt><dd data-test="invoice-issue-date">{{ writtenDay(invoice.issue_date) }}</dd></div>
           <div><dt>Status</dt><dd><AspBadge :status="invoice.status === 'cancelled' ? 'negative' : 'positive'" data-test="invoice-status">{{ statusLabel }}</AspBadge></dd></div>
           <div><dt>Client</dt><dd data-test="invoice-client">{{ clientName }}</dd></div>
           <div><dt class="fact-label">Service<AspLabelHint label="Service" :content="hints.serviceFrom" /></dt><dd>{{ serviceLabel }}</dd></div>
           <div><dt>Total</dt><dd>{{ formatMoney(invoice.total_cents, invoice.currency) }}</dd></div>
         </dl>
         <p v-if="invoice.status === 'cancelled'" class="statement" data-test="invoice-cancelled">
-          Cancelled on {{ formatBerlinDay(invoice.cancelled_at) }}: {{ invoice.cancel_reason }}
+          Cancelled on {{ writtenBerlinDay(invoice.cancelled_at) }}: {{ invoice.cancel_reason }}
         </p>
         <p v-else class="statement" data-test="invoice-readonly">
           An issued invoice can't be changed. To correct it, cancel it and issue a new one.
@@ -322,7 +322,9 @@
     deleteDraft,
     errorOf,
     formatBerlinDay,
+    writtenBerlinDay,
     formatDay,
+    writtenDay,
     formatMoney,
     getInvoice,
     invoicePdfUrl,
@@ -608,8 +610,8 @@
         return this.footerDifference ? 'Accept with this difference' : 'Accept';
       },
       serviceLabel() {
-        const from = formatDay(this.invoice.service_date_from);
-        const to = formatDay(this.invoice.service_date_to);
+        const from = writtenDay(this.invoice.service_date_from);
+        const to = writtenDay(this.invoice.service_date_to);
         return to && to !== from ? `${from} – ${to}` : from;
       },
       pdfUrl() {
@@ -678,7 +680,9 @@
     },
     methods: {
       formatBerlinDay,
+      writtenBerlinDay,
       formatDay,
+      writtenDay,
       formatMoney,
       paymentSummary,
       decimalFromMinor,
@@ -774,7 +778,7 @@
         const ref = shownReference(p);
         const where = SOURCE_LABELS[p.source];
         const named = ref ? ` (${where ? `${where} ${ref}` : ref})` : '';
-        return `${payer ? `${amount} from ${payer}` : amount}${named}, ${formatDay(p.paid_on)}`;
+        return `${payer ? `${amount} from ${payer}` : amount}${named}, ${writtenDay(p.paid_on)}`;
       },
       // The save before an issue, with the quantity bound in its own words.
       async saveDraft(id) {

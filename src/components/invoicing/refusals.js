@@ -7,6 +7,8 @@
 //
 // Pure JavaScript, with no Vue, so the contract spec can import it.
 
+import { writtenDay } from './days.js';
+
 // A refusal the client has no sentence for (#12300 review point 3).
 export const FALLBACK = 'This could not be saved.';
 
@@ -246,13 +248,14 @@ export const SENTENCES = {
 };
 
 // A review row as a refusal names it: its payer (or payee) and its day,
-// "Dragan Petrovic, 2026-08-20" (#12300 ruling 3). `rows` is what the
+// "Dragan Petrovic, 20 Aug 2026" (#12300 ruling 3; the day as #12290
+// writes it). `rows` is what the
 // confirm posted, in order; the server's `item` is 1-based into it.
 export function reviewRowName(rows, item, payerOf) {
   const row = item ? rows[item - 1] : null;
   if (!row) return '';
   const who = payerOf(row);
-  const day = String(row.paid_on || '').slice(0, 10);
+  const day = writtenDay(row.paid_on);
   return who && day ? `${who}, ${day}` : who || day;
 }
 

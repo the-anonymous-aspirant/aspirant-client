@@ -203,7 +203,7 @@ test.describe('#10695 Edit an expense, and name who was paid', () => {
     // (design_agent c66842, call 2).
     await expect(facts.locator('dt')).toHaveText(['Date paid', 'Amount', 'Paid to (from the bank)', 'Source']);
     await expect(facts.locator('dt', { hasText: 'Reference' })).toHaveCount(0);
-    await expect(facts.locator('dd')).toHaveText([/18 Oct 2026|2026-10-18/, '€42.00', 'Bahn Beispiel', 'N26']);
+    await expect(facts.locator('dd')).toHaveText(['18 Oct 2026', '€42.00', 'Bahn Beispiel', 'N26']);
     await expect(
       dialog.locator('[data-test="expense-date"], [data-test="expense-amount"], [data-test="expense-payee"], [data-test="expense-reference"]'),
     ).toHaveCount(0);
@@ -349,7 +349,7 @@ test.describe('#11567 an expense row\'s category is a select on its row', () => 
 
   test('a hand-entered row is named by its date and who and what; an imported one by its id', async ({ page }) => {
     await open(page, newFake());
-    await expect(page.getByRole('combobox', { name: 'Category for 2026-10-20 · Copyshop Esempio · Prints', exact: true })).toHaveCount(1);
+    await expect(page.getByRole('combobox', { name: 'Category for 20 Oct 2026 · Copyshop Esempio · Prints', exact: true })).toHaveCount(1);
     await expect(page.getByRole('combobox', { name: 'Category for N26-imp-e', exact: true })).toHaveCount(1);
   });
 

@@ -119,7 +119,7 @@
               variant="secondary"
               size="sm"
               data-test="paypal-undone-open"
-              :aria-label="`Open the payment of ${formatMoney(u.payment.gross_cents, u.payment.currency)}${u.payment.sender_name ? ` from ${u.payment.sender_name}` : ''} on ${formatDay(u.payment.paid_on)}`"
+              :aria-label="`Open the payment of ${formatMoney(u.payment.gross_cents, u.payment.currency)}${u.payment.sender_name ? ` from ${u.payment.sender_name}` : ''} on ${writtenDay(u.payment.paid_on)}`"
               @click="openEdit(undonePayment(u))"
               >Open</AspButton
             >
@@ -493,7 +493,7 @@
              screen reader and a keyboard reach it as the body button's
              name (#11661). -->
         <span class="card-line">
-          <span class="muted" data-test="row-date-line"><span class="nowrap">{{ formatDay(row.paid_on) }}</span> · <span data-test="row-source">{{ row.source }}</span></span>
+          <span class="muted" data-test="row-date-line"><span class="nowrap">{{ writtenDay(row.paid_on) }}</span> · <span data-test="row-source">{{ row.source }}</span></span>
           <span v-if="row.payment || row.expense" class="muted card-door" aria-hidden="true" data-test="card-door">Edit</span>
         </span>
         <span v-if="row.who && row.what" class="note" data-test="row-what">{{ row.what }}</span>
@@ -598,7 +598,7 @@
       <!-- The source is a fact about the row, on its muted date line
            (§3.143 Decision 3). -->
       <template #cell-paid_on="{ row }">
-        <span class="nowrap">{{ formatDay(row.paid_on) }}</span>
+        <span class="nowrap">{{ writtenDay(row.paid_on) }}</span>
         <span class="muted" data-test="row-source">{{ row.source }}</span>
       </template>
       <!-- The Book's line, "{who} · {what}", wrapping as the Book's does
@@ -783,7 +783,7 @@
     copyKeptSentence,
     countPrior,
     errorOf,
-    formatDay,
+    writtenDay,
     formatMoney,
     importPayPalCSV,
     listExpenseCategories,
@@ -830,7 +830,7 @@
   function reasonName(row) {
     const amount = `${row.direction === 'out' ? '-' : ''}${formatMoney(row.amount_cents, row.currency)}`;
     const name = String(row.who || row.what || '').trim();
-    if (!name) return `${amount} on ${formatDay(row.paid_on)}`;
+    if (!name) return `${amount} on ${writtenDay(row.paid_on)}`;
     const cut = name.length > REASON_NAME_MAX ? `${name.slice(0, REASON_NAME_MAX - 1).trimEnd()}\u2026` : name;
     return `${cut}, ${amount}`;
   }
@@ -838,7 +838,7 @@
   function bulkFailureLine(failed, total) {
     const k = failed.length;
     const head = `${k} of ${total} kept ${k === 1 ? 'its' : 'their'} category: `;
-    const name = (f) => `${formatDay(f.row.paid_on)} ${formatMoney(f.row.amount_cents, f.row.currency)}`;
+    const name = (f) => `${writtenDay(f.row.paid_on)} ${formatMoney(f.row.amount_cents, f.row.currency)}`;
     const shared = failed.every((f) => f.reason === failed[0].reason);
     if (shared) return `${head}${failed.map(name).join(', ')} (${failed[0].reason}).`;
     return `${head}${failed.map((f) => `${name(f)} (${f.reason})`).join(', ')}.`;
@@ -1723,7 +1723,7 @@
         this.removedDirection = direction;
         this.removedOpen = true;
       },
-      formatDay,
+      writtenDay,
       formatMoney,
       payersSavedLine,
       // The Book counts this row (bookSelection.js). Unread, no row is flagged.
@@ -1925,8 +1925,8 @@
         const verb = u.kind === 'refund' ? 'refunded' : 'reversed';
         const parts = [
           u.full
-            ? `${gross}${from}, ${formatDay(p.paid_on)}, was ${verb} in full on ${formatDay(u.paid_on)}.`
-            : `${formatMoney(u.amount_cents, p.currency)} of ${gross}${from}, ${formatDay(p.paid_on)}, was ${verb} on ${formatDay(u.paid_on)}.`,
+            ? `${gross}${from}, ${writtenDay(p.paid_on)}, was ${verb} in full on ${writtenDay(u.paid_on)}.`
+            : `${formatMoney(u.amount_cents, p.currency)} of ${gross}${from}, ${writtenDay(p.paid_on)}, was ${verb} on ${writtenDay(u.paid_on)}.`,
         ];
         // The panel's own Book test, on the payment as it is now: a category
         // changed since the import changes the sentence.
@@ -1965,7 +1965,7 @@
       // amount and who it went to.
       openReceipt(row) {
         this.receiptExpenseId = row.expense.id;
-        this.receiptExpenseLabel = `${formatDay(row.paid_on)} · ${formatMoney(row.amount_cents, row.currency)}${row.who ? ` · ${row.who}` : ''}`;
+        this.receiptExpenseLabel = `${writtenDay(row.paid_on)} · ${formatMoney(row.amount_cents, row.currency)}${row.who ? ` · ${row.who}` : ''}`;
         this.receiptOpen = true;
       },
       // A phone card's body opens its row's dialog (§3.143 Decision 5); its

@@ -53,7 +53,7 @@
             <span class="removed__who" data-test="row-who">{{ row.who || row.what || '—' }}</span>
             <strong class="amount" :class="row.direction === 'in' ? 'in-amount' : 'out-amount'" data-test="row-amount">{{ signedAmount(row) }}</strong>
           </div>
-          <span class="muted"><span class="nowrap">{{ formatDay(row.paid_on) }}</span> · {{ row.source }} · {{ row.categoryLabel }}</span>
+          <span class="muted"><span class="nowrap">{{ writtenDay(row.paid_on) }}</span> · {{ row.source }} · {{ row.categoryLabel }}</span>
           <span v-if="row.who && row.what" class="muted">{{ row.what }}</span>
         </div>
       </li>
@@ -63,7 +63,7 @@
 
 <script>
   import { AspButton, AspCheckbox } from '@aspirant/design-system';
-  import { errorOf, formatDay, formatMoney, rowAction } from './api.js';
+  import { errorOf, formatMoney, rowAction, writtenDay } from './api.js';
   import { rowName, transactionRows } from './ledgerRows.js';
   import { refusalOf } from './refusals.js';
 
@@ -113,7 +113,7 @@
       },
     },
     methods: {
-      formatDay,
+      writtenDay,
       rowName,
       signedAmount(row) {
         const amount = formatMoney(row.amount_cents, row.currency);

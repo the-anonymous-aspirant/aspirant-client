@@ -315,9 +315,11 @@ test.describe('#8409 Invoices app — a payment entered by hand', () => {
       expect(ghostState, 'the stand-in shows and focuses nothing').toEqual({ visible: false, focusable: false });
       // Every row's date starts on one left edge.
       const xs = await rows.evaluateAll((els) => els.map((r) => {
-        const d = [...r.querySelectorAll('.nowrap')].find((n) => /\d{4}-\d{2}-\d{2}/.test(n.textContent || ''));
+        // The day as written (#12290): "3 Aug 2026".
+        const d = [...r.querySelectorAll('.nowrap')].find((n) => /\b\d{1,2} [A-Z][a-z]{2} \d{4}\b/.test(n.textContent || ''));
         return d ? Math.round(d.getBoundingClientRect().left) : -1;
       }));
+      expect(xs, 'every row has its day').not.toContain(-1);
       expect(new Set(xs).size, `date left edges ${xs}`).toBe(1);
       // Select-all takes the two selectable rows, not the issued one.
       const all = page.locator('[data-test="select-all-shown"]').locator('input[type="checkbox"]').first();

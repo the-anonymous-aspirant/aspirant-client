@@ -34,12 +34,11 @@
 
 <script>
   import { AspChart } from '@aspirant/design-system';
-  import { berlinMonthKey, formatMoney, listInvoices } from './api.js';
+  import { MONTHS_SHORT as MONTHS, berlinMonthKey, formatMoney, listInvoices } from './api.js';
   import { axisProbe, monthAxis, moneyTick } from './chartAxis.js';
 
   // An invoice holds one currency; a missing one reads as EUR.
   const inEuros = (invoice) => (invoice.currency || 'EUR') === 'EUR';
-  const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
   // The y-axis labels of all three charts take the same width, so the plot
   // areas start at the same x and one month sits at one x in every chart
   // (design_agent on #10005).

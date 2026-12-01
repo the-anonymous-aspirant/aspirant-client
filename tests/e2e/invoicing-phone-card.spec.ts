@@ -188,7 +188,7 @@ test.describe('#12287 a payment card on a phone', () => {
       const mara = rows.filter({ hasText: 'Mara Esempio' });
       const got = await lines(mara);
       expect(got[0]).toMatch(/^Mara Esempio\s*€120\.00$/);
-      expect(got[1]).toMatch(/^2026-09-12 · PayPal\s*Edit$/);
+      expect(got[1]).toMatch(/^12 Sep 2026 · PayPal\s*Edit$/);
       expect(got[2]).toBe('Portrait');
       expect(got[3]).toBe('Paid work · Galerie Nord');
       expect(got).toHaveLength(5);

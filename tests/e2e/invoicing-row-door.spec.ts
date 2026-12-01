@@ -162,7 +162,7 @@ test.describe('#11501 desktop: the row\'s door is in the last column, flush righ
   test('Transactions: an expense\'s Receipt opens the receipt dialog for that expense', async ({ page }) => {
     const fake = await open(page);
     await page.locator('[data-test="expense-row"][data-txn="N26-E1"] [data-test="expense-receipt"]').click();
-    await expect(dialog(page)).toContainText('2026-10-20 · €1,234.99 · Colorificio Esempio');
+    await expect(dialog(page)).toContainText('20 Oct 2026 · €1,234.99 · Colorificio Esempio');
     expect(fake.requests.filter((r) => r.path === '/invoicing/expenses/101/receipt').length).toBeGreaterThan(0);
   });
 
@@ -295,7 +295,7 @@ test.describe('#11501 phone: a tap on the card opens it', () => {
     await expect(receipt).toHaveText('Receipt');
     await expect(card.locator('[data-test="expense-edit"]')).toHaveCount(0);
     await receipt.click();
-    await expect(dialog(page)).toContainText('2026-10-20 · €1,234.99 · Colorificio Esempio');
+    await expect(dialog(page)).toContainText('20 Oct 2026 · €1,234.99 · Colorificio Esempio');
     await expect(dialog(page)).not.toContainText('Edit expense');
     // A payment card has none.
     await expect(page.locator('[data-test="payment-row"] [data-test="expense-receipt"]')).toHaveCount(0);
