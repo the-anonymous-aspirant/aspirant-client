@@ -49,8 +49,9 @@
   // order are unchanged from the markup this replaces.
   //
   // `route` is a full path (these are absolute, unlike the hub registries'
-  // suffixes); `icon` is an asset-manager key, and several tiles deliberately
-  // share `default` — there is no hand-drawn icon for them yet. `newTab: true`
+  // suffixes); `icon` is an asset-manager key. Each tile has the operator's
+  // hand-drawn icon (#4840, system_3 #12815) except Kvitto Maker, which keeps
+  // `default` until it has a drawing. `newTab: true`
   // marks a destination nginx serves OUTSIDE the SPA: Penpot's canvas, the
   // Histoire build, the system_3 console and the lake explorer are reverse-
   // proxied paths, not Vue routes, so they need a real browser tab rather than
@@ -74,14 +75,14 @@
       title: 'Failed imports',
       description: 'Uploads that could not be imported, kept for checking',
       route: '/admin/import-failures',
-      icon: 'default',
+      icon: 'failed_imports_icon',
       statusKey: 'importFailures',
     },
     {
       title: 'Assets',
       description: 'Image files and stuff',
       route: '/admin/assets',
-      icon: 'default',
+      icon: 'assets_icon',
     },
     {
       title: 'User Resources',
@@ -93,19 +94,19 @@
       title: 'Voice Commander',
       description: 'Record voice commands and manage extracted tasks',
       route: '/admin/voice-commander',
-      icon: 'default',
+      icon: 'voice_commander_icon',
     },
     {
       title: 'Advisor',
       description: 'Ask about contracts, insurance, and legal documents',
       route: '/admin/advisor',
-      icon: 'default',
+      icon: 'advisor_icon',
     },
     {
       title: 'Browser Flows',
       description: 'Selenium flow runs and their probes',
       route: '/admin/browser-flows',
-      icon: 'default',
+      icon: 'browser_flows_icon',
     },
     {
       // The Constellations card editor (system_3 #8634 / #8645): admin-only by
@@ -113,7 +114,7 @@
       title: 'Card Editor',
       description: 'Constellations card layouts and print sheets',
       route: '/admin/cardgen',
-      icon: 'default',
+      icon: 'card_editor_icon',
     },
     {
       // The Christmas cards (system_3 #12582): admin-only; the server gates
@@ -121,7 +122,7 @@
       title: 'Christmas cards',
       description: 'Seven picture cards; each word opens the next',
       route: '/admin/christmas',
-      icon: 'default',
+      icon: 'christmas_cards_icon',
     },
     {
       title: 'Penpot Design',
@@ -144,7 +145,7 @@
       title: 'System 3',
       description: 'Agent fleet: tasks, agents, health, chat',
       route: '/admin/apps/system_3/',
-      icon: 'default',
+      icon: 'system_3_icon',
       newTab: true,
     },
     {
@@ -152,7 +153,7 @@
       title: 'Data Lake',
       description: 'Explorer over the encrypted lake',
       route: '/admin/explorer/',
-      icon: 'default',
+      icon: 'data_lake_icon',
       newTab: true,
     },
   ];
