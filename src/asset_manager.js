@@ -63,6 +63,17 @@ const assetMap = {
   system_health_icon: { hash: 'd74f5a750d12a74dad9796f3776fc22f', type: AssetType.IMAGE },
   penpot_design_icon: { hash: '51eb033677d6675738e13d538b42915d', type: AssetType.IMAGE },
   histoire_icon: { hash: '244a9444ce99c908734ec46dad78ef9b', type: AssetType.IMAGE },
+  // The operator's second admin sheet (system_3 #12815), same pipeline: one
+  // drawing per admin tile, mapped by the label written beside it.
+  assets_icon: { hash: '76375b9c30f0b1e2161ca5ccf3882c90', type: AssetType.IMAGE },
+  failed_imports_icon: { hash: '79e73a1eb58e0d0567ed6ac2fd631a5a', type: AssetType.IMAGE },
+  voice_commander_icon: { hash: '732202d8cbe1dbb990ce6087afad7d4b', type: AssetType.IMAGE },
+  advisor_icon: { hash: 'da16b2da0a8fbd5cce05899cffa3c406', type: AssetType.IMAGE },
+  browser_flows_icon: { hash: '7a09c3bb44426e46f385ee098a87f607', type: AssetType.IMAGE },
+  card_editor_icon: { hash: '9ef0350e23a1854ddf1c1841b61b19ec', type: AssetType.IMAGE },
+  christmas_cards_icon: { hash: '6081257e4567c99dadebd4c9304a2772', type: AssetType.IMAGE },
+  system_3_icon: { hash: 'f44bb5ce33594de55155dad195aaebbb', type: AssetType.IMAGE },
+  data_lake_icon: { hash: 'e34e7e546472cc3a85084592a84940e3', type: AssetType.IMAGE },
   message_board_icon: { hash: 'cf9873f665af55d9a2dd41ae008dab9f', type: AssetType.IMAGE },
   quiz_center_icon: { hash: 'ebf52d7466f9a954ba3951d976f0af55', type: AssetType.IMAGE },
   game_center_icon: { hash: '346984b835ca32c12449b78cd3665901', type: AssetType.IMAGE },
