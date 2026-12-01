@@ -319,7 +319,7 @@ test.describe('#9760-B1 Invoices app — N26 PDF import, confirm each row', () =
     expect(await payerLeft(0)).toBe(await payerLeft(1));
     // Named when the matched payment is loaded; generic when it is not.
     await expect(rows.nth(1).locator('[data-test="n26-row-duplicate"]')).toHaveText(
-      "Same date and amount as Galerie Nord's payment on 2026-07-01. Select it only if it is a different payment.",
+      "Same date and amount as Galerie Nord's payment on 1 Jul 2026. Select it only if it is a different payment.",
     );
     await expect(rows.nth(2).locator('[data-test="n26-row-duplicate"]')).toHaveText(
       'Same date and amount as a payment already here. Select it only if it is a different payment.',
@@ -913,7 +913,7 @@ test.describe('#10567 N26 import — a kept copy of a failed file is named', () 
     await open(page, fake);
     await upload(page, ['empty.pdf', 'conferma.pdf']);
     await expect(page.locator('[data-test="n26-file-unreadable"]')).toContainText(
-      'try N26\'s CSV export of the same month instead. A copy is kept until 2026-11-19 so this can be fixed; only the administrator can open it.');
+      'try N26\'s CSV export of the same month instead. A copy is kept until 19 Nov 2026 so this can be fixed; only the administrator can open it.');
   });
 });
 

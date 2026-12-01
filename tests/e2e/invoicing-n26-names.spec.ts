@@ -120,12 +120,12 @@ for (const [label, size] of [['1440', { width: 1440, height: 900 }], ['390', { w
 
     test('Transactions names an N26 row by its date and payer; provider ids and hand entries as before', async ({ page }) => {
       await open(page);
-      await expect(checkbox(page, 'Select 2026-10-01 · Galerie Nord Esempio · Mural')).toHaveCount(1);
+      await expect(checkbox(page, 'Select 1 Oct 2026 · Galerie Nord Esempio · Mural')).toHaveCount(1);
       await expect(checkbox(page, `Select ${CONFIRMATION}`)).toHaveCount(1);
       await expect(checkbox(page, 'Select PP-P1')).toHaveCount(1);
       // A hand entry is named by its date and "who · what", not by its own
       // reference nor its server-made id (#11567); this was "Select M-…".
-      await expect(checkbox(page, 'Select 2026-10-05 · Mara Esempio · Poster')).toHaveCount(1);
+      await expect(checkbox(page, 'Select 5 Oct 2026 · Mara Esempio · Poster')).toHaveCount(1);
       await expect(page.getByRole('button', { name: 'Open draft for 1 Oct 2026 · Galerie Nord Esempio · Mural' }).filter({ visible: true })).toHaveCount(1);
       await expect(page.getByRole('button', { name: `Generate invoice for ${CONFIRMATION}` }).filter({ visible: true })).toHaveCount(1);
       await expect(page.getByRole('button', { name: 'Generate invoice for 5 Oct 2026 · Mara Esempio · Poster' }).filter({ visible: true })).toHaveCount(1);

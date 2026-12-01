@@ -499,7 +499,7 @@ test.describe('#8367 Invoices app — profile, clients, import, categorisation',
     const error = page.locator('[data-test="import-error"]');
     await input.setInputFiles(csvFile);
     await expect(error).toHaveText(
-      "PayPal file: this is not PayPal's activity export. Choose the CSV or Excel export from PayPal's activity download. A copy is kept until 2026-11-19 so this can be fixed; only the administrator can open it.",
+      "PayPal file: this is not PayPal's activity export. Choose the CSV or Excel export from PayPal's activity download. A copy is kept until 19 Nov 2026 so this can be fixed; only the administrator can open it.",
     );
 
     await input.setInputFiles(csvFile);

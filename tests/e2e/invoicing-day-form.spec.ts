@@ -224,8 +224,9 @@ for (const size of [{ width: 390, height: 844 }, { width: 1440, height: 900 }]) 
       expect(await isoDaysShown(page)).toEqual([]);
       await page.keyboard.press('Escape');
       await expect(draftDialog(page)).toHaveCount(0);
-      await page.locator('[data-test="invoice-row"]', { hasText: '2026-001' }).click();
-      await expect(draftDialog(page)).toContainText('21 Sep 2026');
+      // November's group is open; September's starts closed.
+      await page.locator('[data-test="invoice-row"]', { hasText: '2026-002' }).click();
+      await expect(draftDialog(page)).toContainText('13 Nov 2026');
       expect(await isoDaysShown(page)).toEqual([]);
     });
 
