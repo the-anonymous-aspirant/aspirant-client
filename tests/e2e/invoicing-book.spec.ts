@@ -427,7 +427,7 @@ test.describe('#10414-D Invoices app — the Book chart', () => {
     for (const t of ticks) expect(t).not.toMatch(/\.0k$/);
     for (const t of ticks) expect(t).toMatch(/^€(\d+|\d+(\.[1-9])?k)$/);
     const caption = page.locator('[data-test="book-chart-range"]');
-    await expect(caption).toHaveText('Income and expenses by the month they were paid. Sep so far: income €120.00, expenses €0.00.');
+    await expect(caption).toHaveText('In and out by the month the money moved. Sep so far: In €120.00, Out €0.00.');
     await expect(caption).toHaveCSS('text-align', 'left');
   });
 
@@ -441,7 +441,7 @@ test.describe('#10414-D Invoices app — the Book chart', () => {
     await expect(chart).toHaveAttribute('data-income', '350,0,0,0');
     // The caption's "so far" reads the same month (system_3 #12282).
     await expect(page.locator('[data-test="book-chart-range"]')).toHaveText(
-      'Income and expenses by the month they were paid. Oct so far: income €0.00, expenses €0.00.'
+      'In and out by the month the money moved. Oct so far: In €0.00, Out €0.00.'
     );
   });
 

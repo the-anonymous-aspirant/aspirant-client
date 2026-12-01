@@ -79,7 +79,7 @@ const lineOf = (page: Page, i: number) => rows(page).nth(i).locator('[data-test=
 const save = (page: Page) => page.locator('[data-test="payers-save"]');
 const posted = (fake: Fake) => JSON.parse(fake.requests.filter((r) => r.method === 'POST' && r.path === '/invoicing/payers')[0].body).payers;
 
-const JOINED = 'Same name as a row above: one client is added for all of them.';
+const JOINED = 'Same name as a payer above: one client is added for all of them.';
 
 test.describe('#12319 one person listed twice is one client', () => {
   test('two rows of one new name: the later row says so, the button counts one client, Save adds it', async ({ page }) => {
@@ -120,7 +120,7 @@ test.describe('#12319 one person listed twice is one client', () => {
     await open(page, fake);
     await check(page, 0).check();
     await check(page, 1).check();
-    await expect(lineOf(page, 1)).toHaveText(`${JOINED} The client keeps the first row's PayPal email.`);
+    await expect(lineOf(page, 1)).toHaveText(`${JOINED} The client keeps the first payer's PayPal email.`);
   });
 
   test('"Add as a second …" makes the row its own client, and typing clears it', async ({ page }) => {
