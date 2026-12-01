@@ -36,7 +36,7 @@
                   <figcaption>As Play shows it</figcaption>
                 </figure>
               </div>
-              <span v-else class="muted">No picture</span>
+              <span v-else class="muted pic-empty" data-test="christmas-row-no-picture">No picture</span>
               <label class="replace">
                 <input
                   type="file"
@@ -71,8 +71,10 @@
                   <template v-else-if="showAnswers">{{ card.word }}</template>
                   <template v-else><span aria-label="Hidden">•••••</span></template>
                 </span>
+                <!-- "Add" while there is nothing to edit, as the picture's
+                     "Add picture" (UX walk AA-3, system_3 #12879). -->
                 <AspButton variant="link" size="sm" :data-test="`christmas-word-edit-${card.number}`" @click="editWord(card)">
-                  Edit word
+                  {{ card.word ? 'Edit word' : 'Add word' }}
                 </AspButton>
               </template>
             </td>
@@ -87,11 +89,12 @@
       </table>
 
       <!-- #12780: when each card opens, in Berlin time. The server stores UTC
-           and decides on its own clock; an empty field is open now. -->
+           and decides on its own clock; an empty field opens as soon as the
+           card before it is solved. -->
       <section class="opens-edit" aria-labelledby="christmas-opens-h">
         <h2 id="christmas-opens-h">Opening times</h2>
         <form v-if="editingOpens" novalidate @submit.prevent="saveOpens">
-          <p class="muted hint">Berlin time. Leave a card empty to open it now.</p>
+          <p class="muted hint">Berlin time. Leave a card empty and it opens as soon as the card before it is solved.</p>
           <div class="fill-row">
             <label class="native-field">
               <span class="native-label">One a day from</span>
@@ -126,10 +129,14 @@
           <AspSelect
             v-model="goBackTo"
             :options="goBackOptions"
-            label="Go back to card"
+            label="Card"
             data-test="christmas-go-back-select"
           />
-          <AspButton variant="secondary" data-test="christmas-go-back" @click="confirming = true">Go back</AspButton>
+          <!-- Names its effect and tracks the selection, as the confirm
+               dialog's title does (UX walk AA-3, system_3 #12879; ack c82149). -->
+          <AspButton variant="secondary" :disabled="!goBackTo" data-test="christmas-go-back" @click="confirming = true">
+            {{ goBackTo ? `Go back to card ${goBackTo}` : 'Go back' }}
+          </AspButton>
         </div>
         <p v-if="goBackError" class="error" role="alert">{{ goBackError }}</p>
       </section>
@@ -225,6 +232,11 @@ export default {
       fillFrom: '',
       opensError: '',
       savingOpens: false,
+      // The server's clock as of the last load, and a tick that keeps the
+      // State column true while the page stays open (§3.183 Decision 5).
+      clockOffset: 0,
+      nowMs: Date.now(),
+      clockTimer: null,
     };
   },
   computed: {
@@ -242,13 +254,20 @@ export default {
   },
   mounted() {
     this.load();
+    this.clockTimer = setInterval(() => {
+      this.nowMs = Date.now();
+    }, 30000);
   },
   beforeUnmount() {
+    clearInterval(this.clockTimer);
     Object.values(this.thumbs).forEach((u) => URL.revokeObjectURL(u));
   },
   methods: {
+    // Each column has one job (UX walk AA-3, system_3 #12879; ack c82149).
+    // Opens is the card's set time, or that it has none: "Now" read as a
+    // contradiction beside a card that was not reached yet.
     opensText(card) {
-      return card.opens_at ? berlinLabel(card.opens_at) : 'Now';
+      return card.opens_at ? berlinLabel(card.opens_at) : 'No set time';
     },
     editOpens() {
       this.opensDraft = this.cards.map((c) => berlinInputValue(c.opens_at));
@@ -283,10 +302,18 @@ export default {
       this.editingOpens = false;
       await this.apply(data, false);
     },
+    // State says what the card waits for. "Locked" keeps §3.183 Decision 5's
+    // one meaning, waiting for its opening time, so it is the current card
+    // before its time. A card after the current one waits for that card:
+    // every one of them names it, which is where the hunt stands.
     stateText(card) {
       if (card.state === 'solved' && card.solved_at) return `Solved ${WHEN.format(new Date(card.solved_at))}`;
-      if (card.state === 'current') return 'Current';
-      return 'Locked';
+      if (card.state === 'current') {
+        const opens = card.opens_at ? Date.parse(card.opens_at) : NaN;
+        if (opens > this.nowMs + this.clockOffset) return `Locked until ${berlinLabel(card.opens_at)}`;
+        return 'Current';
+      }
+      return `Waiting for card ${this.current}`;
     },
     async load() {
       this.loadFailed = false;
@@ -303,6 +330,9 @@ export default {
     async apply(data, allThumbs, changed = null) {
       this.cards = data.cards;
       this.total = data.total;
+      const serverNow = data.now ? Date.parse(data.now) : NaN;
+      this.nowMs = Date.now();
+      this.clockOffset = Number.isNaN(serverNow) ? 0 : serverNow - this.nowMs;
       this.solved = data.solved;
       this.sentence = data.sentence;
       if (this.goBackTo > this.current) this.goBackTo = 1;
@@ -486,7 +516,11 @@ export default {
   clip: rect(0 0 0 0);
   white-space: nowrap;
 }
-.word-text {
+/* An empty cell's state and its action keep a gap between them. Vue drops
+   the whitespace between the two inline elements, so "No picture" ran into
+   "Add picture" (UX walk AA-3, system_3 #12879). */
+.word-text,
+.pic-empty {
   margin-right: var(--space-xs, 8px);
 }
 .edit-actions {

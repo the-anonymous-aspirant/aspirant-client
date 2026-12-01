@@ -34,6 +34,8 @@ type Fake = {
   opensAt: (string | null)[];
   now: string;
   opensPuts: unknown[];
+  // #12879: cards drawn with no picture.
+  noPicture: number[];
   // #12780: a slow picture (ms), and a hold on Play's answer while set.
   pictureDelay: number;
   playHold: Promise<void> | null;
@@ -50,6 +52,7 @@ function newFake(solved = 0): Fake {
     opensAt: Array.from({ length: 7 }, () => null),
     now: '2026-12-01T12:00:00Z',
     opensPuts: [],
+    noPicture: [],
     pictureDelay: 0,
     playHold: null,
   };
@@ -69,7 +72,7 @@ function control(f: Fake) {
     cards: f.words.map((word, i) => ({
       number: i + 1,
       word,
-      has_picture: true,
+      has_picture: !f.noPicture.includes(i + 1),
       width: 400,
       height: 300,
       state: i < f.solved ? 'solved' : i === f.solved ? 'current' : 'locked',
@@ -275,7 +278,11 @@ test.describe('/admin/christmas/control', () => {
     const row = (n: number) => page.locator(`[data-test="christmas-row-${n}"]`);
     await expect(row(1).locator('[data-test="christmas-row-state"]')).toContainText(/Solved \d{1,2} Nov, \d{2}:\d{2}/);
     await expect(row(3).locator('[data-test="christmas-row-state"]')).toContainText('Current');
-    await expect(row(4).locator('[data-test="christmas-row-state"]')).toContainText('Locked');
+    // #12879 (ack c82149): every card after the current one names the current card.
+    for (const n of [4, 5, 6, 7]) {
+      await expect(row(n).locator('[data-test="christmas-row-state"]')).toHaveText(/^\s*(State: )?Waiting for card 3\s*$/);
+    }
+    await expect(page.locator('[data-test="christmas-control-table"]')).not.toContainText('Locked');
     await expect(page.locator('[data-test="christmas-control"]')).not.toContainText('Bravo two');
     await expect(page.locator('[data-test="christmas-control"]')).not.toContainText(SENTENCE);
     await page.locator('[data-test="christmas-show-answers"]').getByRole('checkbox').check();
@@ -318,6 +325,8 @@ test.describe('/admin/christmas/control', () => {
     await dismissMobileSidebarIfPresent(page);
     await page.locator('[data-test="christmas-go-back-select"]').click();
     await page.getByRole('option', { name: 'Card 3' }).click();
+    // #12879: the button names what it will do, tracking the selection.
+    await expect(page.locator('[data-test="christmas-go-back"]')).toHaveText('Go back to card 3');
     await page.locator('[data-test="christmas-go-back"]').click();
     await expect(page.getByRole('dialog')).toContainText('Go back to card 3?');
     await expect(page.locator('[data-test="christmas-go-back-effect"]')).toHaveText(
@@ -326,8 +335,60 @@ test.describe('/admin/christmas/control', () => {
     await page.locator('[data-test="christmas-go-back-confirm"]').click();
     await expect(page.getByRole('dialog')).toHaveCount(0);
     await expect(page.locator('[data-test="christmas-row-3"] [data-test="christmas-row-state"]')).toContainText('Current');
-    await expect(page.locator('[data-test="christmas-row-4"] [data-test="christmas-row-state"]')).toContainText('Locked');
+    await expect(page.locator('[data-test="christmas-row-4"] [data-test="christmas-row-state"]')).toContainText('Waiting for card 3');
     expect(fake.solved).toBe(2);
+  });
+
+  // UX walk AA-3 (#12879, ack c82149): the State column's three waits, as
+  // strings, so "Locked" cannot drift back to meaning "not reached".
+  test('State names what each card waits for: its time, the current card, or nothing', async ({ page }) => {
+    const f = newFake();
+    f.opensAt[0] = '2026-12-19T23:00:00Z';
+    f.opensAt[2] = '2026-12-21T23:00:00Z';
+    await seedAdminSession(page);
+    await install(page, f);
+    await page.goto('/admin/christmas/control');
+    await dismissMobileSidebarIfPresent(page);
+    const row = (n: number) => page.locator(`[data-test="christmas-row-${n}"]`);
+    const state = (n: number) => row(n).locator('[data-test="christmas-row-state"]');
+    const opens = (n: number) => row(n).locator('[data-test="christmas-row-opens"]');
+
+    // The current card before its time: locked, in §3.183 Decision 5's sense.
+    await expect(state(1)).toContainText('Locked until Sun 20 Dec, 00:00');
+    await expect(opens(1)).toContainText('Sun 20 Dec, 00:00');
+    // A later card with a set time names both waits, one per column.
+    await expect(state(3)).toContainText('Waiting for card 1');
+    await expect(opens(3)).toContainText('Tue 22 Dec, 00:00');
+    // A later card with no set time.
+    await expect(state(2)).toContainText('Waiting for card 1');
+    await expect(opens(2)).toContainText('No set time');
+
+    // Once the current card's time has passed on the server's clock, it is current.
+    f.now = '2026-12-20T00:00:00Z';
+    await page.reload();
+    await expect(state(1)).toContainText('Current');
+    await expect(state(1)).not.toContainText('Locked');
+  });
+
+  test('an empty picture and an empty word say so, apart from the action that fills them', async ({ page }) => {
+    const f = newFake();
+    f.noPicture = [5];
+    f.words[4] = '';
+    await seedAdminSession(page);
+    await install(page, f);
+    await page.goto('/admin/christmas/control');
+    await dismissMobileSidebarIfPresent(page);
+    const row = page.locator('[data-test="christmas-row-5"]');
+    const none = row.locator('[data-test="christmas-row-no-picture"]');
+    const add = row.locator('.replace-label');
+    await expect(none).toHaveText('No picture');
+    await expect(add).toHaveText('Add picture');
+    const a = (await none.boundingBox())!;
+    const b = (await add.boundingBox())!;
+    // Side by side with a gap, or stacked: never touching on one line.
+    expect(b.x >= a.x + a.width + 4 || b.y >= a.y + a.height).toBe(true);
+    await expect(row.locator('[data-test="christmas-word-edit-5"]')).toHaveText('Add word');
+    await expect(page.locator('[data-test="christmas-word-edit-4"]')).toHaveText('Edit word');
   });
 });
 
@@ -389,10 +450,11 @@ test.describe('#12780 the cards open one at a time', () => {
     await page.goto('/admin/christmas/control');
 
     const opens = page.locator('[data-test="christmas-row-opens"]');
-    await expect(opens.nth(0)).toContainText('Now');
+    await expect(opens.nth(0)).toContainText('No set time');
     await expect(opens.nth(1)).toContainText('Sun 20 Dec, 00:00');
 
     await page.locator('[data-test="christmas-opens-edit"]').click();
+    await expect(page.locator('.opens-edit .hint')).toHaveText('Berlin time. Leave a card empty and it opens as soon as the card before it is solved.');
     await expect(page.locator('[data-test="christmas-opens-input-2"]')).toHaveValue('2026-12-20T00:00');
     await page.locator('[data-test="christmas-opens-fill-from"]').fill('2026-12-19');
     await page.locator('[data-test="christmas-opens-fill"]').click();
@@ -406,7 +468,7 @@ test.describe('#12780 the cards open one at a time', () => {
     expect(f.opensPuts).toEqual([
       { opens_at: [null, ...[19, 20, 21, 22, 23, 24].map((d) => `2026-12-${d}T23:00:00Z`)] },
     ]);
-    await expect(opens.nth(0)).toContainText('Now');
+    await expect(opens.nth(0)).toContainText('No set time');
     await expect(opens.nth(6)).toContainText('Fri 25 Dec, 00:00');
   });
 });
