@@ -197,7 +197,7 @@
         }
       },
       download() {
-        downloadBlob(expenseReceiptUrl(this.expenseId), 'receipt');
+        downloadBlob(expenseReceiptUrl(this.expenseId), 'Beleg');
       },
     },
   };

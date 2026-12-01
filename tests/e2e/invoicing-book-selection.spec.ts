@@ -424,7 +424,9 @@ test.describe('#12283 the counting line counts, Reset is named, and nothing tick
     await page.locator('[data-test="book-pdf"]').click();
     await done;
     const detail = JSON.parse(await page.evaluate(() => (window as any).__bookPdf));
-    expect(detail.doc.content[1].text).toBe(listed);
+    // The file names them in its own German words, in German order
+    // (§3.178 Decision 6, system_3 #12415).
+    expect(detail.doc.content[1].text).toBe('Gezählt mit Seven: bei den Einnahmen Zahlungen der Kategorie Bezahlte Arbeit, bei den Ausgaben die Kategorien Bürobedarf und Porto, Material und Zubehör, Reisekosten, Studiomiete und Energie, Telefon und Internet, Versicherungen und Beiträge oder Werbung.');
   });
 
   test('"Reset to Work only" sits beside the select while changed, and puts the preset back', async ({ page }) => {

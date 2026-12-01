@@ -385,7 +385,7 @@
   import { bookInvoice, expenseParts, newestFirst, paymentParts, receiptButtonLabel, rowName, sourceLabel } from './ledgerRows.js';
   import { namesAreSame } from './payerMatch.js';
   import { fillEmptyMonths, groupByMonth, landedRows, monthKey, monthLabel, openGroupKeys } from './listGroups.js';
-  import { BOOK_PDF_BUTTON, NOT_COUNTED_ROW, bookPdfCaption, bookPdfDoc, bookPdfFileName, unprintableBookLine, unprintableIn } from './bookPdf.js';
+  import { BOOK_PDF_BUTTON, NOT_COUNTED_ROW, bookPdfCaption, bookPdfFromState, unprintableBookLine } from './bookPdf.js';
   import { coverage, unprintable } from './fontCoverage.js';
   import { INCOME_ORDER, WORK_ONLY, countableExpenseNames, countingSentence, countsInBook, nothingTicked, selectionName } from './bookSelection.js';
   import { categoryDisplay, inCategoryOrder, stillListed, withCategory } from './expenseCategories.js';
@@ -439,7 +439,7 @@
   const inEuros = (record) => (record.currency || BOOK_CURRENCY) === BOOK_CURRENCY;
 
   // "2 entries in other currencies (USD) are not counted.", or '' for none.
-  // The same sentence opens the PDF and closes its all-months total.
+  // The tab's line; the PDF writes its own in German (bookPdf.js).
   function notCountedText(rows) {
     const other = rows.filter((r) => !r.counted);
     if (!other.length) return '';
@@ -577,11 +577,6 @@
       name() {
         return selectionName(this.selection, this.presets);
       },
-      // The Book PDF's sentence: every counted category by name (§3.159
-      // Decision 2's PDF clause; system_3 #12283, after review 1).
-      sentence() {
-        return countingSentence(this.selection, this.presets, CATEGORY_LABELS, null, (c) => categoryDisplay(c, this.expenseCategories));
-      },
       // The tab's: it counts once more than three are ticked, and lists
       // until zir categories are read (system_3 #12283 ruling 4).
       tabSentence() {
@@ -665,6 +660,9 @@
             ...paymentParts(p),
             source: sourceLabel(p),
             categoryLabel: CATEGORY_LABELS[p.category] || p.category,
+            // The stored category, from which the PDF makes its own word
+            // (system_3 #12415).
+            category: p.category,
             // Its issued invoice, as the column and as a line (system_3
             // #11509). An expense row has neither. Not named `invoice`: the
             // table prints `row[column.key]` itself wherever the cell's slot
@@ -686,6 +684,7 @@
           ...expenseParts(e),
           source: sourceLabel(e),
           categoryLabel: categoryDisplay(e.category, this.expenseCategories),
+          category: e.category,
           amount_cents: e.amount_cents,
           currency: e.currency || BOOK_CURRENCY,
           counted: inEuros(e),
@@ -851,7 +850,7 @@
         this.reportDownloading = true;
         this.reportError = '';
         try {
-          await downloadBlob(bookReportCsvUrl(this.exportMonth), 'Buchhaltung.csv');
+          await downloadBlob(bookReportCsvUrl(this.exportMonth), 'Auswertung.csv');
         } catch (err) {
           // Said beside the button: the tab's shared error line is at its
           // top, a screen or more above the Export group (system_3 #11500).
@@ -867,30 +866,30 @@
           this.reportDownloading = false;
         }
       },
-      // The PDF's document and name, from what the tab shows now. The file
-      // says what it counts and what it leaves out, as the tab does (§3.143
-      // Decision 7); for one month the Uncategorised count is that month's.
+      // The PDF's document and name, from the tab's raw state: the module
+      // makes every German word the file prints (system_3 #12415, §3.178
+      // Decision 6). The file says what it counts and what it leaves out, as
+      // the tab does (§3.143 Decision 7); for one month the Uncategorised
+      // count is that month's.
       bookPdfParts(has) {
         const month = this.exportMonth;
         const uncounted = month
           ? this.payments.filter((p) => p.kind === 'incoming' && p.category === 'uncategorised' && monthKey(p.paid_on) === month).length
           : this.uncountedUncategorised;
-        const lost = unprintableIn({ months: this.pdfMonths, selectionName: this.name, has, unprintable });
-        const doc = bookPdfDoc({
+        return bookPdfFromState({
+          selection: this.selection,
+          presets: this.presets,
+          categories: this.expenseCategories,
           months: this.pdfMonths,
-          selectionName: this.name,
-          scope: month ? `paid in ${monthLabel(month)}` : 'all months',
+          monthKey: month,
           madeOn: this.today,
-          countingSentence: this.sentence,
-          uncategorisedSentence: this.uncountedUncategorised && uncounted ? uncategorisedText(uncounted) : '',
-          // In another currency, among the rows the file lists (#12258).
-          notCountedSentence: notCountedText(this.pdfMonths.flatMap((m) => m.rows)),
+          uncategorised: this.uncountedUncategorised && uncounted ? uncounted : 0,
           // The file has the tab's columns, Invoice among them (system_3 #11509).
           withInvoice: true,
-          fmt: { day: formatDay, money: formatMoney, signedMoney: this.formatSignedMoney },
-          unprintable: lost,
+          now: new Date(),
+          has,
+          unprintable,
         });
-        return { doc, lost, fileName: bookPdfFileName({ selection: this.selection, presets: this.presets, monthKey: month, now: new Date() }) };
       },
       async downloadBookPdf() {
         if (this.pdfDownloading || !this.book) return;
@@ -900,12 +899,21 @@
         try {
           // The fonts first: the document says what they cannot print.
           const { pdfMake, has } = await loadPdfMake();
+          // Zir categories decide which of the app's words take
+          // "(vorgegeben)" (§3.178 Decision 3). The tab reads them when it
+          // opens; when that read failed, the press reads them, and a press
+          // that cannot draws nothing rather than a file without the check.
+          if (!this.categoriesLoaded) {
+            this.expenseCategories = await listExpenseCategories();
+            this.categoriesLoaded = true;
+            this.categoriesError = '';
+          }
           const { doc, lost, fileName } = this.bookPdfParts(has);
           // What is about to be drawn, for anything that wants to read the
           // document and not the drawn pages (the Book spec does).
           this.$el.dispatchEvent(new CustomEvent('book-pdf', { bubbles: true, detail: { fileName, doc } }));
           await pdfMake.createPdf(doc).download(fileName);
-          this.pdfUnprintable = unprintableBookLine(lost);
+          this.pdfUnprintable = unprintableBookLine(lost || { entries: 0, title: false });
         } catch {
           this.pdfError = 'The PDF could not be made. Try again.';
           this.$nextTick(() => {

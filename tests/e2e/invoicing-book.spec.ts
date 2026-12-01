@@ -3,7 +3,7 @@ import { seedTrustedSessionAs, dismissMobileSidebarIfPresent } from './helpers/m
 import { openWaysIn } from './helpers/waysIn';
 import { fillEmptyMonths } from '../../src/components/invoicing/listGroups.js';
 import { createRequire } from 'node:module';
-import { bookPdfCaption, bookPdfDoc, bookPdfFileName, fileNameSlug, unprintableBookLine, unprintableFileLine, unprintableIn } from '../../src/components/invoicing/bookPdf.js';
+import { bookFileWords, bookPdfCaption, bookPdfDoc, bookPdfFileName, fileNameSlug, unprintableBookLine, unprintableFileLine, unprintableIn } from '../../src/components/invoicing/bookPdf.js';
 import { coverage, unprintable } from '../../src/components/invoicing/fontCoverage.js';
 
 /** The income-and-expenses book (system_3 #10414-C): payments and
@@ -31,6 +31,9 @@ interface Fake {
   // The status of GET /invoicing/book/selection; anything but 200 leaves the
   // Book unread.
   selectionStatus?: number;
+  // The statuses of the next reads of zir expense categories, one each; an
+  // empty or missing queue answers 200 (system_3 #12415).
+  categoriesStatuses?: number[];
 }
 
 const incomeRow = (over: Json = {}) => ({
@@ -78,7 +81,11 @@ async function mock(page: Page, fake: Fake): Promise<void> {
     // What the Book counts (system_3 #10635): the starting selection, Work only.
     if (path === '/invoicing/book/selection' && method === 'GET' && fake.selectionStatus && fake.selectionStatus !== 200) return json(route, fake.selectionStatus, { error: { code: 'server_error', message: 'could not read the selection' } });
     if (path === '/invoicing/book/selection' && method === 'GET') return json(route, 200, { selection: { preset: 'work_only', changed: false, income: ['paid_work'], expense_all: true, expense: [] }, presets: [{ id: 'work_only', name: 'Work only', builtin: true, income: ['paid_work'], expense_all: true, expense: [] }] });
-    if (path === '/invoicing/expense-categories' && method === 'GET') return json(route, 200, { categories: fake.categories });
+    if (path === '/invoicing/expense-categories' && method === 'GET') {
+      const status = fake.categoriesStatuses?.shift();
+      if (status && status !== 200) return json(route, status, { error: { code: 'server_error', message: 'could not read the categories' } });
+      return json(route, 200, { categories: fake.categories });
+    }
     if (path === '/invoicing/expense-categories' && method === 'POST') {
       const body = JSON.parse(req.postData() || '{}');
       if (fake.categories.some((c) => c.name.toLowerCase() === String(body.name).toLowerCase())) {
@@ -1004,47 +1011,46 @@ test.describe('#11512 the Book exports its entries as a PDF', () => {
     const before = fake.requests.length;
     const { doc } = await press(page);
 
-    expect(doc.content[0].text).toBe('Book entries · Work only · all months · made 2026-10-10');
-    // The tab's own counting sentence and its Uncategorised continuation,
-    // word for word, without the button.
-    const onTab = `${(await page.locator('[data-test="book-counting-line"]').textContent())!.trim()} ${(await page.locator('[data-test="book-uncategorised"]').textContent())!.trim()}`;
-    expect(doc.content[1].text).toBe(onTab);
-    expect(doc.content[1].text).toBe('Counting with Work only: payments marked Paid work, and every expense except Private. 3 payments are still Uncategorised and not counted.');
+    // The file is German and the tab English (§3.178, system_3 #12415).
+    expect(doc.content[0].text).toBe('Einträge · Nur Arbeit · alle Monate · erstellt am 10.10.2026');
+    // The tab's counting sentence and its Uncategorised continuation, in the
+    // file's words.
+    expect(doc.content[1].text).toBe('Gezählt mit Nur Arbeit: bei den Einnahmen Zahlungen der Kategorie Bezahlte Arbeit, bei den Ausgaben alle Kategorien außer Privat. 3 Zahlungen sind noch ohne Kategorie und werden nicht gezählt.');
 
     // Newest first, as on the tab: October (empty), September, August
     // (empty), July, then the closing line.
     const order = (doc.content as Json[]).slice(2).map((n) => (n.table ? headOf(n).label : n.stack[0].text || n.stack[1].columns[0].text));
-    expect(order).toEqual(['October 2026', 'September 2026', 'August 2026', 'July 2026', 'All months in this file']);
+    expect(order).toEqual(['Oktober 2026', 'September 2026', 'August 2026', 'Juli 2026', 'Alle Monate dieser Datei']);
     const [october, , august] = (doc.content as Json[]).slice(2);
-    expect(october.stack.map((n: Json) => n.text)).toEqual(['October 2026', 'No entries']);
-    expect(august.stack.map((n: Json) => n.text)).toEqual(['August 2026', 'No entries']);
+    expect(october.stack.map((n: Json) => n.text)).toEqual(['Oktober 2026', 'Keine Einträge']);
+    expect(august.stack.map((n: Json) => n.text)).toEqual(['August 2026', 'Keine Einträge']);
 
     const [september, july] = tables(doc);
     // The tab's columns, in the tab's order, repeated with the month's head
     // on every page the month runs over. Invoice is the tab's since #11509;
     // no payment here is on an issued invoice, so its cells are empty.
-    expect(cells(july.table.body[1])).toEqual(['Date paid', 'Who and what for', 'Category', 'Invoice', 'In', 'Out']);
+    expect(cells(july.table.body[1])).toEqual(['Bezahlt am', 'Wer und wofür', 'Kategorie', 'Rechnung', 'Einnahme', 'Ausgabe']);
     expect(july.table.headerRows).toBe(2);
     expect(july.table.keepWithHeaderRows).toBe(1);
-    // "who · what"; "—" when both are empty; the minus on Out.
+    // "who · what"; "—" when both are empty; the minus (U+2212) on an
+    // Ausgabe. A category reads its file word (§3.178 Decision 2).
     expect(july.table.body.slice(2).map(cells)).toEqual([
-      // The PDF prints a category as the tab shows it (#12288).
-      ['2026-07-20', 'Guitar strings', 'Materials and supplies', '', '', '-€45.99'],
-      ['2026-07-14', 'Galerie Nord · Wandbild Juli', 'Paid work', '', '€350.00', ''],
-      ['2026-07-02', '—', 'Paid work', '', '€5.00', ''],
+      ['20.07.2026', 'Guitar strings', 'Material und Zubehör', '', '', '−45,99 €'],
+      ['14.07.2026', 'Galerie Nord · Wandbild Juli', 'Bezahlte Arbeit', '', '350,00 €', ''],
+      ['02.07.2026', '—', 'Bezahlte Arbeit', '', '5,00 €', ''],
     ]);
-    expect(headOf(july)).toEqual({ label: 'July 2026', totals: 'In €355.00    Out -€45.99    Result €309.01' });
-    expect(headOf(september)).toEqual({ label: 'September 2026', totals: 'In €120.00    Out €0.00    Result €120.00' });
-    expect(september.table.body.slice(2).map(cells)).toEqual([['2026-09-12', 'Atelier Süd · September work', 'Paid work', '', '€120.00', '']]);
+    expect(headOf(july)).toEqual({ label: 'Juli 2026', totals: 'Einnahmen 355,00 €    Ausgaben gesamt −45,99 €    Ergebnis 309,01 €' });
+    expect(headOf(september)).toEqual({ label: 'September 2026', totals: 'Einnahmen 120,00 €    Ausgaben gesamt 0,00 €    Ergebnis 120,00 €' });
+    expect(september.table.body.slice(2).map(cells)).toEqual([['12.09.2026', 'Atelier Süd · September work', 'Bezahlte Arbeit', '', '120,00 €', '']]);
 
-    // The month's In, Out and Result are the tab's month head's, with the
-    // minus added to Out.
+    // The month's figures are the tab's month head's (the tab stays
+    // English), with the minus added to the Ausgabe.
     const head = page.locator('[data-test="book-month"][data-group="2026-07"] .month__totals');
     const onHead = (await head.locator('span').allTextContents()).map((t) => t.trim());
     expect(onHead).toEqual(['In €355.00', 'Out €45.99', 'Result €309.01']);
 
     const closing = (doc.content as Json[])[doc.content.length - 1];
-    expect(closing.stack[1].columns.map((c: Json) => c.text)).toEqual(['All months in this file', 'In €475.00    Out -€45.99    Result €429.01']);
+    expect(closing.stack[1].columns.map((c: Json) => c.text)).toEqual(['Alle Monate dieser Datei', 'Einnahmen 475,00 €    Ausgaben gesamt −45,99 €    Ergebnis 429,01 €']);
 
     expect(doc.pageSize).toBe('A4');
     expect(doc.pageOrientation).toBe('portrait');
@@ -1056,20 +1062,20 @@ test.describe('#11512 the Book exports its entries as a PDF', () => {
     await openAt(page, fakeBook());
     await choose(page, 'July 2026');
     const july = await press(page);
-    expect(july.doc.content[0].text).toBe('Book entries · Work only · paid in July 2026 · made 2026-10-10');
-    expect(july.doc.content[1].text).toBe('Counting with Work only: payments marked Paid work, and every expense except Private. 1 payment is still Uncategorised and not counted.');
-    expect(tables(july.doc).map((t) => headOf(t).label)).toEqual(['July 2026']);
-    expect(texts(july.doc)).not.toContain('All months in this file');
+    expect(july.doc.content[0].text).toBe('Einträge · Nur Arbeit · bezahlt im Juli 2026 · erstellt am 10.10.2026');
+    expect(july.doc.content[1].text).toBe('Gezählt mit Nur Arbeit: bei den Einnahmen Zahlungen der Kategorie Bezahlte Arbeit, bei den Ausgaben alle Kategorien außer Privat. 1 Zahlung ist noch ohne Kategorie und wird nicht gezählt.');
+    expect(tables(july.doc).map((t) => headOf(t).label)).toEqual(['Juli 2026']);
+    expect(texts(july.doc)).not.toContain('Alle Monate dieser Datei');
 
     // A month with no entries keeps its heading and says so. August has no
     // Uncategorised payment, so the continuation is absent.
     await choose(page, 'August 2026 · no entries');
     await expect(caption(page)).toHaveText('Nothing counted with Work only was paid in August 2026. The file says so.');
     const august = await press(page);
-    expect(august.doc.content[1].text).toBe('Counting with Work only: payments marked Paid work, and every expense except Private.');
+    expect(august.doc.content[1].text).toBe('Gezählt mit Nur Arbeit: bei den Einnahmen Zahlungen der Kategorie Bezahlte Arbeit, bei den Ausgaben alle Kategorien außer Privat.');
     expect(tables(august.doc)).toHaveLength(0);
-    expect((august.doc.content as Json[])[2].stack.map((n: Json) => n.text)).toEqual(['August 2026', 'No entries']);
-    expect(texts(august.doc)).not.toContain('All months in this file');
+    expect((august.doc.content as Json[])[2].stack.map((n: Json) => n.text)).toEqual(['August 2026', 'Keine Einträge']);
+    expect(texts(august.doc)).not.toContain('Alle Monate dieser Datei');
   });
 
   test('each caption says what the file will hold, with its count', async ({ page }) => {
@@ -1099,7 +1105,7 @@ test.describe('#11512 the Book exports its entries as a PDF', () => {
     const all = await press(page);
     page.off('request', record);
     expect(sent, 'requests between the press and the download').toEqual([]);
-    expect(all.file.suggestedFilename()).toBe('book-entries-work-only-2026-10-10-1400.pdf');
+    expect(all.file.suggestedFilename()).toBe('Eintraege-nur-arbeit-2026-10-10-1400.pdf');
     expect(all.fileName).toBe(all.file.suggestedFilename());
     const bytes = fs.readFileSync((await all.file.path())!);
     expect(bytes.subarray(0, 5).toString('latin1')).toBe('%PDF-');
@@ -1108,7 +1114,7 @@ test.describe('#11512 the Book exports its entries as a PDF', () => {
 
     await choose(page, 'July 2026');
     const july = await press(page);
-    expect(july.file.suggestedFilename()).toBe('book-entries-work-only-month-2026-07-2026-10-10-1400.pdf');
+    expect(july.file.suggestedFilename()).toBe('Eintraege-nur-arbeit-monat-2026-07-2026-10-10-1400.pdf');
     // The choice stays after a download, and the button is ready again.
     await expect(page.getByRole('combobox', { name: 'Paid in' })).toContainText('July 2026');
     await expect(button(page)).toBeEnabled();
@@ -1117,16 +1123,16 @@ test.describe('#11512 the Book exports its entries as a PDF', () => {
   test('the file name writes the selection as the server\'s CSV name does', () => {
     const now = new Date('2026-01-05T08:07:00Z'); // 09:07 in Berlin
     const presets = [
-      { id: 'work_only', name: 'Work only' },
+      { id: 'work_only', name: 'Work only', builtin: true },
       { id: 'p7', name: 'Büro Köln & Straße' },
       { id: 'p9', name: '!!!' },
     ];
     const name = (selection: Json, monthKey = '') => bookPdfFileName({ selection, presets, monthKey, now });
-    expect(name({ preset: 'work_only', changed: false })).toBe('book-entries-work-only-2026-01-05-0907.pdf');
-    expect(name({ preset: 'p7', changed: false })).toBe('book-entries-buero-koeln-strasse-2026-01-05-0907.pdf');
-    expect(name({ preset: 'p7', changed: true }, '2025-12')).toBe('book-entries-buero-koeln-strasse-changed-month-2025-12-2026-01-05-0907.pdf');
-    expect(name({ preset: 'gone', changed: false })).toBe('book-entries-custom-2026-01-05-0907.pdf');
-    expect(name({ preset: 'p9', changed: false })).toBe('book-entries-preset-p9-2026-01-05-0907.pdf');
+    expect(name({ preset: 'work_only', changed: false })).toBe('Eintraege-nur-arbeit-2026-01-05-0907.pdf');
+    expect(name({ preset: 'p7', changed: false })).toBe('Eintraege-buero-koeln-strasse-2026-01-05-0907.pdf');
+    expect(name({ preset: 'p7', changed: true }, '2025-12')).toBe('Eintraege-buero-koeln-strasse-geaendert-monat-2025-12-2026-01-05-0907.pdf');
+    expect(name({ preset: 'gone', changed: false })).toBe('Eintraege-eigene-auswahl-2026-01-05-0907.pdf');
+    expect(name({ preset: 'p9', changed: false })).toBe('Eintraege-auswahl-p9-2026-01-05-0907.pdf');
     expect(fileNameSlug('  Ärger – 2026 ')).toBe('aerger-2026');
   });
 
@@ -1138,14 +1144,14 @@ test.describe('#11512 the Book exports its entries as a PDF', () => {
     await expect(page.locator('[data-test="book-report-csv"]')).toBeEnabled();
   });
 
-  test('a loaded Book with nothing counted still exports, and the file says "No entries"', async ({ page }) => {
+  test('a loaded Book with nothing counted still exports, and the file says "Keine Einträge"', async ({ page }) => {
     await openAt(page, newFake());
     await expect(caption(page)).toHaveText('Nothing is counted with Work only. The file says so.');
     const { doc, file } = await press(page);
     expect(tables(doc)).toHaveLength(0);
-    expect(texts(doc)).toContain('No entries');
-    expect(texts(doc)).not.toContain('All months in this file');
-    expect(file.suggestedFilename()).toBe('book-entries-work-only-2026-10-10-1400.pdf');
+    expect(texts(doc)).toContain('Keine Einträge');
+    expect(texts(doc)).not.toContain('Alle Monate dieser Datei');
+    expect(file.suggestedFilename()).toBe('Eintraege-nur-arbeit-2026-10-10-1400.pdf');
   });
 
   // system_3 #11650: pdfmake (1.87 MB) loads when the Book tab opens, not
@@ -1192,13 +1198,46 @@ test.describe('#11512 the Book exports its entries as a PDF', () => {
     await expect(button(page)).toBeEnabled();
   });
 
+  // system_3 #12415 (acceptance 4): the file's words depend on zir
+  // categories, so a press reads them when the tab could not.
+  test('a press with zir categories unread reads them, and the file marks the word ze also uses', async ({ page }) => {
+    const fake = fakeBook();
+    fake.categories.push({ id: 50, name: 'Privat', counts_as: 'other', builtin: false, created_at: '2026-01-01T00:00:00Z' });
+    fake.categoriesStatuses = [500];
+    await openAt(page, fake);
+    const reads = () => fake.requests.filter((r) => r.method === 'GET' && r.path === '/invoicing/expense-categories').length;
+    await expect.poll(reads, { message: 'the tab tried once' }).toBe(1);
+    const { doc } = await press(page);
+    expect(reads()).toBe(2);
+    expect(doc.content[1].text).toMatch(/^Gezählt mit Nur Arbeit: bei den Einnahmen Zahlungen der Kategorie Bezahlte Arbeit, bei den Ausgaben alle Kategorien außer Privat \(vorgegeben\)\. /);
+    await expect(page.locator('[data-test="book-pdf-error"]')).toHaveCount(0);
+  });
+
+  test('a failed categories read at the press: the PDF could not be made, and nothing downloads', async ({ page }) => {
+    const fake = fakeBook();
+    fake.categoriesStatuses = [500, 500];
+    await openAt(page, fake);
+    const downloads: unknown[] = [];
+    page.on('download', (d) => downloads.push(d));
+    await expect(button(page)).toBeEnabled();
+    await button(page).click();
+    const error = page.locator('[data-test="book-pdf-error"]');
+    await expect(error).toHaveText('The PDF could not be made. Try again.');
+    await expect(button(page)).toBeEnabled();
+    expect(fake.requests.filter((r) => r.method === 'GET' && r.path === '/invoicing/expense-categories')).toHaveLength(2);
+    expect(downloads).toHaveLength(0);
+    // The next press reads them again, and the file comes.
+    const { file } = await press(page);
+    expect(file.suggestedFilename()).toBe('Eintraege-nur-arbeit-2026-10-10-1400.pdf');
+  });
+
   test('with the Invoice column the file carries it between Category and In, by #11509\'s cell rules', () => {
-    const fmt = { day: (d: string) => d.slice(0, 10), money: (c: number) => `€${(c / 100).toFixed(2)}`, signedMoney: (c: number) => `${c < 0 ? '-' : ''}€${(Math.abs(c) / 100).toFixed(2)}` };
-    const row = (over: Json) => ({ type: 'in', paid_on: '2026-07-14', who: 'Galerie Nord', what: '', categoryLabel: 'Paid work', amount_cents: 100, ...over });
-    const month = { key: '2026-07', label: 'July 2026', inCents: 300, outCents: 0, resultCents: 300, rows: [row({ issuedInvoice: { number: '2026-003' } }), row({ issuedInvoice: { number: '—' } }), row({ issuedInvoice: { number: '' } })] };
-    const doc = bookPdfDoc({ months: [month], selectionName: 'Work only', scope: 'paid in July 2026', madeOn: '2026-10-10', countingSentence: 'Counting.', withInvoice: true, fmt }) as Json;
+    const words = bookFileWords({ selection: { preset: 'work_only', changed: false, income: ['paid_work'], expense_all: true, expense: [] }, presets: [], categories: [] });
+    const row = (over: Json) => ({ type: 'in', direction: 'in', category: 'paid_work', paid_on: '2026-07-14', who: 'Galerie Nord', what: '', amount_cents: 100, ...over });
+    const month = { key: '2026-07', rows: [row({ issuedInvoice: { number: '2026-003' } }), row({ issuedInvoice: { number: '—' } }), row({ issuedInvoice: { number: '' } })] };
+    const doc = bookPdfDoc({ months: [month], words, monthKey: '2026-07', madeOn: '2026-10-10', withInvoice: true }) as Json;
     const table = tables(doc)[0].table;
-    expect(cells(table.body[1])).toEqual(['Date paid', 'Who and what for', 'Category', 'Invoice', 'In', 'Out']);
+    expect(cells(table.body[1])).toEqual(['Bezahlt am', 'Wer und wofür', 'Kategorie', 'Rechnung', 'Einnahme', 'Ausgabe']);
     expect(table.body.slice(2).map((r: Json[]) => r[3].text)).toEqual(['2026-003', '—', '']);
     expect(table.body[0][0].colSpan).toBe(6);
   });
@@ -1228,17 +1267,23 @@ test.describe('#11512 the Book exports its entries as a PDF', () => {
     // A user-seen character counts once: an emoji with its joiners, a
     // heart with its selector.
     expect(unprintable('👩‍👩‍👧 ❤️', fontHas)).toEqual(['👩‍👩‍👧', '❤️']);
-    const row = { type: 'in', paid_on: '2026-09-20', who: 'V1 田中 太郎', what: 'Tattoo 🙏 → ok', categoryLabel: 'Paid work', amount_cents: 9000 };
+    const row = { type: 'in', direction: 'in', category: 'paid_work', paid_on: '2026-09-20', who: 'V1 田中 太郎', what: 'Tattoo 🙏 → ok', amount_cents: 9000 };
     const ok = { ...row, who: 'Galerie Nord', what: 'Mural' };
-    const months = [{ key: '2026-09', label: 'September 2026', rows: [row, ok], inCents: 18000, outCents: 0, resultCents: 18000 }];
-    const lost = unprintableIn({ months, selectionName: 'Work only', has: fontHas, unprintable });
+    const months = [{ key: '2026-09', rows: [row, ok] }];
+    const selection = { preset: 'work_only', changed: false, income: ['paid_work'], expense_all: false, expense: ['Café ☕'] };
+    const words = bookFileWords({ selection, presets: [], categories: [] });
+    const lost = unprintableIn({ months, words, has: fontHas, unprintable });
     expect(lost).toEqual({ entries: 1, title: false });
-    expect(unprintableFileLine(lost)).toBe('1 entry holds characters this file cannot print. They are shown as empty boxes. The Book in the app shows them in full.');
+    // The file's sentence is German (§3.178 Decision 6); the Book's line
+    // after the download is a screen string and stays English.
+    expect(unprintableFileLine(lost)).toBe('1 Eintrag enthält Zeichen, die diese Datei nicht drucken kann. Sie erscheinen als leere Kästchen. In der App steht er vollständig.');
     expect(unprintableBookLine(lost)).toBe('The PDF was made. 1 entry holds characters it cannot print (shown as empty boxes).');
-    expect(unprintableFileLine({ entries: 2, title: false })).toBe('2 entries hold characters this file cannot print. They are shown as empty boxes. The Book in the app shows them in full.');
+    expect(unprintableFileLine({ entries: 2, title: false })).toBe('2 Einträge enthalten Zeichen, die diese Datei nicht drucken kann. Sie erscheinen als leere Kästchen. In der App stehen sie vollständig.');
     expect(unprintableBookLine({ entries: 2, title: false })).toBe('The PDF was made. 2 entries hold characters it cannot print (shown as empty boxes).');
     // A category name and the selection's name are checked too.
-    expect(unprintableIn({ months: [{ ...months[0], rows: [{ ...ok, categoryLabel: 'Café ☕' }] }], selectionName: 'Work ✓', has: fontHas, unprintable })).toEqual({ entries: 1, title: true });
+    const expense = { type: 'out', direction: 'out', category: 'Café ☕', paid_on: '2026-09-21', who: 'Café', what: '', amount_cents: 300 };
+    const ticked = bookFileWords({ selection: { ...selection, preset: 'p1' }, presets: [{ id: 'p1', name: 'Work ✓' }], categories: [{ name: 'Café ☕', builtin: false }] });
+    expect(unprintableIn({ months: [{ ...months[0], rows: [ok, expense] }], words: ticked, has: fontHas, unprintable })).toEqual({ entries: 1, title: true });
     expect(unprintableFileLine({ entries: 0, title: false })).toBe('');
     expect(unprintableBookLine({ entries: 0, title: false })).toBe('');
   });
@@ -1249,7 +1294,7 @@ test.describe('#11512 the Book exports its entries as a PDF', () => {
     await openAt(page, fake);
     const { doc } = await press(page);
     const lines = (doc.content as Json[]).filter((n) => n.style === 'counting').map((n) => n.text);
-    expect(lines[1]).toBe('1 entry holds characters this file cannot print. They are shown as empty boxes. The Book in the app shows them in full.');
+    expect(lines[1]).toBe('1 Eintrag enthält Zeichen, die diese Datei nicht drucken kann. Sie erscheinen als leere Kästchen. In der App steht er vollständig.');
     const note = page.locator('[data-test="book-pdf-unprintable"]');
     await expect(note).toHaveText('The PDF was made. 1 entry holds characters it cannot print (shown as empty boxes).');
     await expect(note).toHaveAttribute('role', 'status');
@@ -1270,7 +1315,7 @@ test.describe('#11512 the Book exports its entries as a PDF', () => {
   test('#12323 a book with nothing unprintable: neither the file nor the Book has the line', async ({ page }) => {
     await openAt(page, fakeBook());
     const { doc } = await press(page);
-    expect(texts(doc)).not.toContain('cannot print');
+    expect(texts(doc)).not.toContain('nicht drucken');
     await expect(page.locator('[data-test="book-pdf-unprintable"]')).toHaveCount(0);
   });
 });
@@ -1325,10 +1370,10 @@ test.describe('#11509 the Book names a payment\'s issued invoice', () => {
     await page.locator('[data-test="book-pdf"]').click();
     await done;
     const doc = JSON.parse(await page.evaluate(() => (window as any).__bookPdf)).doc as Json;
-    const july = (doc.content as Json[]).filter((n) => n.table).find((n) => n.table.body[0][0].columns[0].text === 'July 2026')!;
+    const july = (doc.content as Json[]).filter((n) => n.table).find((n) => n.table.body[0][0].columns[0].text === 'Juli 2026')!;
     const head = july.table.body[1].map((c: Json) => c.text);
-    const at = head.indexOf('Invoice');
-    expect(head.slice(at - 1, at + 2), head.join(' | ')).toEqual(['Category', 'Invoice', 'In']);
+    const at = head.indexOf('Rechnung');
+    expect(head.slice(at - 1, at + 2), head.join(' | ')).toEqual(['Kategorie', 'Rechnung', 'Einnahme']);
     const byRow = Object.fromEntries(july.table.body.slice(2).map((r: Json[]) => [r[1].text, r[at].text]));
     expect(byRow).toEqual({
       'Guitar strings': '',
@@ -1577,22 +1622,23 @@ test.describe('#12258 the Book counts euros', () => {
     await page.clock.setFixedTime(DAY);
     await open(page, dollarBook());
     const doc = await press(page);
-    const counting = (await page.locator('[data-test="book-counting-line"]').textContent())!.trim();
-    expect(doc.content[1].text).toBe(`${counting} ${SENTENCE}`);
+    // The file says it in the bookkeeping CSV's words (§3.178 Decision 6).
+    const FILE_LINE = 'Nicht enthalten: 2 Einträge in anderer Währung (USD)';
+    expect(doc.content[1].text).toBe(`Gezählt mit Nur Arbeit: bei den Einnahmen Zahlungen der Kategorie Bezahlte Arbeit, bei den Ausgaben alle Kategorien außer Privat. ${FILE_LINE}.`);
 
     const tables = (doc.content as Json[]).filter((n) => n.table);
     const headTotals = (label: string) => tables.find((t) => t.table.body[0][0].columns[0].text === label)!.table.body[0][0].columns[1].text;
-    expect(headTotals('July 2026')).toBe('In €350.00    Out -€45.99    Result €304.01');
-    expect(headTotals('August 2026')).toBe('In €0.00    Out €0.00    Result €0.00');
+    expect(headTotals('Juli 2026')).toBe('Einnahmen 350,00 €    Ausgaben gesamt −45,99 €    Ergebnis 304,01 €');
+    expect(headTotals('August 2026')).toBe('Einnahmen 0,00 €    Ausgaben gesamt 0,00 €    Ergebnis 0,00 €');
     const all = JSON.stringify(doc.content);
-    expect(all).toContain('US$100.00');
-    expect(all).toContain('-US$25.00');
-    expect(all.match(/Not counted: not in euros/g)).toHaveLength(2);
+    expect(all).toContain('100,00 USD');
+    expect(all).toContain('−25,00 USD');
+    expect(all.match(/Nicht gezählt: nicht in Euro/g)).toHaveLength(2);
 
-    // The all-months total, then the sentence again under it.
+    // The all-months total, then the line again under it.
     const last = (doc.content as Json[]).at(-1)!;
-    expect(last.stack[1].columns[1].text).toBe('In €350.00    Out -€45.99    Result €304.01');
-    expect(last.stack[2].text).toBe(SENTENCE);
+    expect(last.stack[1].columns[1].text).toBe('Einnahmen 350,00 €    Ausgaben gesamt −45,99 €    Ergebnis 304,01 €');
+    expect(last.stack[2].text).toBe(FILE_LINE);
   });
 
   test('a one-month PDF counts what that month leaves out', async ({ page }) => {
@@ -1601,7 +1647,7 @@ test.describe('#12258 the Book counts euros', () => {
     await page.getByRole('combobox', { name: 'Paid in' }).click();
     await page.getByRole('option', { name: 'July 2026', exact: true }).click();
     const doc = await press(page);
-    expect(doc.content[1].text).toMatch(/ 1 entry in another currency \(USD\) is not counted\.$/);
-    expect(JSON.stringify(doc.content)).not.toContain('All months in this file');
+    expect(doc.content[1].text).toMatch(/ Nicht enthalten: 1 Eintrag in anderer Währung \(USD\)\.$/);
+    expect(JSON.stringify(doc.content)).not.toContain('Alle Monate dieser Datei');
   });
 });
