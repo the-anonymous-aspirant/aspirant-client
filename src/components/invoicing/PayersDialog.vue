@@ -86,7 +86,7 @@
   import PayerBookLine from './PayerBookLine.vue';
   import SuggestField from './SuggestField.vue';
   import { looksLikeCardPaymentOrService, matchPayer, nameContains, normalizeName } from './payerMatch.js';
-  import { addPayers, errorOf, formatDay, formatMoney } from './api.js';
+  import { addPayers, errorOf, formatMoney, writtenDay } from './api.js';
   import { focusAfterRefusal } from './refusalFocus.js';
   import { refusalOf } from './refusals.js';
 
@@ -261,8 +261,8 @@
         return `${plural(row.payment_count, 'payment', 'payments')} · ${totals}`;
       },
       datesLine(row) {
-        const first = formatDay(row.first_paid_on);
-        const last = formatDay(row.last_paid_on);
+        const first = writtenDay(row.first_paid_on);
+        const last = writtenDay(row.last_paid_on);
         return first === last ? first : `${first} – ${last}`;
       },
       // An existing client gets the row's PayPal email only when its own is

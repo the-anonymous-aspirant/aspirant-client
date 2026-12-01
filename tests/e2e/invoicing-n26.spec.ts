@@ -251,7 +251,7 @@ test.describe('#9760-B1 Invoices app — N26 PDF import, confirm each row', () =
     await expect(rows.nth(0)).not.toContainText('Transfer confirmation');
     await expect(rows.nth(0)).toContainText('Mara Esempio');
     await expect(rows.nth(0)).toContainText('€250.00');
-    await expect(rows.nth(0).locator('[data-test="n26-row-meta"]')).toHaveText('2026-07-14 · Wandbild Juli');
+    await expect(rows.nth(0).locator('[data-test="n26-row-meta"]')).toHaveText('14 Jul 2026 · Wandbild Juli');
     for (let i = 0; i < 3; i++) await expect(checkbox(page, i)).toBeChecked();
     expect(await noSideScroll(page)).toBe(true);
 
@@ -530,7 +530,7 @@ test.describe('#9760-B1 Invoices app — N26 PDF import, confirm each row', () =
 
     await page.locator('[data-test="n26-confirm"]').click();
     // The refused row named by its payer and day (system_3 #12300 ruling 3).
-    await expect(page.locator('[data-test="n26-error"]')).toHaveText('Mara Esempio, 2026-07-14: this could not be imported.');
+    await expect(page.locator('[data-test="n26-error"]')).toHaveText('Mara Esempio, 14 Jul 2026: this could not be imported.');
     await expect(page.locator('[data-test="n26-review"]')).toBeVisible();
     await expect(summary(page)).toHaveCount(0);
     await expect(page.locator('[data-test="payment-row"][data-txn="a1b2c3d4-0e15-4a6f-9bd0-000000000001"]')).toHaveCount(0);
@@ -735,7 +735,7 @@ test.describe('#10432-A1 N26 import — outgoing rows as work expenses', () => {
     await expect(expenseRows(page)).toHaveCount(2);
     await expect(expenseRows(page).nth(0)).toContainText('Colorificio Esempio');
     await expect(expenseRows(page).nth(0)).toContainText('€10.90');
-    await expect(expenseRows(page).nth(0).locator('[data-test="expense-row-meta"]')).toHaveText('2026-08-11 · Pigmenti e tele');
+    await expect(expenseRows(page).nth(0).locator('[data-test="expense-row-meta"]')).toHaveText('11 Aug 2026 · Pigmenti e tele');
     // Most of a statement's spending is not work: every expense starts unticked.
     for (let i = 0; i < 2; i++) await expect(expenseCheck(page, i)).not.toBeChecked();
     await expect(page.locator('[data-test="n26-confirm"]')).toHaveText('Import 3 payments');
@@ -843,7 +843,7 @@ test.describe('#10432-A1 N26 import — outgoing rows as work expenses', () => {
     await page.locator('[data-test="n26-confirm"]').click();
 
     await expect(page.locator('[data-test="n26-error"]')).toHaveText(
-      'The payments were imported, but the expenses were not. Colorificio Esempio, 2026-08-11: this could not be imported.');
+      'The payments were imported, but the expenses were not. Colorificio Esempio, 11 Aug 2026: this could not be imported.');
     await expect(page.locator('[data-test="n26-review"]')).toBeVisible();
     expect(confirmRequests(fake)).toHaveLength(1);
 
@@ -896,8 +896,8 @@ test.describe('#10567 N26 import — a kept copy of a failed file is named', () 
     await upload(page, ['kept.pdf', 'big.pdf', 'conferma.pdf']);
     const errors = page.locator('[data-test="n26-file-error"]');
     await expect(errors).toHaveCount(2);
-    await expect(errors.nth(0)).toContainText('A copy is kept until 2026-11-19 so this can be fixed; only the administrator can open it.');
-    await expect(errors.nth(0).locator('[data-test="n26-file-copy-kept"]')).toHaveText('A copy is kept until 2026-11-19 so this can be fixed; only the administrator can open it.');
+    await expect(errors.nth(0)).toContainText('A copy is kept until 19 Nov 2026 so this can be fixed; only the administrator can open it.');
+    await expect(errors.nth(0).locator('[data-test="n26-file-copy-kept"]')).toHaveText('A copy is kept until 19 Nov 2026 so this can be fixed; only the administrator can open it.');
     await expect(errors.nth(1).locator('[data-test="n26-file-copy-kept"]')).toHaveCount(0);
     await expect(errors.nth(1)).not.toContainText('copy');
     await expect(page.locator('[data-test="n26-file-copy-kept"]')).toHaveCount(1);
@@ -1136,7 +1136,7 @@ test.describe('#12321 N26 import — a second press sends what the button names'
 
     // No payment was ticked, so the line names only the expenses.
     await expect(page.locator('[data-test="n26-error"]')).toHaveText(
-      'The expenses were not imported. Colorificio Esempio, 2026-08-11: this could not be imported.');
+      'The expenses were not imported. Colorificio Esempio, 11 Aug 2026: this could not be imported.');
     expect(confirmRequests(fake)).toHaveLength(0);
 
     // A changed tick clears the first press's line.
@@ -1164,7 +1164,7 @@ test.describe('#12321 N26 import — a second press sends what the button names'
     await page.locator('[data-test="n26-confirm"]').click();
 
     await expect(page.locator('[data-test="n26-error"]')).toHaveText(
-      'The payments were imported, but the expenses were not. Colorificio Esempio, 2026-08-11: this could not be imported.');
+      'The payments were imported, but the expenses were not. Colorificio Esempio, 11 Aug 2026: this could not be imported.');
     await expect(rowSent(page, 0)).toHaveText('Imported.');
     await expect(checkbox(page, 0)).toHaveCount(0);
     await expect(rowSent(page, 1)).toHaveCount(0);

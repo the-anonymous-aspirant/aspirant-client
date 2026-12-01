@@ -199,7 +199,7 @@ test.describe('#12274 the total, what the draft covers, and a difference', () =>
     await open(page, fake);
     await review(page, fake);
     await expect(page.locator('[data-test="draft-total"]')).toHaveText('Total€300.00');
-    await expect(page.locator('[data-test="draft-covers-head"]')).toHaveText('Covers 1 payment: €300.00 from Dragan Petrovic, 2026-10-03');
+    await expect(page.locator('[data-test="draft-covers-head"]')).toHaveText('Covers 1 payment: €300.00 from Dragan Petrovic, 3 Oct 2026');
     await expect(page.locator('[data-test="draft-difference"]')).toHaveCount(0);
     await expect(accept(page)).toHaveText('Accept');
   });
@@ -223,9 +223,9 @@ test.describe('#12274 the total, what the draft covers, and a difference', () =>
     await review(page, fake);
     await expect(page.locator('[data-test="draft-covers-head"]')).toHaveText('Covers 3 payments, €390.00 in all:');
     await expect(page.locator('[data-test="draft-covers-item"]')).toHaveText([
-      '€300.00 from Dragan Petrovic, 2026-10-03',
-      '€70.00, 2026-08-20',
-      '€20.00 from Dragan Petrovic (PayPal 9AB12345CD6789012), 2026-10-03',
+      '€300.00 from Dragan Petrovic, 3 Oct 2026',
+      '€70.00, 20 Aug 2026',
+      '€20.00 from Dragan Petrovic (PayPal 9AB12345CD6789012), 3 Oct 2026',
     ]);
   });
 

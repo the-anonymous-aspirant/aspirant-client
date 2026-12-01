@@ -26,10 +26,9 @@
 
 <script>
   import { AspChart } from '@aspirant/design-system';
-  import { berlinMonthKey, formatMoney } from './api.js';
+  import { MONTHS_SHORT as MONTHS, berlinMonthKey, formatMoney } from './api.js';
   import { axisProbe, monthAxis, moneyTick } from './chartAxis.js';
 
-  const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
   const Y_AXIS_WIDTH = 56;
 
   const monthOf = (d) => {

@@ -559,8 +559,8 @@ test.describe('#10630 Transactions: one list of money in and out', () => {
     const payment = page.locator('.payment-card[data-txn="PP-P2"]');
     await expect(payment.locator('[data-test="payment-category"]')).toHaveCount(0);
     await expect(payment.locator('[data-test="row-category-client"]')).toHaveText(/^\S.* · .+$/);
-    await expect(page.locator('.payment-card[data-txn="N26-E1"] [data-test="row-date-line"]')).toHaveText('2026-10-14 · N26');
-    await expect(page.locator('.payment-card[data-txn="M-e2"] [data-test="row-date-line"]')).toHaveText('2026-09-28 · By hand');
+    await expect(page.locator('.payment-card[data-txn="N26-E1"] [data-test="row-date-line"]')).toHaveText('14 Oct 2026 · N26');
+    await expect(page.locator('.payment-card[data-txn="M-e2"] [data-test="row-date-line"]')).toHaveText('28 Sep 2026 · By hand');
     // No sideways scroll at 390.
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
   });
@@ -1259,7 +1259,7 @@ test.describe('#12286 the selection bar on Transactions', () => {
     await openAllMonths(page);
     await select(page, 'PP-P5').check();
     await select(page, 'M-p8').check();
-    await expect(hint(page, 'create-invoice-hint')).toHaveText('1 of the 2 selected is not Paid work: €200.00 on 2026-10-24. Deselect it to invoice these.');
+    await expect(hint(page, 'create-invoice-hint')).toHaveText('1 of the 2 selected is not Paid work: €200.00 on 24 Oct 2026. Deselect it to invoice these.');
     await select(page, 'M-p8').uncheck();
     // 31 characters, the trailing space dropped, then "…" (c81378 item 4).
     await select(page, 'M-p9').check();

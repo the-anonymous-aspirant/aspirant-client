@@ -124,8 +124,8 @@ test.describe('#10550 Add payers to your client book', () => {
     await expect(rows(page)).toHaveCount(3);
     await expect(rows(page).nth(0)).toContainText('LUCA BEISPIEL');
     await expect(rows(page).nth(0).locator('[data-test="payers-row-total"]')).toHaveText('3 payments · €1,050.00');
-    await expect(rows(page).nth(0).locator('[data-test="payers-row-dates"]')).toHaveText('2026-08-12 – 2026-10-03');
-    await expect(rows(page).nth(1).locator('[data-test="payers-row-dates"]')).toHaveText('2026-09-01');
+    await expect(rows(page).nth(0).locator('[data-test="payers-row-dates"]')).toHaveText('12 Aug 2026 – 3 Oct 2026');
+    await expect(rows(page).nth(1).locator('[data-test="payers-row-dates"]')).toHaveText('1 Sep 2026');
     for (let i = 0; i < 3; i++) await expect(check(page, i)).not.toBeChecked();
     await expect(page.locator('[data-test="payers-not-listed"]')).toHaveText(
       'Not listed: 2 transfers from PayPal to N26, 4 payments marked Gift, Loan, Refund or Other.');

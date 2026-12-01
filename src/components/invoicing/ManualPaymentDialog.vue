@@ -24,7 +24,7 @@
             These details came from {{ sourceName }} and can't be changed. If they were read wrong, remove this payment and enter it by hand.
           </p>
           <dl class="facts" data-test="edit-facts">
-            <div><dt>Date received</dt><dd>{{ formatDay(payment.paid_on) }}</dd></div>
+            <div><dt>Date received</dt><dd>{{ writtenDay(payment.paid_on) }}</dd></div>
             <div><dt>Amount</dt><dd>{{ formatMoney(payment.gross_cents, payment.currency) }}</dd></div>
             <div v-if="payment.fee_cents"><dt>Fee</dt><dd>{{ formatMoney(payment.fee_cents, payment.currency) }}</dd></div>
             <div v-if="payment.sender_name"><dt>{{ imported ? 'Paid by (from the bank)' : 'Paid by' }}</dt><dd>{{ payment.sender_name }}</dd></div>
@@ -239,7 +239,7 @@
     createManualPayment,
     decimalFromMinor,
     errorOf,
-    formatDay,
+    writtenDay,
     formatMoney,
     listAuditEvents,
     lookAlikeOf,
@@ -516,7 +516,7 @@
         this.confirmingRemove = false;
         this.openAfterClose = null;
       },
-      formatDay,
+      writtenDay,
       formatMoney,
       async loadHistory(id) {
         try {

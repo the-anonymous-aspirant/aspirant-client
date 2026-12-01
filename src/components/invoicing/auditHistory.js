@@ -3,7 +3,7 @@
 // An edit's details carry only the fields it changed, as {before, after}
 // (aspirant-server invoicing_edit.go); other actions are named. Every value
 // is rendered as text by the caller.
-import { CATEGORY_LABELS, METHOD_LABELS, formatMoney } from './api.js';
+import { CATEGORY_LABELS, METHOD_LABELS, formatMoney, writtenBerlinDay, writtenDay } from './api.js';
 
 const FIELD_LABELS = {
   paid_on: 'Date',
@@ -30,11 +30,11 @@ const ACTION_LABELS = {
   delete: 'Deleted',
 };
 
-// "12 Nov 2026", in the browser's own calendar for the moment it happened.
+// "12 Nov 2026": the day it happened in zir calendar (Berlin), written as
+// every day on screen is (system_3 #12290). It was the browser's own zone
+// and month names ("Sept" in current Chromium).
 export function historyDay(iso) {
-  const d = new Date(iso);
-  if (Number.isNaN(d.getTime())) return '';
-  return d.toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' });
+  return writtenBerlinDay(iso);
 }
 
 // An expense's categories are zir own names (system_3 #10424) and read as
@@ -45,7 +45,7 @@ function valueText(key, value, clients, entityType) {
   if (key === 'category') return entityType === 'expense' ? String(value) : CATEGORY_LABELS[value] || String(value);
   if (key === 'method') return METHOD_LABELS[value] || String(value);
   if (key === 'gross_cents' || key === 'amount_cents') return formatMoney(Number(value));
-  if (key === 'paid_on') return String(value).slice(0, 10);
+  if (key === 'paid_on') return writtenDay(value);
   if (key === 'client_id') {
     const c = clients.find((x) => x.id === value);
     return c ? c.name : `client ${value}`;

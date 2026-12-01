@@ -279,7 +279,7 @@ test.describe('#8367 Invoices app — draft, issue, Storno', () => {
     const editor = page.locator('[data-test="invoice-editor"][data-status="issued"]');
     await expect(editor).toBeVisible();
     await expect(page.locator('[data-test="invoice-number"]')).toHaveText('2026-001');
-    await expect(page.locator('[data-test="invoice-issue-date"]')).toHaveText('2026-10-21');
+    await expect(page.locator('[data-test="invoice-issue-date"]')).toHaveText('21 Oct 2026');
     const issue = fake.requests.find((r) => r.path.endsWith('/issue'))!;
     expect(issue.body).toBe('');
     // Read-only: no inputs, and the PDF is a link to the stored document.
@@ -700,7 +700,7 @@ test.describe('#12267 a cancelled invoice downloads marked', () => {
     await open(page, fake);
     await issueAndCancel(page);
 
-    await expect(page.locator('[data-test="invoice-cancelled"]')).toHaveText('Cancelled on 2026-10-22: Falsche Adresse');
+    await expect(page.locator('[data-test="invoice-cancelled"]')).toHaveText('Cancelled on 22 Oct 2026: Falsche Adresse');
     const link = page.locator('[data-test="invoice-pdf"]');
     await expect(link).toHaveText('Download PDF (marked cancelled)');
     const file = page.waitForEvent('download', { predicate: isInvoiceFile });

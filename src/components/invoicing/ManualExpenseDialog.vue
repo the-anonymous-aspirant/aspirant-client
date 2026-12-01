@@ -13,7 +13,7 @@
           These details came from {{ sourceName }} and can't be changed. If they were read wrong, remove this expense and enter it by hand.
         </p>
         <dl class="facts" data-test="edit-facts">
-          <div><dt>Date paid</dt><dd>{{ formatDay(expense.paid_on) }}</dd></div>
+          <div><dt>Date paid</dt><dd>{{ writtenDay(expense.paid_on) }}</dd></div>
           <div><dt>Amount</dt><dd>{{ formatMoney(expense.amount_cents, expense.currency) }}</dd></div>
           <div v-if="bankPayee"><dt>Paid to (from the bank)</dt><dd>{{ bankPayee }}</dd></div>
           <div><dt>Source</dt><dd>{{ sourceName }}</dd></div>
@@ -201,7 +201,7 @@
     createManualExpense,
     decimalFromMinor,
     errorOf,
-    formatDay,
+    writtenDay,
     formatMoney,
     listAuditEvents,
     lookAlikeOf,
@@ -474,7 +474,7 @@
       },
     },
     methods: {
-      formatDay,
+      writtenDay,
       formatMoney,
       async loadHistory(id) {
         try {

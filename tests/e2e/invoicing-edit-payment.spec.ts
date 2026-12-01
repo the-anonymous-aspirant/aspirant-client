@@ -152,7 +152,7 @@ test.describe('#10694 Edit a payment', () => {
       "These details came from N26 and can't be changed. If they were read wrong, remove this payment and enter it by hand.",
     );
     const facts = dialog.locator('[data-test="edit-facts"]');
-    await expect(facts).toContainText('2026-10-18');
+    await expect(facts).toContainText('18 Oct 2026');
     await expect(facts).toContainText('€450.00');
     await expect(facts).toContainText('Paid by (from the bank)');
     await expect(facts).toContainText('Mara Esempio');

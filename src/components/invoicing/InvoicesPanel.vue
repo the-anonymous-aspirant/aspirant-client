@@ -223,7 +223,7 @@
             <!-- Two facts joined by a dot that never ends a line (system_3
                  #12287 ruling 10): "Work done 2026-07-15 · Issued 2026-11-24",
                  or the two on two lines with no dot between. -->
-            <span class="invoice-card__dates muted dot-join"><span class="dot-join__line"><span>Work done {{ serviceLabel(row) }}</span><span v-if="row.issue_date"><span class="dot-join__sep"> · </span>Issued {{ formatDay(row.issue_date) }}</span></span></span>
+            <span class="invoice-card__dates muted dot-join"><span class="dot-join__line"><span>Work done {{ serviceLabel(row) }}</span><span v-if="row.issue_date"><span class="dot-join__sep"> · </span>Issued {{ writtenDay(row.issue_date) }}</span></span></span>
             <span class="amount nowrap" :class="{ 'total--cancelled': row.status === 'cancelled' }" data-test="invoice-total">{{ formatMoney(row.total_cents, row.currency) }}</span>
           </span>
         </button>
@@ -268,7 +268,7 @@
         <AspBadge :status="statusTone(row.status)">{{ statusLabel(row.status) }}</AspBadge>
       </template>
       <template #cell-service="{ row }"><span class="nowrap">{{ serviceLabel(row) }}</span></template>
-      <template #cell-issue_date="{ row }"><span class="nowrap">{{ formatDay(row.issue_date) || '—' }}</span></template>
+      <template #cell-issue_date="{ row }"><span class="nowrap">{{ writtenDay(row.issue_date) || '—' }}</span></template>
       <template #cell-total_cents="{ row }"><span class="nowrap" :class="{ 'total--cancelled': row.status === 'cancelled' }" data-test="invoice-total">{{ formatMoney(row.total_cents, row.currency) }}</span></template>
       <!-- The row's door, in the last column on every tab (§3.159 Decision
            3, system_3 #11501). "Open", not "Edit": an issued invoice opens
@@ -343,7 +343,7 @@
     invoicesZipUrl,
     invoicesMergedPdfUrl,
     errorOf,
-    formatDay,
+    writtenDay,
     formatMoney,
     listInvoices,
   } from './api.js';
@@ -447,13 +447,13 @@
       },
       // What the door holds that is not at its default, one entry per field,
       // so each date counts as one (c80911 items 1 and 2). A day goes through
-      // formatDay, the list's own issued-date spelling, so this line never
+      // writtenDay, the list's own issued-date spelling, so this line never
       // writes a day differently from the rows under it (c80912 item 1).
       moreFiltersSet() {
         const set = [];
         if (this.status) set.push(`Status: ${STATUS_LABELS[this.status] || this.status}`);
-        if (this.issuedFrom) set.push(`Issued from ${formatDay(this.issuedFrom)}`);
-        if (this.issuedTo) set.push(`Issued until ${formatDay(this.issuedTo)}`);
+        if (this.issuedFrom) set.push(`Issued from ${writtenDay(this.issuedFrom)}`);
+        if (this.issuedTo) set.push(`Issued until ${writtenDay(this.issuedTo)}`);
         return set;
       },
       moreFiltersLabel() {
@@ -667,7 +667,7 @@
       if (this.narrowQuery) this.narrowQuery.removeEventListener('change', this.onNarrowChange);
     },
     methods: {
-      formatDay,
+      writtenDay,
       formatMoney,
       // Opens on the newest month, not after this one, with something waiting:
       // paid work without an invoice, or a draft (filed by its work month, as
@@ -794,8 +794,8 @@
         this.selected = on ? [...new Set([...this.selected, ...ids])] : this.selected.filter((id) => !ids.includes(id));
       },
       serviceLabel(row) {
-        const from = formatDay(row.service_date_from);
-        const to = formatDay(row.service_date_to);
+        const from = writtenDay(row.service_date_from);
+        const to = writtenDay(row.service_date_to);
         return to && to !== from ? `${from} – ${to}` : from || '—';
       },
       // A draft has no number yet, so it is named by its client (UX walk

@@ -126,9 +126,9 @@ for (const [label, size] of [['1440', { width: 1440, height: 900 }], ['390', { w
       // A hand entry is named by its date and "who · what", not by its own
       // reference nor its server-made id (#11567); this was "Select M-…".
       await expect(checkbox(page, 'Select 2026-10-05 · Mara Esempio · Poster')).toHaveCount(1);
-      await expect(page.getByRole('button', { name: 'Open draft for 2026-10-01 · Galerie Nord Esempio · Mural' }).filter({ visible: true })).toHaveCount(1);
+      await expect(page.getByRole('button', { name: 'Open draft for 1 Oct 2026 · Galerie Nord Esempio · Mural' }).filter({ visible: true })).toHaveCount(1);
       await expect(page.getByRole('button', { name: `Generate invoice for ${CONFIRMATION}` }).filter({ visible: true })).toHaveCount(1);
-      await expect(page.getByRole('button', { name: 'Generate invoice for 2026-10-05 · Mara Esempio · Poster' }).filter({ visible: true })).toHaveCount(1);
+      await expect(page.getByRole('button', { name: 'Generate invoice for 5 Oct 2026 · Mara Esempio · Poster' }).filter({ visible: true })).toHaveCount(1);
       await expectNoDerivedID(page, 'Transactions');
     });
 
@@ -136,7 +136,7 @@ for (const [label, size] of [['1440', { width: 1440, height: 900 }], ['390', { w
       await open(page);
       await page.locator('[data-test="removed-show"]').click();
       const view = page.locator('[data-test="removed-view"]');
-      await expect(view.getByRole('checkbox', { name: 'Select 2026-10-06 · Laden Esempio · Refund', exact: true })).toHaveCount(1);
+      await expect(view.getByRole('checkbox', { name: 'Select 6 Oct 2026 · Laden Esempio · Refund', exact: true })).toHaveCount(1);
       await expectNoDerivedID(page, 'the removed view');
     });
 
@@ -144,8 +144,8 @@ for (const [label, size] of [['1440', { width: 1440, height: 900 }], ['390', { w
       await open(page, 'Book');
       await expect(page.locator('[data-test="book-panel"], [data-test="book"]').first()).toBeVisible();
       if (size.width < 640) {
-        await expect(page.getByRole('button', { name: 'Edit payment for 2026-10-01 · Galerie Nord Esempio · Mural', exact: true })).toHaveCount(1);
-        await expect(page.getByRole('button', { name: 'Edit expense for 2026-10-03 · Colorificio Esempio · Paint', exact: true })).toHaveCount(1);
+        await expect(page.getByRole('button', { name: 'Edit payment for 1 Oct 2026 · Galerie Nord Esempio · Mural', exact: true })).toHaveCount(1);
+        await expect(page.getByRole('button', { name: 'Edit expense for 3 Oct 2026 · Colorificio Esempio · Paint', exact: true })).toHaveCount(1);
         await expect(page.getByRole('button', { name: `Edit payment for ${CONFIRMATION}`, exact: true })).toHaveCount(1);
       }
       await expectNoDerivedID(page, 'the Book');
@@ -153,13 +153,13 @@ for (const [label, size] of [['1440', { width: 1440, height: 900 }], ['390', { w
 
     test('the draft names its N26 payment by date, payer and amount, and a confirmation by its id too', async ({ page }) => {
       await open(page);
-      await page.getByRole('button', { name: 'Open draft for 2026-10-01 · Galerie Nord Esempio · Mural' }).filter({ visible: true }).click();
+      await page.getByRole('button', { name: 'Open draft for 1 Oct 2026 · Galerie Nord Esempio · Mural' }).filter({ visible: true }).click();
       const editor = page.locator('[data-test="invoice-editor"]');
       await expect(editor).toHaveAttribute('data-status', 'draft');
       // In #12274's form: amount, payer, the shown reference when there is
       // one, and the day. The derived csv-… id is never shown.
       const covers = editor.locator('.covers__item');
-      await expect(covers).toHaveText(['€150.00 from Galerie Nord Esempio, 2026-10-01', `€80.00 from Atelier Fittizio (N26 ${CONFIRMATION}), 2026-10-02`]);
+      await expect(covers).toHaveText(['€150.00 from Galerie Nord Esempio, 1 Oct 2026', `€80.00 from Atelier Fittizio (N26 ${CONFIRMATION}), 2 Oct 2026`]);
       await expectNoDerivedID(page, 'the draft dialog');
     });
   });

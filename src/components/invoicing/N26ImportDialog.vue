@@ -86,7 +86,7 @@
               v-else
               :model-value="isChecked(f, r)"
               :disabled="confirming"
-              :aria-label="`Import ${formatMoney(row.gross_cents, row.currency)} from ${row.sender_name} on ${formatDay(row.paid_on)}`"
+              :aria-label="`Import ${formatMoney(row.gross_cents, row.currency)} from ${row.sender_name} on ${writtenDay(row.paid_on)}`"
               data-test="n26-row-check"
               @update:model-value="setChecked(f, r, $event)"
             />
@@ -97,7 +97,7 @@
                 <span class="n26-row__payer">{{ row.sender_name }}</span>
                 <strong class="nowrap n26-row__amount">{{ formatMoney(row.gross_cents, row.currency) }}</strong>
               </div>
-              <span class="n26-row__muted" data-test="n26-row-meta"><span class="nowrap">{{ formatDay(row.paid_on) }}</span><template v-if="row.note"> · <span class="n26-row__note">{{ row.note }}</span></template></span>
+              <span class="n26-row__muted" data-test="n26-row-meta"><span class="nowrap">{{ writtenDay(row.paid_on) }}</span><template v-if="row.note"> · <span class="n26-row__note">{{ row.note }}</span></template></span>
               <!-- A match to a payment ze removed, or deleted for good, is
                    not in zir book, so it does not say "Already imported"
                    (§3.143 Decision 6). -->
@@ -160,7 +160,7 @@
     copyKeptSentence,
     countPrior,
     errorOf,
-    formatDay,
+    writtenDay,
     formatMoney,
     listExpenseCategories,
     n26FileErrorReason,
@@ -327,7 +327,7 @@
       },
     },
     methods: {
-      formatDay,
+      writtenDay,
       formatMoney,
       priorFlag,
       kindLabel(kind) {
@@ -383,7 +383,7 @@
       duplicateLine(row) {
         const match = this.payments.find((p) => p.id === row.possible_duplicate_of);
         if (match && match.sender_name) {
-          return `Same date and amount as ${match.sender_name}'s payment on ${formatDay(match.paid_on)}. Select it only if it is a different payment.`;
+          return `Same date and amount as ${match.sender_name}'s payment on ${writtenDay(match.paid_on)}. Select it only if it is a different payment.`;
         }
         return 'Same date and amount as a payment already here. Select it only if it is a different payment.';
       },

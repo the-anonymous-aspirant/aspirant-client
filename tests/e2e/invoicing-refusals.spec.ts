@@ -394,20 +394,20 @@ test.describe('#12300 ruling 2: the table, at its field', () => {
       { sender_name: 'Dragan Petrovic', paid_on: '2026-08-20T00:00:00Z' },
     ];
     const rowName = reviewRowName(rows, 2, (r: { sender_name: string }) => r.sender_name);
-    expect(rowName).toBe('Dragan Petrovic, 2026-08-20');
+    expect(rowName).toBe('Dragan Petrovic, 20 Aug 2026');
     expect(
       line(
         { code: 'invalid_row', field: 'rows', item: 2, message: 'row 1: currency must be EUR' },
         { rowName }
       )
-    ).toBe('Dragan Petrovic, 2026-08-20: this could not be imported.');
+    ).toBe('Dragan Petrovic, 20 Aug 2026: this could not be imported.');
     const paypal = reviewRowName(
       [{ sender_name: 'PayPal', paid_on: '2026-08-20' }],
       1,
       (r: { sender_name: string }) => r.sender_name
     );
     expect(line({ code: 'paypal_transfer_row', field: 'rows', item: 1 }, { rowName: paypal })).toBe(
-      'PayPal, 2026-08-20: this is a transfer from PayPal, and the PayPal import already counts it.'
+      'PayPal, 20 Aug 2026: this is a transfer from PayPal, and the PayPal import already counts it.'
     );
     expect(line({ code: 'too_many_rows', field: 'rows', limit: 500 })).toBe(
       'Import at most 500 at a time.'

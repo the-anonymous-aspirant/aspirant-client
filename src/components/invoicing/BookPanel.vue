@@ -188,7 +188,7 @@
                  card's one tap, not a second door (§3.159 Decision 3); a screen
                  reader and a keyboard are #11661's. -->
               <span class="card-line">
-                <span class="muted card-text" data-test="book-card-date-line"><span class="nowrap">{{ formatDay(row.paid_on) }}</span> · {{ row.source }}</span>
+                <span class="muted card-text" data-test="book-card-date-line"><span class="nowrap">{{ writtenDay(row.paid_on) }}</span> · {{ row.source }}</span>
                 <span class="muted card-door" aria-hidden="true" data-test="card-door">Edit</span>
               </span>
               <span v-if="row.who && row.what" class="book-card__what" data-test="book-card-what">{{ row.what }}</span>
@@ -215,7 +215,7 @@
           :caption="`Book entries for ${month.label}`"
           :row-attrs="(row) => ({ 'data-test': 'book-row', 'data-type': row.type, 'data-row-key': row.key })"
         >
-          <template #cell-paid_on="{ row }"><span class="nowrap">{{ formatDay(row.paid_on) }}</span></template>
+          <template #cell-paid_on="{ row }"><span class="nowrap">{{ writtenDay(row.paid_on) }}</span></template>
           <template #cell-description="{ row }">
             <span class="description" data-test="book-row-description">
               <template v-if="row.who">{{ row.who }}</template>
@@ -371,6 +371,7 @@
     errorOf,
     formatBerlinDay,
     formatDay,
+    writtenDay,
     formatMoney,
     listExpenseCategories,
     putBookSelection,
@@ -813,6 +814,7 @@
     methods: {
       categoryDisplay,
       formatDay,
+      writtenDay,
       formatMoney,
       // Records only zir own toggles: a default already matches `openKeys`.
       // Zir toggle also ends the reveal, so a late reload cannot reopen what
@@ -1056,7 +1058,7 @@
       },
       openReceipt(row) {
         this.receiptExpenseId = row.id;
-        this.receiptExpenseLabel = `${this.formatDay(row.paid_on)} · ${this.formatMoney(row.amount_cents, row.currency)}${row.who ? ` · ${row.who}` : ''}`;
+        this.receiptExpenseLabel = `${this.writtenDay(row.paid_on)} · ${this.formatMoney(row.amount_cents, row.currency)}${row.who ? ` · ${row.who}` : ''}`;
         this.receiptOpen = true;
       },
       // The card's client (system_3 #12287), by Transactions' rule: "no

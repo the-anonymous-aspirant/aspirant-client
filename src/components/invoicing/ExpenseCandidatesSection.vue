@@ -23,7 +23,7 @@
           v-else
           :model-value="item.checked"
           :disabled="disabled"
-          :aria-label="`Add expense of ${formatMoney(item.row.amount_cents, item.row.currency)} to ${payee(item.row)} on ${formatDay(item.row.paid_on)}`"
+          :aria-label="`Add expense of ${formatMoney(item.row.amount_cents, item.row.currency)} to ${payee(item.row)} on ${writtenDay(item.row.paid_on)}`"
           data-test="expense-row-check"
           @update:model-value="$emit('update:checked', item.key, $event)"
         />
@@ -34,7 +34,7 @@
             <span class="exp-row__payee">{{ payee(item.row) }}</span>
             <strong class="nowrap exp-row__amount">{{ formatMoney(item.row.amount_cents, item.row.currency) }}</strong>
           </div>
-          <span class="exp-row__muted" data-test="expense-row-meta"><span class="nowrap">{{ formatDay(item.row.paid_on) }}</span><template v-if="item.row.note"> · <span class="exp-row__note">{{ item.row.note }}</span></template></span>
+          <span class="exp-row__muted" data-test="expense-row-meta"><span class="nowrap">{{ writtenDay(item.row.paid_on) }}</span><template v-if="item.row.note"> · <span class="exp-row__note">{{ item.row.note }}</span></template></span>
           <!-- A match to an expense ze removed, or deleted for good, says
                so: it is not in zir book (§3.143 Decision 6). -->
           <span v-if="priorFlag(item.row)" class="exp-row__muted" data-test="expense-row-prior">{{ priorFlag(item.row) }}</span>
@@ -48,7 +48,7 @@
               searchable
               :options="categoryOptions"
               :disabled="disabled"
-              :aria-label="`Category for the expense to ${payee(item.row)} on ${formatDay(item.row.paid_on)}`"
+              :aria-label="`Category for the expense to ${payee(item.row)} on ${writtenDay(item.row.paid_on)}`"
               class="exp-row__category"
               data-test="expense-row-category"
               @update:model-value="$emit('update:category', item.key, $event)"
@@ -62,7 +62,7 @@
 
 <script>
   import { AspCheckbox, AspSelect } from '@aspirant/design-system';
-  import { formatDay, formatMoney, priorFlag } from './api.js';
+  import { formatMoney, priorFlag, writtenDay } from './api.js';
   import { categoryOptions } from './expenseCategories.js';
 
   export default {
@@ -89,7 +89,7 @@
       },
     },
     methods: {
-      formatDay,
+      writtenDay,
       formatMoney,
       priorFlag,
       // A PayPal row may name no payee (server PR 178).

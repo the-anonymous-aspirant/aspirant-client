@@ -146,7 +146,7 @@ test.describe('#11661 phone: each card opens by keyboard and is announced as a b
     await open(page);
     await expect(page.getByRole('button', { name: 'Edit payment for PP-P1', exact: true })).toBeVisible();
     // A hand-entered row is named by its date and who · what (#11567).
-    await expect(page.getByRole('button', { name: 'Edit payment for 2026-10-03 · Mara Esempio · Portrait', exact: true })).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Edit payment for 3 Oct 2026 · Mara Esempio · Portrait', exact: true })).toBeVisible();
     await expect(page.getByRole('button', { name: 'Edit expense for N26-E1', exact: true })).toBeVisible();
     // The body holds the card's text, and nothing else that acts.
     const body = page.locator('[data-test="payment-row"][data-txn="PP-P1"] [data-test="card-body"]');
@@ -197,7 +197,7 @@ test.describe('#11661 phone: each card opens by keyboard and is announced as a b
 
     await open(page);
     await page.locator('[data-test="expense-row"][data-txn="N26-E1"] [data-test="expense-receipt"]').click();
-    await expect(dialog(page)).toContainText('2026-10-20 · €1,234.99 · Colorificio Esempio');
+    await expect(dialog(page)).toContainText('20 Oct 2026 · €1,234.99 · Colorificio Esempio');
     await expect(dialog(page)).not.toContainText('Edit expense');
     await page.keyboard.press('Escape');
 

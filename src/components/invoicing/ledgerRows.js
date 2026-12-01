@@ -1,7 +1,7 @@
 // How a movement of money is named and ordered, in one place for the Book
 // and Transactions (§3.140 Decision 3, §3.143 Decision 3, system_3 #10630).
 // Payer- and bank-written text is only ever rendered as text interpolation.
-import { CATEGORY_LABELS, SOURCE_LABELS, formatDay } from './api.js';
+import { CATEGORY_LABELS, SOURCE_LABELS, writtenDay } from './api.js';
 import { categoryDisplay } from './expenseCategories.js';
 
 // "What it was for" as two parts (design_agent's Design ack c64353 on
@@ -49,7 +49,7 @@ export function shownReference(record) {
 export function rowName(row) {
   const ref = shownReference(row.payment || row.expense);
   if (ref) return ref;
-  return `${formatDay(row.paid_on)} · ${[row.who, row.what].filter(Boolean).join(' · ') || '—'}`;
+  return `${writtenDay(row.paid_on)} · ${[row.who, row.what].filter(Boolean).join(' · ') || '—'}`;
 }
 
 // The same for a payment record as an invoice serves it.
@@ -61,7 +61,7 @@ export function paymentName(p) {
 // shown reference when it has one (#12257).
 export function paymentSummary(p) {
   const { who, what } = paymentParts(p);
-  return [formatDay(p.paid_on), [who, what].filter(Boolean).join(' · ') || '—', shownReference(p)].filter(Boolean).join(' · ');
+  return [writtenDay(p.paid_on), [who, what].filter(Boolean).join(' · ') || '—', shownReference(p)].filter(Boolean).join(' · ');
 }
 
 // "N26", "PayPal" or "By hand": a fact about the row, read on its muted date
