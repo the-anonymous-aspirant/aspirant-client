@@ -399,7 +399,7 @@ test.describe('#12283 the counting line counts, Reset is named, and nothing tick
     await page.reload();
     await dismissMobileSidebarIfPresent(page);
     await showBook(page);
-    await expect(countingLine(page)).toHaveText('Counting with Two: payments marked Paid work, and expenses marked advertising or travel.');
+    await expect(countingLine(page)).toHaveText('Counting with Two: payments marked Paid work, and expenses marked Advertising or Travel.');
   });
 
   test('until zir categories are read, the line lists; the PDF always lists', async ({ page }) => {
