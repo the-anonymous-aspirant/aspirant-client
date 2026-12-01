@@ -102,7 +102,7 @@ async function mock(page: Page, fake: Fake): Promise<void> {
     if (path === '/invoicing/payer-candidates') return json(route, 200, { candidates: [] });
     if (path === '/invoicing/expense-categories' && method === 'GET') {
       if (fake.categoriesStatus) return json(route, fake.categoriesStatus, { error: { code: 'internal', message: 'categories unreadable' } });
-      return json(route, 200, { categories: EXPENSE_CATEGORIES.map((name, i) => ({ id: i + 1, name, counts_as: name, created_at: '2026-01-01T00:00:00Z' })) });
+      return json(route, 200, { categories: EXPENSE_CATEGORIES.map((name, i) => ({ id: i + 1, name, counts_as: name, builtin: true, created_at: '2026-01-01T00:00:00Z' })) });
     }
     const edit = path.match(/^\/invoicing\/(payments|expenses)\/(\d+)$/);
     if (edit && method === 'PATCH') {
@@ -392,7 +392,7 @@ test.describe('#12283 the counting line counts, Reset is named, and nothing tick
     const fake = newFake({ payments: [payment(1)], expenses: [expense(101)], presets: [custom('7', 'Most', eight)], selection: { preset: '7', income: ['paid_work'], expense_all: false, expense: eight } });
     await load(page, fake);
     await showBook(page);
-    await expect(countingLine(page)).toHaveText('Counting with Most: payments marked Paid work, and 8 of your 11 expense categories (all but advice, Private and travel).');
+    await expect(countingLine(page)).toHaveText('Counting with Most: payments marked Paid work, and 8 of your 11 expense categories (all but Advice, Travel and Private).');
 
     fake.presets.push(custom('8', 'Two', ['travel', 'advertising']));
     fake.selection = { preset: '8', income: ['paid_work'], expense_all: false, expense: ['travel', 'advertising'] };
@@ -406,7 +406,9 @@ test.describe('#12283 the counting line counts, Reset is named, and nothing tick
     const fake = newFake({ payments: [payment(1)], expenses: [expense(101)], presets: [custom('7', 'Seven', seven)], selection: { preset: '7', income: ['paid_work'], expense_all: false, expense: seven }, categoriesStatus: 500 });
     await load(page, fake);
     await showBook(page);
-    const listed = `Counting with Seven: payments marked Paid work, and expenses marked ${[...seven].sort((a, b) => a.localeCompare(b)).slice(0, -1).join(', ')} or ${[...seven].sort((a, b) => a.localeCompare(b)).slice(-1)[0]}.`;
+    // Starters show with their capital, in the one order (#12288).
+    const shown = [...seven].sort((a, b) => a.localeCompare(b)).map((c) => c.charAt(0).toUpperCase() + c.slice(1));
+    const listed = `Counting with Seven: payments marked Paid work, and expenses marked ${shown.slice(0, -1).join(', ')} or ${shown.slice(-1)[0]}.`;
     await expect(countingLine(page)).toHaveText(listed);
 
     // Read: the tab counts, and the PDF still names every counted category.

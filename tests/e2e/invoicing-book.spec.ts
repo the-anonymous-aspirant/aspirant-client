@@ -1026,7 +1026,8 @@ test.describe('#11512 the Book exports its entries as a PDF', () => {
     expect(july.table.keepWithHeaderRows).toBe(1);
     // "who · what"; "—" when both are empty; the minus on Out.
     expect(july.table.body.slice(2).map(cells)).toEqual([
-      ['2026-07-20', 'Guitar strings', 'materials and supplies', '', '', '-€45.99'],
+      // The PDF prints a category as the tab shows it (#12288).
+      ['2026-07-20', 'Guitar strings', 'Materials and supplies', '', '', '-€45.99'],
       ['2026-07-14', 'Galerie Nord · Wandbild Juli', 'Paid work', '', '€350.00', ''],
       ['2026-07-02', '—', 'Paid work', '', '€5.00', ''],
     ]);
