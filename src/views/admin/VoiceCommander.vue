@@ -10,7 +10,7 @@
     <div v-if="serviceUnreachable" class="status-banner degraded" role="alert" data-test="service-banner">
       <span class="status-dot degraded"></span>
       <span class="status-label">{{ serviceBannerMessage }}</span>
-      <AspButton variant="secondary" size="sm" data-test="service-banner-retry" @click="retryAll">Retry</AspButton>
+      <AspButton variant="secondary" size="sm" data-test="service-banner-retry" :disabled="retrying" @click="retryAll">{{ retrying ? 'Retrying…' : 'Retry' }}</AspButton>
     </div>
 
     <!-- Record Card -->
@@ -47,19 +47,38 @@
       </p>
     </div>
 
+    <!-- A card whose read did not answer is not drawn: the banner above
+         already names it, so a "Not loaded" placeholder only repeated that
+         sentence and kept the card's controls on offer (UX walk AA-2,
+         system_3 #12878; D1, S3, D2). -->
+
     <!-- Recent Messages Card -->
-    <div class="messages-card">
+    <div v-if="!messagesUnreachable || messagesLoaded" class="messages-card" data-test="messages-card">
       <div class="card-header-row">
         <h3>Recent Messages</h3>
         <!-- Names what it processes, and leaves the Filters card, where on a
              phone it read as an apply button (system_3 #11006). -->
-        <AspButton class="btn-process" variant="primary" size="sm" @click="processNow" :disabled="processing">
+        <AspButton
+          class="btn-process"
+          variant="primary"
+          size="sm"
+          data-test="process-transcriptions"
+          @click="processNow"
+          :disabled="processing || processHeld"
+        >
           <span v-if="processing">Processing...</span>
           <span v-else>Process Transcriptions</span>
         </AspButton>
       </div>
+      <!-- Processing posts /api/commander/process and reports on the Tasks
+           card, so while the messages or tasks read goes unanswered the
+           button is held back with its reason, as Start Recording is
+           (system_3 #12878). -->
+      <p v-if="processHeld" class="held-back" data-test="process-held-back">
+        Processing is held back until the voice commander responds.
+      </p>
+      <p v-if="messagesUnreachable" class="stale-line" data-test="messages-stale">Messages could not be refreshed.</p>
       <div v-if="messagesLoading && messages.length === 0" class="loading-text">Loading messages...</div>
-      <div v-else-if="messagesUnreachable" class="not-loaded-text" data-test="messages-not-loaded">Not loaded</div>
       <div v-else-if="messagesError" class="error-text">{{ messagesError }}</div>
       <div v-else-if="messages.length === 0" class="empty-text">No voice messages yet.</div>
       <AspDataTable v-else class="messages-table" :columns="messageColumns" :rows="recentMessages" row-key="id">
@@ -81,8 +100,8 @@
       </AspDataTable>
     </div>
 
-    <!-- Filter Bar -->
-    <div class="filter-card">
+    <!-- Filter Bar: it filters the Tasks card, so it is drawn only with it. -->
+    <div v-if="!tasksUnreachable || tasksLoaded" class="filter-card" data-test="filter-card">
       <h3>Filters</h3>
       <div class="filter-controls">
         <!-- The two captions here are <span>s, not <label for>s, and that is a
@@ -133,10 +152,10 @@
     </div>
 
     <!-- Tasks Table -->
-    <div class="tasks-card">
+    <div v-if="!tasksUnreachable || tasksLoaded" class="tasks-card" data-test="tasks-card">
       <h3>Tasks</h3>
+      <p v-if="tasksUnreachable" class="stale-line" data-test="tasks-stale">Tasks could not be refreshed.</p>
       <div v-if="tasksLoading && tasks.length === 0" class="loading-text">Loading tasks...</div>
-      <div v-else-if="tasksUnreachable" class="not-loaded-text" data-test="tasks-not-loaded">Not loaded</div>
       <div v-else-if="tasksError" class="error-text">{{ tasksError }}</div>
       <div v-else-if="tasks.length === 0" class="empty-text">No commander tasks yet.</div>
       <table v-else class="tasks-table">
@@ -235,10 +254,10 @@
     </div>
 
     <!-- Notes Card -->
-    <div class="notes-card">
+    <div v-if="!notesUnreachable || notesLoaded" class="notes-card" data-test="notes-card">
       <h3>Notes</h3>
+      <p v-if="notesUnreachable" class="stale-line" data-test="notes-stale">Notes could not be refreshed.</p>
       <div v-if="notesLoading && notes.length === 0" class="loading-text">Loading notes...</div>
-      <div v-else-if="notesUnreachable" class="not-loaded-text" data-test="notes-not-loaded">Not loaded</div>
       <div v-else-if="notesError" class="error-text">{{ notesError }}</div>
       <div v-else-if="notes.length === 0" class="empty-text">No diary notes yet.</div>
       <div v-else class="notes-list">
@@ -274,10 +293,10 @@
     </div>
 
     <!-- Vocabulary Reference -->
-    <div class="vocabulary-card">
+    <div v-if="!vocabularyUnreachable || vocabularyLoaded" class="vocabulary-card" data-test="vocabulary-card">
       <h3>Command Vocabulary Reference</h3>
+      <p v-if="vocabularyUnreachable" class="stale-line" data-test="vocabulary-stale">The vocabulary could not be refreshed.</p>
       <div v-if="vocabularyLoading" class="loading-text">Loading vocabulary...</div>
-      <div v-else-if="vocabularyUnreachable" class="not-loaded-text" data-test="vocabulary-not-loaded">Not loaded</div>
       <div v-else-if="vocabularyError" class="error-text">{{ vocabularyError }}</div>
       <div v-else-if="!vocabulary" class="empty-text">No vocabulary data available.</div>
       <div v-else class="vocabulary-content">
@@ -383,9 +402,10 @@ export default {
       messagesLoading: true,
       messagesError: null,
       // True when the messages read did not merely fail, but the service did
-      // not answer at all (no response, or a 5xx). Drives the top banner and
-      // the card's "Not loaded" text (system_3 #11006, UX walk AA4).
+      // not answer at all (no response, or a 5xx). Drives the top banner
+      // (system_3 #11006, UX walk AA4) and hides the card (#12878).
       messagesUnreachable: false,
+      messagesLoaded: false,
       recentMessageLimit: 5,
 
       // Tasks state
@@ -393,6 +413,7 @@ export default {
       tasksLoading: true,
       tasksError: null,
       tasksUnreachable: false,
+      tasksLoaded: false,
       processing: false,
       statusFilter: '',
       priorityFilter: '',
@@ -408,6 +429,7 @@ export default {
       notesLoading: true,
       notesError: null,
       notesUnreachable: false,
+      notesLoaded: false,
       notesPage: 1,
       notesPageSize: 20,
       notesTotalPages: 1,
@@ -418,6 +440,9 @@ export default {
       vocabularyLoading: true,
       vocabularyError: null,
       vocabularyUnreachable: false,
+      vocabularyLoaded: false,
+      // The banner's Retry while its re-reads are in flight (§3.188 Decision 1).
+      retrying: false,
 
       // Timers
       messagesRefreshTimer: null,
@@ -463,6 +488,12 @@ export default {
     },
     serviceUnreachable() {
       return this.unreachableSections.length > 0;
+    },
+    // Processing posts /api/commander/process and reports on the Tasks card,
+    // so it waits on those two reads, not on notes or the vocabulary (design
+    // c82133 on #12878).
+    processHeld() {
+      return this.messagesUnreachable || this.tasksUnreachable;
     },
     serviceBannerMessage() {
       if (this.unreachableSections.length === 4) {
@@ -560,15 +591,14 @@ export default {
         this.messages = resp.data.items || [];
         this.messagesError = null;
         this.messagesUnreachable = false;
+        this.messagesLoaded = true;
       } catch (err) {
-        if (this.messages.length === 0) {
-          if (isUnreachable(err)) {
-            this.messagesUnreachable = true;
-            this.messagesError = null;
-          } else {
-            this.messagesUnreachable = false;
-            this.messagesError = 'Failed to load messages: ' + apiErrorMessage(err, 'The voice messages could not be loaded.');
-          }
+        if (isUnreachable(err)) {
+          this.messagesUnreachable = true;
+          if (!this.messagesLoaded) this.messagesError = null;
+        } else {
+          this.messagesUnreachable = false;
+          if (this.messages.length === 0) this.messagesError = 'Failed to load messages: ' + apiErrorMessage(err, 'The voice messages could not be loaded.');
         }
       }
       this.messagesLoading = false;
@@ -611,15 +641,14 @@ export default {
         this.totalPages = Math.ceil(this.totalTasks / this.pageSize) || 1;
         this.tasksError = null;
         this.tasksUnreachable = false;
+        this.tasksLoaded = true;
       } catch (err) {
-        if (this.tasks.length === 0) {
-          if (isUnreachable(err)) {
-            this.tasksUnreachable = true;
-            this.tasksError = null;
-          } else {
-            this.tasksUnreachable = false;
-            this.tasksError = 'Failed to load tasks: ' + apiErrorMessage(err, 'The tasks could not be loaded.');
-          }
+        if (isUnreachable(err)) {
+          this.tasksUnreachable = true;
+          if (!this.tasksLoaded) this.tasksError = null;
+        } else {
+          this.tasksUnreachable = false;
+          if (this.tasks.length === 0) this.tasksError = 'Failed to load tasks: ' + apiErrorMessage(err, 'The tasks could not be loaded.');
         }
       }
       this.tasksLoading = false;
@@ -709,15 +738,14 @@ export default {
         this.notesTotalPages = resp.data.total_pages || 1;
         this.notesError = null;
         this.notesUnreachable = false;
+        this.notesLoaded = true;
       } catch (err) {
-        if (this.notes.length === 0) {
-          if (isUnreachable(err)) {
-            this.notesUnreachable = true;
-            this.notesError = null;
-          } else {
-            this.notesUnreachable = false;
-            this.notesError = 'Failed to load notes: ' + apiErrorMessage(err, 'The notes could not be loaded.');
-          }
+        if (isUnreachable(err)) {
+          this.notesUnreachable = true;
+          if (!this.notesLoaded) this.notesError = null;
+        } else {
+          this.notesUnreachable = false;
+          if (this.notes.length === 0) this.notesError = 'Failed to load notes: ' + apiErrorMessage(err, 'The notes could not be loaded.');
         }
       }
       this.notesLoading = false;
@@ -755,6 +783,7 @@ export default {
         this.vocabulary = resp.data;
         this.vocabularyError = null;
         this.vocabularyUnreachable = false;
+        this.vocabularyLoaded = true;
       } catch (err) {
         if (isUnreachable(err)) {
           this.vocabularyUnreachable = true;
@@ -768,12 +797,17 @@ export default {
     },
 
     // The top banner's one Retry: every read that can be stuck gets another
-    // try (system_3 #11006, UX walk AA4).
-    retryAll() {
-      this.fetchMessages();
-      this.fetchTasks();
-      this.fetchNotes();
-      this.fetchVocabulary();
+    // try (system_3 #11006, UX walk AA4). It reads "Retrying…" and is
+    // disabled until all four have answered or failed; the banner keeps the
+    // name of any read that fails again (§3.188 Decision 1, #12878).
+    async retryAll() {
+      if (this.retrying) return;
+      this.retrying = true;
+      try {
+        await Promise.all([this.fetchMessages(), this.fetchTasks(), this.fetchNotes(), this.fetchVocabulary()]);
+      } finally {
+        this.retrying = false;
+      }
     },
 
     // --- Formatting helpers ---
@@ -858,16 +892,6 @@ export default {
   font-size: var(--text-sm);
 }
 
-/* A read that failed because nothing loaded, not because of a specific
-   reason — the top banner already carries the alarm, so this stays a
-   neutral word rather than a second red line (system_3 #11006). */
-.not-loaded-text {
-  color: var(--text-muted);
-  font-size: var(--text-sm);
-  font-style: italic;
-  padding: var(--space-md) 0;
-}
-
 /* Status Banner — one line, in words, with a retry, when the service does
    not answer (system_3 #11006; mirrors SystemHealth.vue's status-banner,
    same UX walk #11003). */
@@ -943,7 +967,9 @@ export default {
   font-weight: 600;
 }
 
-.record-destination {
+.record-destination,
+.held-back,
+.stale-line {
   color: var(--text-muted);
   font-size: var(--text-sm);
   margin: var(--space-sm) 0 0 0;
