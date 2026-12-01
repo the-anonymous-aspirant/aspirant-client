@@ -93,16 +93,21 @@ test.describe('#11027 the Invoices app', () => {
     await expect(line).toBeVisible();
     const starts = await line.evaluate((p) => {
       // The first glyph of each rendered line, read from client rects of every text node.
+      // A glyph in the band a dot-joined line clips is never painted (system_3
+      // #12287 amends this rule: no line starts with a dot that can be seen).
       const firsts: string[] = [];
       let lastTop = -Infinity;
       const walker = document.createTreeWalker(p, NodeFilter.SHOW_TEXT);
       for (let n = walker.nextNode(); n; n = walker.nextNode()) {
         const text = n.textContent || '';
+        const join = n.parentElement!.closest('.dot-join');
+        const clip = join ? join.getBoundingClientRect().left : -Infinity;
         for (let i = 0; i < text.length; i++) {
           if (!text[i].trim()) continue;
           const range = document.createRange();
           range.setStart(n, i);
           range.setEnd(n, i + 1);
+          if (range.getBoundingClientRect().right <= clip + 0.5) continue;
           const top = Math.round(range.getBoundingClientRect().top);
           if (top > lastTop + 2) {
             firsts.push(text[i]);

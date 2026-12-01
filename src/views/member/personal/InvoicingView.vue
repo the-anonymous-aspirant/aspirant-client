@@ -531,12 +531,14 @@
     align-items: center;
   }
 
-  /* The badge's words wrap inside it when they are wider than the line, so
-     the pair's clip never cuts them (#12287). */
+  /* The badge's words wrap inside it, at spaces only, when they are wider
+     than the line, so the pair's clip never cuts them. It stays one pill.
+     Here only: the design system's badge keeps nowrap everywhere else
+     (#12287, design c81620). */
   .issuer-line__pair :deep(.badge) {
     max-width: 100%;
     white-space: normal;
-    overflow-wrap: anywhere;
+    overflow-wrap: normal;
     line-height: 1.25;
   }
 
