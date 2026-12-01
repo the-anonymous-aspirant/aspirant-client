@@ -305,6 +305,9 @@
       </div>
       <p v-if="reportError" class="error" role="alert" data-test="book-report-error">{{ reportError }}</p>
       <p v-if="pdfError" class="error" role="alert" data-test="book-pdf-error">{{ pdfError }}</p>
+      <!-- What the file could not print, said where its error would be:
+           status, not an error (system_3 #12323 ruling 3). -->
+      <p v-else-if="pdfUnprintable" class="export__note muted" role="status" data-test="book-pdf-unprintable">{{ pdfUnprintable }}</p>
     </section>
 
     <!-- Every exit asks first when a name is typed (system_3 #11669,
@@ -382,7 +385,8 @@
   import { bookInvoice, expenseParts, newestFirst, paymentParts, receiptButtonLabel, rowName, sourceLabel } from './ledgerRows.js';
   import { namesAreSame } from './payerMatch.js';
   import { fillEmptyMonths, groupByMonth, landedRows, monthKey, monthLabel, openGroupKeys } from './listGroups.js';
-  import { BOOK_PDF_BUTTON, NOT_COUNTED_ROW, bookPdfCaption, bookPdfDoc, bookPdfFileName } from './bookPdf.js';
+  import { BOOK_PDF_BUTTON, NOT_COUNTED_ROW, bookPdfCaption, bookPdfDoc, bookPdfFileName, unprintableBookLine, unprintableIn } from './bookPdf.js';
+  import { coverage, unprintable } from './fontCoverage.js';
   import { INCOME_ORDER, WORK_ONLY, countableExpenseNames, countingSentence, countsInBook, nothingTicked, selectionName } from './bookSelection.js';
   import { categoryDisplay, inCategoryOrder, stillListed, withCategory } from './expenseCategories.js';
 
@@ -411,8 +415,13 @@
       pdfMakeLoad = Promise.all([import('pdfmake/build/pdfmake'), import('pdfmake/build/vfs_fonts')])
         .then(([lib, fonts]) => {
           const pdfMake = lib.default || lib;
-          pdfMake.addVirtualFileSystem(fonts.default || fonts);
-          return pdfMake;
+          const vfs = fonts.default || fonts;
+          pdfMake.addVirtualFileSystem(vfs);
+          // What the file's faces can draw, read from the fonts it embeds:
+          // the regular face and the bold one (Medium) the headings use
+          // (system_3 #12323).
+          const bytes = (name) => Uint8Array.from(atob(vfs[name]), (c) => c.charCodeAt(0));
+          return { pdfMake, has: coverage(bytes('Roboto-Regular.ttf'), bytes('Roboto-Medium.ttf')) };
         })
         .catch((err) => {
           pdfMakeLoad = null;
@@ -485,6 +494,7 @@
         reportError: '',
         pdfDownloading: false,
         pdfError: '',
+        pdfUnprintable: '',
         pdfButton: BOOK_PDF_BUTTON,
         NOT_COUNTED_ROW,
         // The month the export is scoped to, "YYYY-MM", or '' for the whole
@@ -860,11 +870,12 @@
       // The PDF's document and name, from what the tab shows now. The file
       // says what it counts and what it leaves out, as the tab does (§3.143
       // Decision 7); for one month the Uncategorised count is that month's.
-      bookPdfParts() {
+      bookPdfParts(has) {
         const month = this.exportMonth;
         const uncounted = month
           ? this.payments.filter((p) => p.kind === 'incoming' && p.category === 'uncategorised' && monthKey(p.paid_on) === month).length
           : this.uncountedUncategorised;
+        const lost = unprintableIn({ months: this.pdfMonths, selectionName: this.name, has, unprintable });
         const doc = bookPdfDoc({
           months: this.pdfMonths,
           selectionName: this.name,
@@ -877,20 +888,24 @@
           // The file has the tab's columns, Invoice among them (system_3 #11509).
           withInvoice: true,
           fmt: { day: formatDay, money: formatMoney, signedMoney: this.formatSignedMoney },
+          unprintable: lost,
         });
-        return { doc, fileName: bookPdfFileName({ selection: this.selection, presets: this.presets, monthKey: month, now: new Date() }) };
+        return { doc, lost, fileName: bookPdfFileName({ selection: this.selection, presets: this.presets, monthKey: month, now: new Date() }) };
       },
       async downloadBookPdf() {
         if (this.pdfDownloading || !this.book) return;
         this.pdfDownloading = true;
         this.pdfError = '';
+        this.pdfUnprintable = '';
         try {
-          const { doc, fileName } = this.bookPdfParts();
+          // The fonts first: the document says what they cannot print.
+          const { pdfMake, has } = await loadPdfMake();
+          const { doc, lost, fileName } = this.bookPdfParts(has);
           // What is about to be drawn, for anything that wants to read the
           // document and not the drawn pages (the Book spec does).
           this.$el.dispatchEvent(new CustomEvent('book-pdf', { bubbles: true, detail: { fileName, doc } }));
-          const pdfMake = await loadPdfMake();
           await pdfMake.createPdf(doc).download(fileName);
+          this.pdfUnprintable = unprintableBookLine(lost);
         } catch {
           this.pdfError = 'The PDF could not be made. Try again.';
           this.$nextTick(() => {
@@ -1162,8 +1177,13 @@
     min-width: calc(var(--export-month-ch, 10ch) + 3.5rem);
   }
 
-  .export-group > .error {
+  .export-group > .error,
+  .export-group > .export__note {
     margin-top: var(--space-sm);
+  }
+
+  .export__note {
+    margin-bottom: 0;
   }
 
   .counting {
