@@ -19,7 +19,7 @@ import { seedAdminSession, dismissMobileSidebarIfPresent } from './helpers/mockB
  * service. Now a card whose read never answered is not drawn, the banner's
  * sentence already names it, and Process Transcriptions is held back with its
  * reason while the messages or tasks read goes unanswered. A card that had
- * loaded keeps its data through a failed re-read and says so, and Retry is
+ * loaded keeps its data through a failed re-read and says so, and Try again is
  * busy while it re-reads (design conventions §3.188).
  */
 
@@ -74,7 +74,7 @@ for (const theme of ['light', 'dark'] as const) {
       const banner = page.locator('[data-test="service-banner"]');
       await expect(banner).toBeVisible();
       await expect(banner).toContainText('The voice commander service is not responding.');
-      await expect(banner.getByRole('button', { name: 'Retry' })).toBeVisible();
+      await expect(banner.getByRole('button', { name: 'Try again' })).toBeVisible();
       // First screen: the banner answers "is my recording in trouble?" with no scroll.
       const box = (await banner.boundingBox())!;
       expect(box.y + box.height).toBeLessThanOrEqual(page.viewportSize()!.height);
@@ -105,7 +105,7 @@ test('only vocabulary down: the banner names it, the other three cards show thei
 
   const banner = page.locator('[data-test="service-banner"]');
   await expect(banner).toContainText('Vocabulary could not be read — the voice commander service is not responding.');
-  await expect(banner.getByRole('button', { name: 'Retry' })).toBeVisible();
+  await expect(banner.getByRole('button', { name: 'Try again' })).toBeVisible();
   await expect(page.locator('[data-test="vocabulary-card"]')).toHaveCount(0);
 
   await expect(page.locator('.messages-table')).toBeVisible();
@@ -169,9 +169,9 @@ test('a loaded card whose re-read fails keeps its data, says so, and is named in
   await expect(page.locator('[data-test="process-transcriptions"]')).toBeEnabled();
 });
 
-// §3.188 Decision 1: Retry is busy while its re-reads are in flight, and a
+// §3.188 Decision 1: Try again is busy while its re-reads are in flight, and a
 // read that fails again keeps its name in the banner.
-test('Retry reads "Retrying…" and is disabled while it re-reads; a read that fails again stays named', async ({ page }) => {
+test('Try again reads "Trying again…" and is disabled while it re-reads; a read that fails again stays named', async ({ page }) => {
   const state = await open(page, { tasks: 502, notes: 502 });
   const banner = page.locator('[data-test="service-banner"]');
   await expect(banner).toContainText('Tasks and notes could not be read');
@@ -180,18 +180,18 @@ test('Retry reads "Retrying…" and is disabled while it re-reads; a read that f
   state.tasks = 'ok';
   await page.locator('[data-test="service-banner-retry"]').click();
   const retry = page.locator('[data-test="service-banner-retry"]');
-  await expect(retry).toHaveText('Retrying…');
+  await expect(retry).toHaveText('Trying again…');
   await expect(retry).toBeDisabled();
   await expect(banner).toContainText('Tasks and notes could not be read');
   release();
   state.gate = null;
-  await expect(retry).toHaveText('Retry');
+  await expect(retry).toHaveText('Try again');
   await expect(retry).toBeEnabled();
   await expect(banner).toContainText('Notes could not be read — the voice commander service is not responding.');
   await expect(page.locator('[data-test="tasks-card"]')).toBeVisible();
 });
 
-test('Retry re-reads every section, and the banner clears once they answer', async ({ page }) => {
+test('Try again re-reads every section, and the banner clears once they answer', async ({ page }) => {
   const state = await open(page, { messages: 502, vocabulary: 502 });
   await expect(page.locator('[data-test="service-banner"]')).toBeVisible();
   state.messages = 'ok';
