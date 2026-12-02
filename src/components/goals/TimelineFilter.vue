@@ -17,10 +17,13 @@
       />
     </div>
 
+    <!-- AspDateInput (system_3 #12811). Its `class` lands on the inner <input>
+         (inheritAttrs: false), which is what the specs' .filter-date finds.
+         Apply needs both dates, so an empty field here is "Not set", the
+         default, not "No limit". -->
     <div v-if="localPeriod === 'custom'" class="filter-group filter-dates">
-      <input type="date" v-model="localCustomStart" class="filter-date" />
-      <span class="date-separator">&ndash;</span>
-      <input type="date" v-model="localCustomEnd" class="filter-date" />
+      <AspDateInput type="date" v-model="localCustomStart" label="From" clearable class="filter-date" />
+      <AspDateInput type="date" v-model="localCustomEnd" label="To" clearable class="filter-date" />
     </div>
 
     <div class="filter-group">
@@ -49,11 +52,12 @@
 
 <script>
 import { computed } from 'vue';
-import { AspButton, AspSegmented, AspSelect } from '@aspirant/design-system';
+import { AspButton, AspDateInput, AspSegmented, AspSelect } from '@aspirant/design-system';
 
 export default {
   components: {
     AspButton,
+    AspDateInput,
     AspSegmented,
     AspSelect,
   },
@@ -149,28 +153,17 @@ export default {
   white-space: nowrap;
 }
 
-/* .filter-select is gone with the native it painted. AspSelect's trigger sets
-   its own fill, ink and --border-control boundary, and this file's data-v
-   attribute does not reach inside the component anyway, so the rule could no
-   longer match. The two `date` inputs below keep .filter-date — `date` is
-   outside AspInput's §3.85 allowlist and no DS component covers it. */
+/* .filter-select is gone with the native it painted, and .filter-date with
+   the two native dates: AspSelect and AspDateInput each set their own fill,
+   ink and boundary (system_3 #12811). */
 
+/* The two dates wrap as one group: side by side where they fit, "To" under
+   "From" at phone width, never past the card's edge. */
 .filter-dates {
-  gap: var(--space-xs);
-}
-
-.filter-date {
-  padding: var(--space-2xs) var(--space-xs);
-  border-radius: var(--radius-sm);
-  border: 1px solid var(--border-card);
-  background-color: var(--surface-card-inner);
-  color: var(--text-on-dark);
-  font-size: var(--text-sm);
-}
-
-.date-separator {
-  color: var(--text-muted);
-  font-size: var(--text-sm);
+  gap: var(--space-sm);
+  align-items: flex-end;
+  flex-wrap: wrap;
+  min-width: 0;
 }
 
 /* The Planned/Achieved/Combined strip is AspSegmented (as="radiogroup"): three

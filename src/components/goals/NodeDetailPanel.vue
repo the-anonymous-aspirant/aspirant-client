@@ -33,19 +33,23 @@
             </AspTooltip>
           </div>
 
-          <!-- Planned dates -->
-          <div class="field-row">
-            <label>Start</label>
-            <input
+          <!-- Planned dates (AspDateInput, system_3 #12811). Local copies,
+               seeded from the node; a save happens on `change`, which
+               AspDateInput emits with the value string. -->
+          <div class="field-dates">
+            <AspDateInput
               type="date"
-              :value="node.planned_start || ''"
-              @change="onFieldChange('planned_start', $event.target.value)"
+              v-model="plannedStart"
+              label="Start"
+              data-test="node-planned-start"
+              @change="(v) => onFieldChange('planned_start', v)"
             />
-            <label>End</label>
-            <input
+            <AspDateInput
               type="date"
-              :value="node.planned_end || ''"
-              @change="onFieldChange('planned_end', $event.target.value)"
+              v-model="plannedEnd"
+              label="End"
+              data-test="node-planned-end"
+              @change="(v) => onFieldChange('planned_end', v)"
             />
           </div>
 
@@ -200,7 +204,7 @@
 import { ref, computed, watch } from 'vue';
 import { marked } from 'marked';
 import DOMPurify from 'dompurify';
-import { AspButton, AspCheckbox, AspTextarea, AspTooltip } from '@aspirant/design-system';
+import { AspButton, AspCheckbox, AspDateInput, AspTextarea, AspTooltip } from '@aspirant/design-system';
 import { useGoalComments } from '../../composables/goals/useGoalComments.js';
 
 marked.setOptions({ breaks: true, gfm: true });
@@ -211,7 +215,7 @@ function renderMarkdown(text) {
 }
 
 export default {
-  components: { AspButton, AspCheckbox, AspTextarea, AspTooltip },
+  components: { AspButton, AspCheckbox, AspDateInput, AspTextarea, AspTooltip },
   props: {
     node: { type: Object, default: null },
     treeId: { type: [String, Number], required: true },
@@ -250,6 +254,27 @@ export default {
     });
 
     const renderedMarkdown = computed(() => renderMarkdown(props.node?.description));
+
+    // The server sends these as timestamps ("2026-08-01T00:00:00Z", Go's
+    // time.Time), and a date field takes only "2026-08-01": bound as sent,
+    // the field showed every saved date as empty. Every save here and in Add
+    // Node writes midnight UTC (value + 'T00:00:00Z'), so the day is the UTC
+    // day, whatever offset the timestamp comes back in.
+    const asDay = (v) => {
+      if (!v) return '';
+      const d = new Date(v);
+      return Number.isNaN(d.getTime()) ? '' : d.toISOString().slice(0, 10);
+    };
+    const plannedStart = ref('');
+    const plannedEnd = ref('');
+    watch(
+      () => [props.node?.id, props.node?.planned_start, props.node?.planned_end],
+      () => {
+        plannedStart.value = asDay(props.node?.planned_start);
+        plannedEnd.value = asDay(props.node?.planned_end);
+      },
+      { immediate: true },
+    );
 
     watch(() => props.node?.id, (newId) => {
       if (newId) {
@@ -410,6 +435,8 @@ export default {
       onColorChange,
       clearColor,
       onFieldChange,
+      plannedStart,
+      plannedEnd,
       toggleCompletion,
       renderComment,
       formatDate,
@@ -510,14 +537,12 @@ export default {
   font-size: var(--text-sm);
   min-width: 40px;
 }
-.field-row input[type="date"] {
-  flex: 1;
-  padding: var(--space-xs);
-  border-radius: var(--radius-sm);
-  border: 1px solid var(--border-card);
-  background-color: var(--surface-card-inner);
-  color: var(--text-on-dark);
-  font-size: var(--text-sm);
+/* Two dates side by side, each with its own label above it; one under the
+   other when the sheet is narrow. AspDateInput owns the field's look. */
+.field-dates {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(10rem, 1fr));
+  gap: var(--space-sm);
 }
 .field-row input[type="color"] {
   width: 36px;

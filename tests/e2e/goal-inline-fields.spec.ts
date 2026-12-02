@@ -145,9 +145,13 @@ test.describe('#4305 goal-tree inline fields (AspInput)', () => {
     if (!(await add.count())) test.skip(true, 'no add-node affordance on the seeded empty tree');
     await add.first().click();
 
-    const field = page.locator('[role="dialog"] input.field__input');
-    await expect(field).toHaveAttribute('placeholder', 'Node name');
+    // The dialog holds three DS inputs since its dates are AspDateInput
+    // (system_3 #12811), so the name field is named by its placeholder, and
+    // the caret must be in THAT one.
+    const field = page.locator('[role="dialog"] input.field__input[placeholder="Node name"]');
+    await expect(field).toHaveCount(1);
     await expect.poll(async () => (await activeField(page)).isFieldInput).toBe(true);
+    await expect(field).toBeFocused();
   });
 
   test('every control in the Add Node dialog shares one box', async ({ page }) => {
@@ -165,7 +169,7 @@ test.describe('#4305 goal-tree inline fields (AspInput)', () => {
     // then 112,112,112 on two runs of the same page). Comparing a focused
     // control against unfocused siblings is a flake, not a finding.
     await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur());
-    await expect(page.locator('[role="dialog"] .field__control')).not.toHaveClass(/focus/);
+    await expect(page.locator('[role="dialog"] .field__control[class*="focus"]')).toHaveCount(0);
     // Wait for the border transition to END, not for a fixed time: a 400ms
     // sleep (> --transition-fast) lost to a loaded box and read the name field
     // mid-transition at 108,108,108 in PR #334's verify (#8477). A CSS
@@ -175,14 +179,11 @@ test.describe('#4305 goal-tree inline fields (AspInput)', () => {
       .poll(() => page.locator('[role="dialog"]').evaluate((d) => d.getAnimations({ subtree: true }).length))
       .toBe(0);
 
-    // The dialog mixes three DS controls (AspInput name, AspSelect type and
-    // parent — #4478) with two native date pickers, which cannot migrate
-    // (§3.85 excludes the native-widget types on purpose and the DS ships no
-    // date control). The natives are held to the box the DS renders, which is
-    // the whole reason this dialog does not read as three DS controls among
-    // strangers — so assert the box across DS and native alike. The textarea
-    // is a multi-line box and is excluded here as it always was.
-    const boxes = await page.locator('[role="dialog"] .field__control, [role="dialog"] .select__trigger, [role="dialog"] .form-row input[type="date"]').evaluateAll((els) =>
+    // The dialog's single-line controls are all DS now: AspInput (name),
+    // AspSelect (type, parent — #4478) and, since system_3 #12811, AspDateInput
+    // (the two planned dates, each a .field__control). They share one box.
+    // The textarea is a multi-line box and is excluded here as it always was.
+    const boxes = await page.locator('[role="dialog"] .field__control, [role="dialog"] .select__trigger').evaluateAll((els) =>
       els.map((el) => {
         const cs = getComputedStyle(el);
         return `${Math.round(el.getBoundingClientRect().height)}|${cs.borderTopLeftRadius}|${cs.backgroundColor}|${cs.borderTopColor}`;
