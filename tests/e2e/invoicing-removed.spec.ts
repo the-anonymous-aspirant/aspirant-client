@@ -15,6 +15,10 @@ interface Fake {
   payments: Json[];
   expenses: Json[];
   requests: Array<{ method: string; path: string; body: string; search: string }>;
+  // Paths that answer 409 not_removed (#12289), and whether a read of the
+  // removed lists fails.
+  refuse?: string[];
+  failRemovedReads?: boolean;
 }
 
 const pay = (o: Json): Json => ({
@@ -47,6 +51,7 @@ async function mock(page: Page, fake: Fake) {
     const method = req.method();
     fake.requests.push({ method, path, body: req.postData() || '', search: url.search });
     const removed = url.searchParams.get('removed') === 'true';
+    if (removed && fake.failRemovedReads) return json(route, 500, { error: { code: 'internal', message: 'down' } });
     if (path === '/invoicing/profile') return json(route, 200, { saved: true, profile: { full_name: 'Flower Example', address: 'A', steuernummer: '12/345/67890', is_kleinunternehmer: true, invoice_number_prefix: '2026', next_invoice_number: 15 } });
     if (path === '/invoicing/clients') return json(route, 200, { clients: [{ id: 1, name: 'Galerie Nord', address: 'Nordweg 2' }] });
     if (path === '/invoicing/payments' && method === 'GET') return json(route, 200, { payments: fake.payments.filter((p) => !!p.removed_at === removed) });
@@ -54,6 +59,7 @@ async function mock(page: Page, fake: Fake) {
     if (path === '/invoicing/invoices') return json(route, 200, { invoices: [] });
     const m = path.match(/^\/invoicing\/(payments|expenses)\/(restore|purge)$/);
     if (m && method === 'POST') {
+      if (fake.refuse?.includes(path)) return json(route, 409, { error: { code: 'not_removed', message: 'not removed' } });
       const ids: number[] = JSON.parse(req.postData() || '{}').ids || [];
       const list = m[1] === 'payments' ? fake.payments : fake.expenses;
       for (const id of ids) {
@@ -109,7 +115,7 @@ test.describe('#10633 Removed rows on Transactions', () => {
     const view = page.locator('[data-test="removed-view"]');
     await view.locator('[data-test="removed-payment-row"][data-txn="PP-gone"] [data-test="removed-select"]').click();
     await view.locator('[data-test="removed-expense-row"][data-txn="M-exp-gone"] [data-test="removed-select"]').click();
-    await view.locator('[data-test="removed-restore"]').click();
+    await page.locator('[data-test="removed-restore"]').click();
     await expect.poll(() => posts(fake)).toEqual([
       { path: '/invoicing/payments/restore', body: { ids: [2] } },
       { path: '/invoicing/expenses/restore', body: { ids: [3] } },
@@ -130,11 +136,11 @@ test.describe('#10633 Removed rows on Transactions', () => {
     await page.locator('[data-test="removed-show"]').click();
     const view = page.locator('[data-test="removed-view"]');
     await view.locator('[data-test="removed-select-all"]').getByRole('checkbox').check();
-    const purge = view.locator('[data-test="removed-purge"]');
+    const purge = page.locator('[data-test="removed-purge"]');
     await expect(purge).toHaveText('Delete for good');
     await purge.click();
     await expect(purge).toHaveText('Delete 3 transactions for good');
-    await expect(view.locator('[data-test="removed-purge-note"]')).toHaveText('Deleted from your book; the change is kept in its history.');
+    await expect(page.locator('[data-test="removed-purge-note"]')).toHaveText('Deleted from your book; the change is kept in its history.');
     await expect(view).not.toContainText(/erase|no trace|gone forever/i);
     expect(posts(fake)).toEqual([]);
     await purge.click();
@@ -162,4 +168,139 @@ test.describe('#12287 a removed row\'s tick area on a phone', () => {
       expect(area.x + area.width).toBeLessThanOrEqual(body!.x);
     });
   }
+});
+
+// system_3 #12289: the removed view works like the list it came from.
+const STALE = 'This was changed since the page loaded. Reload the page to see it as it is now.';
+const removedRows = (page: Page) => page.locator('[data-test="removed-view"] [data-test="removed-payment-row"], [data-test="removed-view"] [data-test="removed-expense-row"]');
+
+async function openView(page: Page, fake: Fake, width: number) {
+  await page.setViewportSize({ width, height: width < 640 ? 800 : 900 });
+  await open(page, fake);
+  await page.locator('[data-test="removed-show"]').click();
+  await expect(page.locator('[data-test="removed-view"]')).toBeVisible();
+}
+
+test.describe('#12289 the removed view works like the list it came from', () => {
+  test.skip(({ isMobile }) => isMobile, 'widths set by this spec');
+
+  test('at 390 Restore and Delete for good are in the bottom bar, only while a transaction is ticked', async ({ page }) => {
+    await openView(page, newFake(), 390);
+    await expect(page.locator('[data-test="removed-restore"], [data-test="removed-purge"], [data-test="removed-bar"]')).toHaveCount(0);
+    await expect(page.locator('[data-test="removed-caption"]')).toHaveCount(0);
+    await removedRows(page).first().locator('[data-test="removed-select"]').click();
+    const bar = page.locator('[data-test="removed-bar"]');
+    await expect(bar).toBeVisible();
+    await expect(bar.locator('[data-test="removed-restore"]')).toHaveText('Restore 1');
+    await expect(bar.locator('[data-test="removed-purge"]')).toBeEnabled();
+    const box = (await bar.boundingBox())!;
+    expect(Math.round(box.y + box.height)).toBe(800);
+    // The last card is never under the bar.
+    await page.evaluate(() => window.scrollTo(0, document.body.scrollHeight));
+    const last = (await removedRows(page).last().boundingBox())!;
+    const barTop = (await bar.boundingBox())!.y;
+    expect(last.y + last.height).toBeLessThanOrEqual(barTop + 1);
+    await removedRows(page).first().locator('[data-test="removed-select"]').click();
+    await expect(bar).toHaveCount(0);
+  });
+
+  test('at 390 the armed note and the refusal line sit in the bar', async ({ page }) => {
+    const fake = newFake();
+    fake.refuse = ['/invoicing/payments/restore'];
+    await openView(page, fake, 390);
+    await removedRows(page).first().locator('[data-test="removed-select"]').click();
+    const bar = page.locator('[data-test="removed-bar"]');
+    await bar.locator('[data-test="removed-purge"]').click();
+    await expect(bar.locator('[data-test="removed-purge-note"]')).toHaveText('Deleted from your book; the change is kept in its history.');
+    await bar.locator('[data-test="removed-restore"]').click();
+    await expect(bar.locator('[data-test="removed-error"]')).toHaveText(`Nothing was restored: ${STALE}`);
+  });
+
+  test('at 1440 the removed transactions are the live list\'s table, newest first, with its columns less the controls', async ({ page }) => {
+    await openView(page, newFake(), 1440);
+    const view = page.locator('[data-test="removed-view"]');
+    await expect(view.locator('.removed__row')).toHaveCount(0);
+    await expect(view.locator('thead th')).toHaveText(['', 'Date paid', 'Who and what for', 'Category', 'Source', 'Amount']);
+    await expect(removedRows(page)).toHaveCount(3);
+    expect(await removedRows(page).evaluateAll((rows) => rows.map((r) => r.getAttribute('data-txn')))).toEqual(['PP-gone', 'N26-exp-gone', 'M-exp-gone']);
+    const first = removedRows(page).first();
+    await expect(first.locator('[data-test="row-category"]')).toHaveText('Gift');
+    await expect(first.locator('[data-test="row-source"]')).toHaveText(/paypal/i);
+    await expect(view.locator('select, [role="combobox"], [data-test="row-not-in-book"], [data-test="row-invoice"], [data-test="payment-edit"]')).toHaveCount(0);
+  });
+
+  test('at 1440 the actions sit on the toolbar\'s right, with a caption while nothing is ticked', async ({ page }) => {
+    await openView(page, newFake(), 1440);
+    const view = page.locator('[data-test="removed-view"]');
+    const caption = view.locator('[data-test="removed-caption"]');
+    await expect(caption).toHaveText('Select a transaction to restore it or delete it for good.');
+    await expect(view.locator('[data-test="removed-restore"]')).toBeDisabled();
+    await expect(view.locator('[data-test="removed-purge"]')).toBeDisabled();
+    const all = (await view.locator('[data-test="removed-select-all"]').boundingBox())!;
+    const restore = (await view.locator('[data-test="removed-restore"]').boundingBox())!;
+    expect(Math.abs(all.y + all.height / 2 - (restore.y + restore.height / 2))).toBeLessThan(12);
+    expect(restore.x).toBeGreaterThan(all.x + all.width);
+    await removedRows(page).first().locator('[data-test="removed-select"]').click();
+    await expect(caption).toHaveCount(0);
+    await expect(view.locator('[data-test="removed-restore"]')).toHaveText('Restore 1');
+  });
+
+  for (const width of [390, 1440]) {
+    test(`at ${width} the view draws no way in, and keeps its title and the way back`, async ({ page }) => {
+      await openView(page, newFake(), width);
+      await expect(page.locator('[data-test="ways-in-fold"], [data-test="manual-new"], [data-test="expense-new"], [data-test="n26-import"]')).toHaveCount(0);
+      await expect(page.getByRole('heading', { name: 'Removed transactions' })).toBeVisible();
+      await expect(page.locator('[data-test="removed-back"]')).toBeVisible();
+      await page.locator('[data-test="removed-back"]').click();
+      await expect(page.locator('[data-test="ways-in-fold"]')).toHaveCount(1);
+    });
+
+    test(`at ${width} the view closes when the last transaction is restored, and focus goes to the list's first row`, async ({ page }) => {
+      await openView(page, newFake(), width);
+      await page.locator('[data-test="removed-select-all"]').getByRole('checkbox').check();
+      await page.locator('[data-test="removed-restore"]').click();
+      await expect(page.locator('[data-test="removed-view"]')).toHaveCount(0);
+      await expect(page.locator('[data-test="removed-show"]')).toHaveCount(0);
+      const firstRow = page.locator('[data-row-key]').first();
+      await expect.poll(() => firstRow.evaluate((row) => row.contains(document.activeElement))).toBe(true);
+    });
+
+    test(`at ${width} a half-done restore says which half, and keeps the other ticked`, async ({ page }) => {
+      const fake = newFake();
+      fake.refuse = ['/invoicing/expenses/restore'];
+      await openView(page, fake, width);
+      await page.locator('[data-test="removed-select-all"]').getByRole('checkbox').check();
+      await page.locator('[data-test="removed-restore"]').click();
+      await expect(page.locator('[data-test="removed-error"]')).toHaveText(`1 payment restored; 2 expenses kept: ${STALE}`);
+      await expect(removedRows(page)).toHaveCount(2);
+      await expect(page.locator('[data-test="removed-view"] [data-test="removed-select"] input:checked')).toHaveCount(2);
+      if (width < 640) await expect(page.locator('[data-test="removed-bar"] [data-test="removed-error"]')).toHaveCount(1);
+    });
+  }
+
+  test('Delete for good says which half too', async ({ page }) => {
+    const fake = newFake();
+    fake.refuse = ['/invoicing/expenses/purge'];
+    await openView(page, fake, 1440);
+    await page.locator('[data-test="removed-select-all"]').getByRole('checkbox').check();
+    const purge = page.locator('[data-test="removed-purge"]');
+    await purge.click();
+    await purge.click();
+    await expect(page.locator('[data-test="removed-error"]')).toHaveText(`1 payment deleted for good; 2 expenses kept: ${STALE}`);
+  });
+
+  test('a failed reread neither empties nor closes the view: the restored transaction leaves, the rest stay', async ({ page }) => {
+    const fake = newFake();
+    await openView(page, fake, 1440);
+    fake.failRemovedReads = true;
+    await page.locator('[data-test="removed-view"] [data-txn="PP-gone"] [data-test="removed-select"]').click();
+    await page.locator('[data-test="removed-restore"]').click();
+    await expect.poll(() => posts(fake)).toEqual([{ path: '/invoicing/payments/restore', body: { ids: [2] } }]);
+    await expect(removedRows(page)).toHaveCount(2);
+    await expect(page.locator('[data-test="removed-view"]')).toBeVisible();
+    await expect(page.locator('[data-test="removed-error"]')).toHaveCount(0);
+    // Back on the list the ghost is absent: no count was read.
+    await page.locator('[data-test="removed-back"]').click();
+    await expect(page.locator('[data-test="removed-show"]')).toHaveCount(0);
+  });
 });

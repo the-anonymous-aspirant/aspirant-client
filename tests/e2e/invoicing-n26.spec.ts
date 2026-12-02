@@ -94,7 +94,11 @@ async function mockInvoicing(page: Page, fake: Fake): Promise<void> {
       });
     }
     if (path === '/invoicing/clients' && method === 'GET') return json(route, 200, { clients: [] });
-    if (path === '/invoicing/payments' && method === 'GET') return json(route, 200, { payments: fake.payments });
+    if (path === '/invoicing/payments' && method === 'GET') {
+      // The removed list holds the removed payments only, as the server's does (#12289).
+      const removed = new URL(req.url()).searchParams.get('removed') === 'true';
+      return json(route, 200, { payments: fake.payments.filter((p: any) => !!p.removed_at === removed) });
+    }
     if (path === '/invoicing/invoices' && method === 'GET') return json(route, 200, { invoices: [] });
     if (path === '/invoicing/payments/import-n26/parse' && method === 'POST') {
       if (fake.holdParse) await fake.holdParse;
@@ -138,7 +142,17 @@ async function mockInvoicing(page: Page, fake: Fake): Promise<void> {
       return json(route, 200, { categories: names.map((name, i) => ({ id: i + 1, name, counts_as: name })) });
     }
     // #10432: the Book tab reads the stored expenses.
-    if (path === '/invoicing/expenses' && method === 'GET') return json(route, 200, { expenses: fake.expenses || [] });
+    // The removed list holds the removed expenses only, as the server's does
+    // (system_3 #12289: the view opened from an expense clause shows them).
+    if (path === '/invoicing/expenses' && method === 'GET') {
+      const removed = new URL(req.url()).searchParams.get('removed') === 'true';
+      return json(route, 200, { expenses: (fake.expenses || []).filter((e: any) => !!e.removed_at === removed) });
+    }
+    if (path === '/invoicing/expenses/restore' && method === 'POST') {
+      const ids: number[] = JSON.parse(body || '{}').ids || [];
+      for (const e of fake.expenses || []) if (ids.includes(e.id)) e.removed_at = null;
+      return json(route, 200, { action: 'restore', ids });
+    }
     // What the Book counts (system_3 #10635): the starting selection, Work only.
     if (path === '/invoicing/book/selection' && method === 'GET') return json(route, 200, { selection: { preset: 'work_only', changed: false, income: ['paid_work'], expense_all: true, expense: [] }, presets: [{ id: 'work_only', name: 'Work only', builtin: true, income: ['paid_work'], expense_all: true, expense: [] }] });
     if (path === '/invoicing/expenses/import-n26/confirm' && method === 'POST') {
@@ -933,6 +947,8 @@ test.describe('#10634 N26 import — removed and deleted rows are named and coun
       statementRow(3, { already_imported: true }),
       statementRow(4),
     ];
+    // The payment the first row matches, removed earlier (#12289).
+    fake.payments.push({ id: 11, kind: 'incoming', source: 'n26', entry: 'import', transaction_id: 'N26-in-removed', paid_on: '2026-10-02T00:00:00Z', currency: 'EUR', gross_cents: 4500, sender_name: 'Mara Esempio', sender_email: '', note: '', category: 'uncategorised', client_id: null, removed_at: '2026-11-12T10:00:00Z' });
     await open(page, fake);
     await upload(page, ['statement.pdf']);
 
@@ -956,6 +972,7 @@ test.describe('#10634 N26 import — removed and deleted rows are named and coun
     // D14 (system_3 #10633): "restore it on Transactions" opens the removed view.
     await page.locator('[data-test="n26-summary-removed"] [data-test="removed-link-in"]').click();
     await expect(page.locator('[data-test="removed-view"]').getByRole('heading', { name: 'Removed payments' })).toBeVisible();
+    await expect(page.locator('[data-test="removed-view"] [data-test="removed-payment-row"]')).toHaveCount(1);
     await expect(page.locator('[data-test="n26-summary-deleted"]')).toHaveText('1 deleted earlier');
     await expectSummaryAddsUp(page);
   });
@@ -965,6 +982,10 @@ test.describe('#10634 N26 import — removed and deleted rows are named and coun
       outgoingRow(1, { already_imported: true, removed: true }),
       outgoingRow(2, { already_imported: true, deleted_earlier: true }),
     ]);
+    // The expense the first row matches, removed earlier (#12289).
+    fake.expenses = [
+      { id: 41, transaction_id: 'N26-out-removed', source: 'n26', entry: 'import', paid_on: '2026-10-03T00:00:00Z', reference: 'Copyshop Esempio', payee: '', note: '', category: 'other', amount_cents: 1250, currency: 'EUR', client_id: null, removed_at: '2026-11-12T10:00:00Z', created_at: '2026-10-04T09:00:00Z' },
+    ];
     await open(page, fake);
     await upload(page, ['statement.pdf']);
 
@@ -992,8 +1013,14 @@ test.describe('#10634 N26 import — removed and deleted rows are named and coun
     // The expense clause opens the removed view limited to expenses (c66316).
     await page.locator('[data-test="n26-summary-expenses-removed"] [data-test="removed-link-out"]').click();
     await expect(page.locator('[data-test="removed-view"]').getByRole('heading', { name: 'Removed expenses' })).toBeVisible();
+    await expect(page.locator('[data-test="removed-view"] [data-test="removed-expense-row"]')).toHaveCount(1);
     await expect(page.locator('[data-test="n26-summary-expenses-deleted"]')).toHaveText('1 deleted earlier');
     await expectSummaryAddsUp(page);
+    // Restoring the last removed expense closes the view, whichever kind it
+    // was opened for (system_3 #12289 ruling 4).
+    await page.locator('[data-test="removed-view"] [data-test="removed-select"]').click();
+    await page.locator('[data-test="removed-restore"]').click();
+    await expect(page.locator('[data-test="removed-view"]')).toHaveCount(0);
   });
 
   test('payments and expenses flagged in one file: each sentence counts its own rows, and the payment one adds up', async ({ page }) => {
