@@ -54,6 +54,7 @@
       title="Create New Tree"
       size="sm"
       :show-close="false"
+      :initial-focus="createFocusTarget"
       @update:open="(open) => (open ? null : cancelCreate())"
     >
       <!-- ref kept verbatim: `this.$refs.createInput?.focus()` reaches the
@@ -82,6 +83,7 @@
       title="Rename Tree"
       size="sm"
       :show-close="false"
+      :initial-focus="renameFocusTarget"
       @update:open="(open) => (open ? null : cancelRename())"
     >
       <AspInput
@@ -203,10 +205,18 @@ export default {
       this.renameValue = tree.name;
       this.renameError = null;
       this.showRenameDialog = true;
-      this.$nextTick(() => {
-        this.$refs.renameInput?.focus();
-        this.$refs.renameInput?.select();
-      });
+    },
+    // Where each dialog puts focus when it opens. AspModal moves focus once
+    // its content has rendered (system_3 #12335), after any nextTick focus()
+    // here, so the field is named to it instead (#13182). Rename selects the
+    // existing name, which the focus keeps.
+    createFocusTarget() {
+      return this.$refs.createInput?.el;
+    },
+    renameFocusTarget() {
+      const el = this.$refs.renameInput?.el;
+      el?.select();
+      return el;
     },
 
     async renameTree() {
@@ -276,16 +286,9 @@ export default {
   watch: {
     // Back closes each dialog rather than leaving the page (#4172); the
     // directive cannot bind to AspModal's teleported root, so the history entry
-    // follows the state edge — see overlayHistory.js. The create dialog also
-    // keeps its focus-on-open, so it carries an array of two watch handlers.
-    showCreateDialog: [
-      overlayHistoryWatch('cancelCreate'),
-      function focusCreateInput(val) {
-        if (val) {
-          this.$nextTick(() => this.$refs.createInput?.focus());
-        }
-      },
-    ],
+    // follows the state edge — see overlayHistory.js. Focus on open is the
+    // modal's, through `initial-focus` (#13182).
+    showCreateDialog: overlayHistoryWatch('cancelCreate'),
     showRenameDialog: overlayHistoryWatch('cancelRename'),
     showDeleteDialog: overlayHistoryWatch('cancelDelete'),
   },

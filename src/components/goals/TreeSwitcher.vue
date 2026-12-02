@@ -79,6 +79,7 @@
       title="Rename Tree"
       size="sm"
       :show-close="false"
+      :initial-focus="renameFocusTarget"
       @update:open="(open) => (open ? null : cancelRename())"
     >
       <!-- The ref stays exactly as it was, and that is the point: with
@@ -112,6 +113,7 @@
       title="New Tree"
       size="sm"
       :show-close="false"
+      :initial-focus="createFocusTarget"
       @update:open="(open) => (open ? null : cancelCreate())"
     >
       <AspInput
@@ -156,7 +158,7 @@
 </template>
 
 <script>
-import { ref, onMounted, onBeforeUnmount, watch, nextTick } from 'vue';
+import { ref, onMounted, onBeforeUnmount, watch } from 'vue';
 import { useRouter } from 'vue-router';
 
 import axios from 'axios';
@@ -252,10 +254,20 @@ export default {
       renameError.value = null;
       showRename.value = true;
       isOpen.value = false;
-      nextTick(() => {
-        renameInput.value?.focus();
-        renameInput.value?.select();
-      });
+    }
+
+    // Where each dialog puts focus when it opens. AspModal moves focus once
+    // its content has rendered (system_3 #12335), after any nextTick focus()
+    // here, so the field is named to it instead (#13182). Rename selects the
+    // existing name, which the focus keeps.
+    function renameFocusTarget() {
+      const el = renameInput.value?.el;
+      el?.select();
+      return el;
+    }
+
+    function createFocusTarget() {
+      return createInput.value?.el;
     }
 
     async function submitRename() {
@@ -290,7 +302,6 @@ export default {
       createError.value = null;
       showCreate.value = true;
       isOpen.value = false;
-      nextTick(() => createInput.value?.focus());
     }
 
     async function submitCreate() {
@@ -374,6 +385,8 @@ export default {
     useOverlayHistory(showDelete, cancelDelete);
 
     return {
+      renameFocusTarget,
+      createFocusTarget,
       switcherRef,
       isOpen,
       trees,
