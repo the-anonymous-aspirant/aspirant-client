@@ -109,14 +109,14 @@ test.describe('#11455 the dark theme asks for the dark colour scheme, the light 
     await seedTrustedSessionAs(page, 'jenny');
     await page.goto('/member/personal/ludde-analytics');
     await dismissMobileSidebarIfPresent(page);
-    await expect(page.locator('.datetime-input')).toBeVisible();
+    await expect(page.locator('[data-test="meal-time"]')).toBeVisible();
   }
 
   const schemes = (page: Page) =>
     page.evaluate(() => ({
       theme: document.documentElement.getAttribute('data-theme'),
       html: getComputedStyle(document.documentElement).colorScheme,
-      input: getComputedStyle(document.querySelector('.datetime-input')!).colorScheme,
+      input: getComputedStyle(document.querySelector('[data-test="meal-time"]')!).colorScheme,
     }));
 
   test('dark: <html> and the meal log\'s date input compute color-scheme dark', async ({ page }) => {

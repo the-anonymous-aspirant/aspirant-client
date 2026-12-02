@@ -56,7 +56,12 @@
     </nav>
 
     <div v-if="currentView === 'enterData'">
-      <input type="datetime-local" v-model="selectedDateTime" class="datetime-input" />
+      <!-- system_3 #12811 (§3.184): the shared date field. Its class would
+           land on the inner <input> (inheritAttrs: false), so the width is the
+           wrapper's. -->
+      <div class="meal-time">
+        <AspDateInput v-model="selectedDateTime" type="datetime-local" label="Meal time" data-test="meal-time" />
+      </div>
 
       <!-- The wrapper carries the layout, not the component: AspTextarea sets
            inheritAttrs: false and rides $attrs — class included — to the inner
@@ -130,7 +135,7 @@
 
 <script>
   import axios from 'axios';
-  import { AspButton, AspDataTable, AspEmptyState, AspTextarea } from '@aspirant/design-system';
+  import { AspButton, AspDataTable, AspDateInput, AspEmptyState, AspTextarea } from '@aspirant/design-system';
   import assetManager from '../../../asset_manager';
   import ReadState from '../../../components/ReadState.vue';
 
@@ -138,6 +143,7 @@
     components: {
       AspButton,
       AspDataTable,
+      AspDateInput,
       AspEmptyState,
       AspTextarea,
       ReadState,
@@ -486,36 +492,12 @@
     width: 100%;
   }
 
-  /* The house field style, from AspInput's control (system_3 #11018):
-     AspInput itself takes no datetime-local. It fits its column at 360px;
-     before, its 2xl bold text made the page 472px wide at 390. */
-  .datetime-input {
-    box-sizing: border-box;
-    width: 100%;
+  /* The field and its label are AspDateInput's (system_3 #12811, §3.184);
+     the column width is the one thing it cannot know. Before, a hand-made
+     44px box with lg medium centred text stood here. */
+  .meal-time {
     max-width: 22rem;
-    min-height: var(--asp-input-height, 2.75rem);
-    padding: 0 var(--space-sm);
-    font: inherit;
-    font-size: var(--text-lg);
-    font-weight: var(--font-weight-medium);
-    text-align: center;
-    color: var(--text-on-light);
-    background: var(--surface-elevated);
-    border: 1px solid var(--border-control);
-    border-radius: var(--radius-md);
   }
-
-  .datetime-input:focus-visible {
-    outline: none;
-    border-color: var(--text-body);
-    box-shadow: var(--shadow-focus);
-  }
-
-  /* The native picker's own icon follows the theme through the
-     `color-scheme` the design system's tokens give `[data-theme]` (system_3
-     #11585, #11586). This file used to set it with
-     `:global([data-theme='dark']) .datetime-input`, which a scoped style
-     compiles to a bare `[data-theme=dark]` rule on <html> (system_3 #11455). */
 
   /* On the page's own left edge, as the title and the intro line are. */
   .meal-status {

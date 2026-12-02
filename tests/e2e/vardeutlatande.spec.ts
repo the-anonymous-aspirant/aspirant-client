@@ -302,6 +302,11 @@ test.describe('Värdeutlåtande BR-flow regression', () => {
               'span, dt, dd, p, legend, label, input, select, textarea, h4, h5, .select__trigger',
             );
             return Array.from(nodes).flatMap(n => {
+              // A node that is not rendered (display: none) has no box to
+              // escape with: its rect is all zeros, which reads as "left of
+              // the box". The date field's empty line is one while the field
+              // holds a date (system_3 #12811).
+              if (!(n as HTMLElement).getClientRects().length) return [];
               const nr = (n as HTMLElement).getBoundingClientRect();
               // 1px tolerance for subpixel rounding.
               const right = nr.right - boxRect.right;
