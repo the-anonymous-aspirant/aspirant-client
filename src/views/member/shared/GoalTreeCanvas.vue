@@ -64,6 +64,7 @@
       title="Add Node"
       size="md"
       :show-close="false"
+      :initial-focus="createNodeFocusTarget"
       @update:open="(open) => (open ? null : (showCreateNode = false))"
     >
         <!-- ref kept verbatim: `createNodeInput.value?.focus()` reaches the
@@ -138,7 +139,7 @@
 </template>
 
 <script>
-import { ref, computed, onMounted, watch, nextTick } from 'vue';
+import { ref, computed, onMounted, watch } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 import { AspButton, AspDateInput, AspInput, AspModal, AspSelect, AspTextarea } from '@aspirant/design-system';
 import { useOverlayHistory } from '../../../directives/overlayHistory.js';
@@ -306,9 +307,12 @@ export default {
       router.push('/member/shared/goals');
     }
 
-    watch(showCreateNode, (val) => {
-      if (val) nextTick(() => createNodeInput.value?.focus());
-    });
+    // Add Node opens with the caret in its name. AspModal moves focus once
+    // its content has rendered (system_3 #12335), after any nextTick focus()
+    // here, so the field is named to it instead (#13182).
+    function createNodeFocusTarget() {
+      return createNodeInput.value?.el;
+    }
 
     onMounted(() => {
       if (treeId.value) {
@@ -329,6 +333,7 @@ export default {
     });
 
     return {
+      createNodeFocusTarget,
       treeId,
       nodes,
       edges,
