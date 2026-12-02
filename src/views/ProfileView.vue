@@ -270,6 +270,11 @@
     width: 100%;
     max-width: 520px;
     background-color: var(--surface-card);
+    /* The card's own ink, as AspCard sets it: a ghost button mixes its amber
+       into currentColor, so without this "Draw an icon", "Remove" and the
+       drawing panel's buttons took the light page's dark ink on the dark card
+       (system_3 #12887, UX walk AM-6). */
+    color: var(--text-on-dark);
     border: 1px solid var(--border-card);
     border-radius: var(--radius-lg);
     padding: var(--space-xl);
