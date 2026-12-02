@@ -225,7 +225,7 @@
     <div v-if="rows.length" class="toolbar">
       <!-- §3.143 Decision 3: the direction, then a category select whose
            options follow it. -->
-      <div class="filters">
+      <div :ref="watchFilters" class="filters">
         <AspSegmented
           v-model="direction"
           :options="directionOptions"
@@ -234,7 +234,12 @@
           class="direction"
           data-test="direction-filter"
         />
-        <div class="filter full-select">
+        <!-- Below 640px a set category that does not fit beside the strip
+             takes a line of its own, and a name longer than that line wraps:
+             a filter's state is never cut (system_3 #12293, §3.167 Decision
+             3). At rest it stays beside the strip (c66182 on #10627, amended
+             for the set state only). -->
+        <div class="filter filter--category full-select" :class="{ 'filter--own-line': categoryOwnLine }">
           <AspSelect
             v-model="categoryFilter"
             :searchable="direction !== 'in'"
@@ -921,6 +926,9 @@
         saving: new Set(),
         rowError: '',
         narrow: false,
+        // Below 640px, a set category too long for the room beside the
+        // direction strip (system_3 #12293).
+        categoryOwnLine: false,
         // The phone's selection bar, measured, so the list can scroll its
         // last card fully above it (§3.157 Decision 2).
         barHeight: 0,
@@ -1640,11 +1648,13 @@
       // clearing the last one brings back zir folds from before.
       direction(d) {
         this.filterOpen = {};
+        this.$nextTick(this.fitCategory);
         // Money out has no invoice: the filter is not offered under Out.
         if (d === 'out') this.invoiceFilter = 'all';
       },
       categoryFilter() {
         this.filterOpen = {};
+        this.$nextTick(this.fitCategory);
       },
       invoiceFilter() {
         this.filterOpen = {};
@@ -1711,14 +1721,65 @@
       this.narrow = this.narrowQuery.matches;
       this.onNarrowChange = (e) => {
         this.narrow = e.matches;
+        this.$nextTick(this.fitCategory);
       };
       this.narrowQuery.addEventListener('change', this.onNarrowChange);
     },
     beforeUnmount() {
       if (this.narrowQuery) this.narrowQuery.removeEventListener('change', this.onNarrowChange);
       this.watchBar(false);
+      this.watchFilters(null);
     },
     methods: {
+      // The filter row is drawn only once there are rows, so it is watched
+      // through a function ref: its width (a phone turned, the scrollbar
+      // coming and going) decides whether a set category fits beside the
+      // strip (system_3 #12293).
+      watchFilters(el) {
+        if (el === this.filtersEl) return;
+        if (this.filtersObserver) {
+          this.filtersObserver.disconnect();
+          this.filtersObserver = null;
+        }
+        this.filtersEl = el || null;
+        if (el && typeof ResizeObserver !== 'undefined') {
+          this.filtersObserver = new ResizeObserver(() => this.fitCategory());
+          this.filtersObserver.observe(el);
+        }
+        if (el) this.$nextTick(this.fitCategory);
+      },
+      fitCategory() {
+        const own = this.categoryNeedsOwnLine();
+        if (own !== this.categoryOwnLine) this.categoryOwnLine = own;
+      },
+      // Measured, not guessed: the set value's whole text in the trigger's
+      // own font, plus the trigger's padding, border, gap and caret, against
+      // the room beside the strip. The text is measured on a canvas, so the
+      // answer is the same whether the select is beside the strip (and may
+      // cut) or on its own line (and may wrap).
+      categoryNeedsOwnLine() {
+        const box = this.filtersEl;
+        if (!this.narrow || this.categoryFilter === 'all' || !box) return false;
+        const strip = box.querySelector('.direction');
+        const trigger = box.querySelector('.filter--category .select__trigger');
+        const value = trigger && trigger.querySelector('.select__value');
+        if (!strip || !value) return false;
+        const v = getComputedStyle(value);
+        const t = getComputedStyle(trigger);
+        if (!this.measureCtx) this.measureCtx = document.createElement('canvas').getContext('2d');
+        const ctx = this.measureCtx;
+        ctx.font = `${v.fontStyle} ${v.fontWeight} ${v.fontSize} ${v.fontFamily}`;
+        if ('letterSpacing' in ctx) ctx.letterSpacing = v.letterSpacing === 'normal' ? '0px' : v.letterSpacing;
+        const text = ctx.measureText(value.textContent.trim()).width;
+        const caret = trigger.querySelector('.select__caret');
+        const px = (x) => parseFloat(x) || 0;
+        const chrome =
+          px(t.paddingLeft) + px(t.paddingRight) + px(t.borderLeftWidth) + px(t.borderRightWidth) +
+          (caret ? px(t.columnGap) + caret.getBoundingClientRect().width : 0);
+        const needed = Math.max(text + chrome, px(t.minWidth));
+        const room = box.clientWidth - strip.getBoundingClientRect().width - px(getComputedStyle(box).columnGap);
+        return Math.ceil(needed) > Math.floor(room);
+      },
       // A count names its noun (system_3 #12277 ruling 2, §3.145 Decision 4).
       transactionCount(n) {
         return `${n} ${n === 1 ? 'transaction' : 'transactions'}`;
@@ -3282,9 +3343,26 @@
 
     /* The Invoice filter takes a line of its own under them (system_3
        #11020); a basis of 0 above keeps the category select beside the
-       strip, whatever its value's length. */
-    .filters .filter--invoice {
+       strip at rest. A set category too long for that room takes a line of
+       its own too (system_3 #12293), and on it a name longer than the line
+       wraps, growing the trigger, instead of ending in an ellipsis: the
+       server takes 100 characters. */
+    .filters .filter--invoice,
+    .filters .filter--own-line {
       flex-basis: 100%;
+    }
+
+    .filter--own-line :deep(.select__trigger) {
+      height: auto;
+      min-height: var(--asp-select-height, 34px);
+      padding-top: var(--space-2xs);
+      padding-bottom: var(--space-2xs);
+    }
+
+    .filter--own-line :deep(.select__value) {
+      white-space: normal;
+      overflow-wrap: anywhere;
+      text-align: left;
     }
 
     /* The Invoice filter's line sits 4px under the strip and category, the
