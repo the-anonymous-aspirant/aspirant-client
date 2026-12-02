@@ -48,15 +48,6 @@
       <AspButton class="btn-refresh" variant="secondary" size="sm" @click="fetchAll">Refresh</AspButton>
     </div>
 
-    <!-- Server: its read failed, so the card keeps its heading and says so. -->
-    <div v-if="failures.health" class="health-grid">
-      <div class="health-card" data-test="read-failed-health">
-        <h3>Server</h3>
-        <p class="read-failed">{{ failures.health }}</p>
-        <AspButton variant="secondary" size="sm" @click="fetchAll">Try again</AspButton>
-      </div>
-    </div>
-
     <template v-if="health && !failures.health">
       <!-- `status` is guarded, not assumed (#5317). Unguarded,
            `health.status.toUpperCase()` throws on any 200 whose body omits it —
@@ -72,6 +63,19 @@
         <span class="status-label">{{ (health.status || 'unknown').toUpperCase() }}</span>
         <AspButton class="btn-refresh" variant="secondary" size="sm" @click="fetchAll">Refresh</AspButton>
       </div>
+    </template>
+
+    <!-- Server, then the one Database card (system_3 #12880, UX walk AA-4: one
+         home per fact). The database check's pill used to be a card of its
+         own, near empty, with a second "Database" card further down holding
+         the statistics; the pill now heads the statistics card. -->
+    <div v-if="failures.health || health || failures.db || dbStats" class="health-grid">
+      <!-- Server: its read failed, so the card keeps its heading and says so. -->
+      <div v-if="failures.health" class="health-card" data-test="read-failed-health">
+        <h3>Server</h3>
+        <p class="read-failed">{{ failures.health }}</p>
+        <AspButton variant="secondary" size="sm" @click="fetchAll">Try again</AspButton>
+      </div>
 
       <!-- Server checks. `/health` serves `{status, service, checks}` and
            nothing else: the Server and Memory cards that used to sit here read
@@ -80,7 +84,7 @@
            production because `health` was undefined; wiring the real shape
            without removing them would have rendered `undefined MB` instead,
            which is worse. What IS served is shown (#5312). -->
-      <div class="health-grid">
+      <template v-else-if="health">
         <div class="health-card">
           <h3>Server</h3>
           <div class="info-rows">
@@ -89,14 +93,57 @@
           </div>
         </div>
 
-        <div class="health-card" v-for="(value, name) in (health.checks || {})" :key="name">
+        <!-- A check other than the database's keeps a card of its own. -->
+        <div class="health-card" v-for="(value, name) in otherChecks" :key="name">
           <h3>
             {{ capitalize(name) }}
             <span class="status-badge" :class="value">{{ value }}</span>
           </h3>
         </div>
+      </template>
+
+      <!-- Database: the connection check's pill, then the statistics or why
+           they could not be read. -->
+      <div
+        v-if="dbCheck || failures.db || dbStats"
+        class="health-card"
+        :data-test="failures.db ? 'read-failed-db' : 'database-card'"
+      >
+        <h3>
+          Database
+          <span v-if="dbCheck" class="status-badge" :class="dbCheck" data-test="database-check">{{ dbCheck }}</span>
+        </h3>
+        <template v-if="failures.db">
+          <p class="read-failed">{{ failures.db }}</p>
+          <AspButton variant="secondary" size="sm" @click="fetchAll">Try again</AspButton>
+        </template>
+        <template v-else-if="dbStats">
+          <div class="db-summary">
+            <span>{{ pluralize(dbStats.table_count, 'table') }}</span>
+            <span>{{ pluralize(dbStats.total_rows, 'row') }}</span>
+            <span>{{ formatMB(dbStats.total_size_mb) }}</span>
+          </div>
+          <!-- Folded behind a count, closed by default: 59 near-identical rows
+               used to push Refresh four phone screens down (system_3 #11007,
+               UX walk AA5). Largest first once opened (sortedDbTables), each
+               row's figure kept on one line (formatMB's own fix, plus the wrap
+               behaviour §3.133 already built for a long volume path). Native
+               <details> needs no open-state tracking of its own and survives
+               the 15s auto-refresh since this element itself is never re-created. -->
+          <details class="db-tables-disclosure">
+            <summary class="db-tables-summary" data-test="db-tables-summary">
+              {{ pluralize(dbStats.table_count, 'table') }}
+            </summary>
+            <div class="info-rows">
+              <div v-for="t in sortedDbTables" :key="t.name" class="info-row info-row--wrap">
+                <span class="info-label mono">{{ t.name }}</span>
+                <span class="info-value">{{ pluralize(t.rows, 'row') }} ({{ formatMB(t.size_mb) }})</span>
+              </div>
+            </div>
+          </details>
+        </template>
       </div>
-    </template>
+    </div>
 
     <!-- Disk Overview. A failed read keeps the heading and says so; an
          empty list used to hide the section, so a disk that could not be read
@@ -132,12 +179,18 @@
          #10558; design c65900, security c65887, design_conventions §3.144).
          The control is absent, not disabled, where `controllable` is not true:
          the allowlist lives on the monitor and is never copied here. -->
+    <!-- A failed read fills the place of what it failed to read, and the
+         heading does not move between states (system_3 #12880, design ack
+         c82482; UX walk AA-4): the heading stays in the section header, with
+         no count or note since there is none, and the failure is a card where
+         the grid of containers would be. It was a bare sentence and button
+         between two cards. -->
     <template v-if="failures.containers">
       <div class="section-header">
         <h3>Containers</h3>
       </div>
-      <div class="read-failed-block" data-test="read-failed-containers">
-        <p class="read-failed read-failed--page">{{ failures.containers }}</p>
+      <div class="health-card wide" data-test="read-failed-containers">
+        <p class="read-failed">{{ failures.containers }}</p>
         <AspButton variant="secondary" size="sm" @click="fetchAll">Try again</AspButton>
       </div>
     </template>
@@ -266,40 +319,6 @@
       </div>
     </template>
 
-    <!-- Database Stats -->
-    <div v-if="failures.db" class="health-card wide" data-test="read-failed-db">
-      <h3>Database</h3>
-      <p class="read-failed">{{ failures.db }}</p>
-      <AspButton variant="secondary" size="sm" @click="fetchAll">Try again</AspButton>
-    </div>
-    <template v-else-if="dbStats">
-      <div class="health-card wide">
-        <h3>Database</h3>
-        <div class="db-summary">
-          <span>{{ pluralize(dbStats.table_count, 'table') }}</span>
-          <span>{{ pluralize(dbStats.total_rows, 'row') }}</span>
-          <span>{{ formatMB(dbStats.total_size_mb) }}</span>
-        </div>
-        <!-- Folded behind a count, closed by default: 59 near-identical rows
-             used to push Refresh four phone screens down (system_3 #11007,
-             UX walk AA5). Largest first once opened (sortedDbTables), each
-             row's figure kept on one line (formatMB's own fix, plus the wrap
-             behaviour §3.133 already built for a long volume path). Native
-             <details> needs no open-state tracking of its own and survives
-             the 15s auto-refresh since this element itself is never re-created. -->
-        <details class="db-tables-disclosure">
-          <summary class="db-tables-summary" data-test="db-tables-summary">
-            {{ pluralize(dbStats.table_count, 'table') }}
-          </summary>
-          <div class="info-rows">
-            <div v-for="t in sortedDbTables" :key="t.name" class="info-row info-row--wrap">
-              <span class="info-label mono">{{ t.name }}</span>
-              <span class="info-value">{{ pluralize(t.rows, 'row') }} ({{ formatMB(t.size_mb) }})</span>
-            </div>
-          </div>
-        </details>
-      </div>
-    </template>
   </div>
 </template>
 
@@ -428,6 +447,14 @@ export default {
     // Largest first (system_3 #11007): the question this card answers is "how
     // big is the database", so the table worth noticing sorts to the top
     // whether that is a lot of rows or a lot of bytes.
+    // The database check's word, shown on the Database card (#12880).
+    dbCheck() {
+      if (!this.health || this.failures.health) return null;
+      return this.health.checks?.database || null;
+    },
+    otherChecks() {
+      return Object.fromEntries(Object.entries(this.health?.checks || {}).filter(([name]) => name !== 'database'));
+    },
     sortedDbTables() {
       return [...(this.dbStats?.tables || [])].sort(
         (a, b) => (b.size_mb || 0) - (a.size_mb || 0) || (b.rows || 0) - (a.rows || 0)
@@ -645,20 +672,12 @@ export default {
   margin-top: var(--space-2xl);
 }
 
-/* A failed read inside a dark card takes the card's ink; on the page, the
-   page's (#11003). Words, not colour, carry the failure (D2). */
+/* A failed read inside a dark card takes the card's ink (#11003). Every
+   failed read is in a card now (#12880). Words, not colour, carry the
+   failure (D2). */
 .read-failed {
   color: inherit;
   margin: 0 0 var(--space-md) 0;
-}
-
-.read-failed-block {
-  width: 100%;
-  margin-bottom: var(--space-xl);
-}
-
-.read-failed--page {
-  color: var(--text-on-light);
 }
 
 .error-text {
@@ -746,6 +765,9 @@ export default {
 .health-grid {
   display: grid;
   grid-template-columns: 1fr 1fr;
+  /* Each card its own height: the Database card grows when its table list
+     opens, and Server is not stretched to an empty match (#12880). */
+  align-items: start;
   gap: var(--space-lg);
   width: 100%;
   margin-bottom: var(--space-lg);
@@ -1089,14 +1111,21 @@ export default {
 }
 
 /* DB summary */
+/* In the half column the totals break between their three figures, never
+   inside one (#12880, design c82482). */
 .db-summary {
   display: flex;
-  gap: var(--space-xl);
+  flex-wrap: wrap;
+  gap: var(--space-2xs) var(--space-xl);
   color: var(--text-muted);
   font-size: var(--text-sm);
   margin-bottom: var(--space-md);
   padding-bottom: var(--space-sm);
   border-bottom: 1px solid var(--surface-card-inner);
+}
+
+.db-summary > span {
+  white-space: nowrap;
 }
 
 /* Closed by default (system_3 #11007, §3.17's spirit): a native <details>
