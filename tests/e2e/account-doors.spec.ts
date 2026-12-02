@@ -73,6 +73,39 @@ test.describe('#12889 AP-1 a door back from each recovery form', () => {
   });
 });
 
+// design ack c82944, A: on a phone the drawer scrolls as one panel, so the
+// added resend line never cuts the nav's last link at the divider (it cut
+// 10px of "Support" at 390x844; main already cut 135px at 390x667).
+test.describe('#12889 the phone drawer scrolls as one panel', () => {
+  for (const height of [667, 844]) {
+    test(`at 390x${height} the nav is whole and the sign-in block is reachable`, async ({ page }) => {
+      await page.setViewportSize({ width: 390, height });
+      await open(page, '/support');
+      await openMobileSidebarIfPresent(page);
+      const drawer = page.locator('.sidebar.show');
+      await expect(drawer).toBeVisible();
+      const nav = drawer.locator('.nav-links');
+      const support = nav.getByText('Support', { exact: true });
+      await expect.poll(async () => {
+        const n = await nav.evaluate((el) => [el.scrollHeight, el.clientHeight]);
+        const s = (await support.boundingBox())!;
+        const b = (await nav.boundingBox())!;
+        return { noScroller: n[0] === n[1], supportInside: s.y + s.height <= b.y + b.height + 0.5 };
+      }).toEqual({ noScroller: true, supportInside: true });
+
+      if (height === 667) {
+        expect(await drawer.evaluate((el) => el.scrollHeight > el.clientHeight), 'the drawer itself scrolls').toBe(true);
+        await drawer.evaluate((el) => (el.scrollTop = el.scrollHeight));
+        const resend = drawer.getByTestId('resend-link');
+        await expect.poll(async () => {
+          const r = (await resend.boundingBox())!;
+          return r.y >= 0 && r.y + r.height <= height;
+        }, { message: 'the resend link is on screen at the drawer\'s end' }).toBe(true);
+      }
+    });
+  }
+});
+
 test.describe('#12889 AP-2 a cut-off link says so in its heading', () => {
   for (const [path, incomplete, whole] of [
     ['/reset-password', 'This reset link is incomplete', 'Choose a new password'],

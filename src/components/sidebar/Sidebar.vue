@@ -450,5 +450,23 @@
     .sidebar.show {
       transform: translateX(0);
     }
+
+    /* The drawer scrolls as one panel; the nav has no scroller of its own
+       (§3.122 P2: below 768px inner scrollers end; design ack c82944 on
+       system_3 #12889). The nav used to shrink to make room for the sign-in
+       block and cut its last link at the divider with no sign of more: 10px
+       of "Support" at 390x844, 135px at 390x667. Now the nav keeps its full
+       height and the panel runs off the bottom of the screen instead. The
+       panel's height and its `overflow-y: auto` come from App.vue's
+       `.sidebar` rule (fixed, top 0, bottom 0). `contain` keeps a scroll at
+       the drawer's end from scrolling the page behind it. */
+    .sidebar {
+      overscroll-behavior: contain;
+    }
+
+    .nav-links {
+      flex-shrink: 0;
+      overflow-y: visible;
+    }
   }
 </style>
