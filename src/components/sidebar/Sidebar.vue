@@ -39,7 +39,17 @@
       // competing for the same intent.
       // #9270: `/admin/login`, the admin sign-in, for the same reason; there
       // a rail form would also post to the other endpoint.
-      const AUTH_PAGES = ['/login', '/admin/login', '/signup', '/forgot-password'];
+      // #12889 (UX walk AP-3): every account page, so the recovery and
+      // link-landing pages match /forgot-password, their twin.
+      const AUTH_PAGES = [
+        '/login',
+        '/admin/login',
+        '/signup',
+        '/forgot-password',
+        '/resend-verification',
+        '/reset-password',
+        '/verify-email',
+      ];
       const onAuthPage = computed(() => AUTH_PAGES.includes(route.path));
       const username = ref(localStorage.getItem('user_name'));
       const userRole = ref(localStorage.getItem('user_role'));

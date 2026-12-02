@@ -33,6 +33,9 @@
           {{ busy ? 'Sending…' : 'Send me a new link' }}
         </AspButton>
         <p v-if="error" class="message message--error" data-test="resend-error">{{ error }}</p>
+        <!-- A way back from the form (UX walk AP-1, system_3 #12889):
+             signup's own words and style (D5). -->
+        <RouterLink class="next" to="/login" data-test="resend-sign-in">Go to sign in</RouterLink>
       </form>
     </AspCard>
   </div>
@@ -155,5 +158,13 @@
 
   .message--success {
     color: var(--feedback-success-on-dark);
+  }
+
+  /* Link ink from the global rule (#9191); a 24px standalone target (§3.99). */
+  .next {
+    display: inline-block;
+    margin-top: var(--space-sm);
+    min-height: 24px;
+    line-height: 24px;
   }
 </style>

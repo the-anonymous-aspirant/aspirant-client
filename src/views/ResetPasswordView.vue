@@ -1,6 +1,8 @@
 <template>
   <div class="token-view page">
-    <h1>Choose a new password</h1>
+    <!-- With no code the heading says the state, not an act the page
+         cannot do (UX walk AP-2, system_3 #12889), as SignupView does. -->
+    <h1>{{ token ? 'Choose a new password' : 'This reset link is incomplete' }}</h1>
     <AspCard class="token-view-card" padding="md">
       <!-- The next step is a door, not a sentence (UX walk AP3, system_3
            #10979): "request a new one" was plain text on a page with nothing

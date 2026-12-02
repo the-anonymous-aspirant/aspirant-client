@@ -1,6 +1,8 @@
 <template>
   <div class="token-view page">
-    <h1>Confirm your address</h1>
+    <!-- With no code the heading says the state (UX walk AP-2, system_3
+         #12889), as SignupView does. -->
+    <h1>{{ token ? 'Confirm your address' : 'This confirmation link is incomplete' }}</h1>
     <AspCard class="token-view-card" padding="md">
       <!-- A link cut short before its code lands here, not in the linkDead
            branch below (design ack c71363, system_3 #11143): the code never
