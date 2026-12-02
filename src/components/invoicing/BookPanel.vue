@@ -277,6 +277,7 @@
           class="export__button"
           :loading="reportDownloading"
           :aria-describedby="book ? 'book-report-caption' : undefined"
+          ref="reportButton"
           data-test="book-report-csv"
           @click="downloadBookReport"
         >
@@ -296,6 +297,7 @@
           :loading="pdfDownloading"
           :disabled="!book"
           aria-describedby="book-pdf-caption"
+          ref="pdfButton"
           data-test="book-pdf"
           @click="downloadBookPdf"
         >
@@ -312,7 +314,15 @@
 
     <!-- Every exit asks first when a name is typed (system_3 #11669,
          §3.166; A1's guard, unsentGuard.js). -->
-    <AspModal :open="presetDialogOpen" size="sm" title="Save as preset" @update:open="onPresetOpenChange">
+    <!-- Opens in Name, the field ze opened it to type in (system_3 #12303
+         ruling 1). -->
+    <AspModal
+      :open="presetDialogOpen"
+      size="sm"
+      title="Save as preset"
+      initial-focus="[data-test=book-preset-name]"
+      @update:open="onPresetOpenChange"
+    >
       <div :inert="unsentAsking || undefined">
         <!-- A refusal of the name is said at the field; any other above
              the buttons (system_3 #12298 rulings 1 and 2). -->
@@ -380,7 +390,7 @@
     putBookSelection,
     updateBookPreset,
   } from './api.js';
-  import { focusAfterRefusal } from './refusalFocus.js';
+  import { focusAfterRefusal, focusIfDropped } from './refusalFocus.js';
   import { refusalOf } from './refusals.js';
   import { bookInvoice, expenseParts, newestFirst, paymentParts, receiptButtonLabel, rowName, sourceLabel } from './ledgerRows.js';
   import { namesAreSame } from './payerMatch.js';
@@ -864,6 +874,8 @@
           });
         } finally {
           this.reportDownloading = false;
+          // A download keeps focus on its button (system_3 #12303 ruling 6).
+          focusIfDropped(this, 'reportButton');
         }
       },
       // The PDF's document and name, from the tab's raw state: the module
@@ -922,6 +934,7 @@
           });
         } finally {
           this.pdfDownloading = false;
+          focusIfDropped(this, 'pdfButton');
         }
       },
       onExpenseChanged() {

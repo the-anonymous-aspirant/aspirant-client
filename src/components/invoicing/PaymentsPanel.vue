@@ -22,7 +22,7 @@
         @toggle="onFoldToggle"
         @click.capture="onFoldClick"
       >
-      <summary v-if="narrow" class="fold-summary ways-in-fold__summary" data-test="ways-in-summary">Add or import</summary>
+      <summary v-if="narrow" ref="waysInSummary" class="fold-summary ways-in-fold__summary" data-test="ways-in-summary">Add or import</summary>
       <div class="ways-in">
         <AspButton variant="secondary" class="block-on-phone" data-test="manual-new" @click="manualOpen = true">
           Enter payment by hand
@@ -37,6 +37,8 @@
           type="file"
           accept=".csv,.xlsx,text/csv,text/plain,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
           aria-label="PayPal activity CSV or Excel file"
+          tabindex="-1"
+          aria-hidden="true"
           data-test="payments-file"
           :disabled="importing || n26Parsing"
           @change="onFileChosen"
@@ -46,6 +48,7 @@
           :loading="importing"
           :disabled="n26Parsing"
           class="block-on-phone"
+          ref="paypalButton"
           data-test="payments-import"
           @click="$refs.fileInput.click()"
         >
@@ -60,6 +63,8 @@
           multiple
           accept=".csv,.pdf,text/csv,application/pdf"
           aria-label="N26 CSV export or PDFs"
+          tabindex="-1"
+          aria-hidden="true"
           data-test="n26-file-input"
           :disabled="n26Parsing || importing"
           @change="onN26Chosen"
@@ -69,6 +74,7 @@
           :loading="n26Parsing"
           :disabled="importing"
           class="block-on-phone"
+          ref="n26Button"
           data-test="n26-import"
           @click="$refs.n26Input.click()"
         >
@@ -812,6 +818,7 @@
   import { categoryOptions, inCategoryOrder, liveNames, withCategory } from './expenseCategories.js';
   import { PROXY_MAX_BYTES, refusalOf } from './refusals.js';
   import { namesAreSame } from './payerMatch.js';
+  import { focusIfDropped } from './refusalFocus.js';
 
   // "2 of 5 kept their category: 2026-08-12 €40.00, 2026-08-14 €25.00 (on an
   // issued invoice; cancel it first)." One shared reason closes the line;
@@ -1591,6 +1598,17 @@
       },
     },
     watch: {
+      // A dialog that closes itself returns focus to what opened it (system_3
+      // #12303 ruling 5). The import button was loading, so disabled, when
+      // its dialog opened, and focus had already dropped to the page; the
+      // modal restores that. At 390 the button may be folded away, and focus
+      // goes to "Add or import".
+      n26Open(open) {
+        if (!open) focusIfDropped(this, ['n26Button', 'waysInSummary']);
+      },
+      paypalExpensesOpen(open) {
+        if (!open) focusIfDropped(this, ['paypalButton', 'waysInSummary']);
+      },
       // Every refetch of the lists (a save, an import, a restore) re-reads
       // the removed rows too, so the count and the view stay true.
       payments() {

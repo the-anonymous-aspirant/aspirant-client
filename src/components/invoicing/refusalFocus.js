@@ -22,3 +22,27 @@ export function focusAfterRefusal(vm, refName) {
     if (control) control.focus();
   });
 }
+
+// After an act that ends a loading state, or a dialog that closed itself
+// (system_3 #12303 rulings 4-6): put focus on `refName` only when it has
+// dropped to the page body. A loading AspButton is natively disabled, so the
+// browser takes focus off it; when focus is somewhere real (ze moved on, or
+// the modal restored it), it stays there. `refName` may be a list, tried in
+// order, for a target that is not always shown (a button folded away on a
+// phone).
+export function focusIfDropped(vm, refName) {
+  vm.$nextTick(() => {
+    if (typeof document === 'undefined') return;
+    const active = document.activeElement;
+    if (active && active !== document.body && active.isConnected) return;
+    const names = Array.isArray(refName) ? refName : [refName];
+    for (const name of names) {
+      const ref = vm.$refs[name];
+      const target = Array.isArray(ref) ? ref[0] : ref;
+      const el = target && (target.$el || target);
+      if (!el || typeof el.focus !== 'function' || el.getClientRects().length === 0) continue;
+      el.focus();
+      if (document.activeElement === el) return;
+    }
+  });
+}
