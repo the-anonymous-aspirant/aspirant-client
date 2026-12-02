@@ -213,16 +213,24 @@
              in the repo referenced #seed. -->
         <AspInput v-model="seed" label="Seed" @change="updateSeed($event.target.value)" />
       </div>
+      <!-- The sequence is the day's answer, on the page where the admin plays:
+           masked at rest behind one Show toggle that starts off on every load,
+           a guard against reading over a shoulder (system_3 #12882, UX walk
+           AG-2; design_conventions §3.181 Decision 3). -->
       <div>
         <h4>Letters Sequence:</h4>
-        <p>{{ lettersSequence.join(', ') }}</p>
+        <AspCheckbox v-model="showSequence" data-test="wordweaver-show-sequence">Show sequence</AspCheckbox>
+        <p data-test="wordweaver-sequence">
+          <template v-if="showSequence">{{ lettersSequence.join(', ') }}</template>
+          <span v-else aria-label="Hidden">•••••</span>
+        </p>
       </div>
     </div>
   </div>
 </template>
 
 <script>
-  import { AspButton, AspInput, AspSegmented, AspTooltip } from '@aspirant/design-system';
+  import { AspButton, AspCheckbox, AspInput, AspSegmented, AspTooltip } from '@aspirant/design-system';
   import ApplicationHeader from '../../components/applications/ApplicationHeader.vue';
   import axios from 'axios';
 
@@ -344,7 +352,7 @@
 
   export default {
     name: 'WordWeaver',
-    components: { ApplicationHeader, AspButton, AspInput, AspSegmented, AspTooltip },
+    components: { ApplicationHeader, AspButton, AspCheckbox, AspInput, AspSegmented, AspTooltip },
     data() {
       return {
         board: Array.from({ length: BOARD_CONFIG.ROWS }, () =>
@@ -377,6 +385,8 @@
         showFanfare: false,
         randomState: null,
         lettersSequence: [],
+        // Off on every load: nothing stores it (§3.181 Decision 3, #12882).
+        showSequence: false,
         userRole: localStorage.getItem('user_role'),
         bgMusicUrl: '/api/fetch-object/07ba67e86c21edb47a67728cfb6aa4ad',
         scoreSoundUrl: '/api/fetch-object/93da53623e880afed235e170f55894ab',
