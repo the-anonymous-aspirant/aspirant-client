@@ -83,7 +83,7 @@ for (const width of [390, 1440]) {
         await expect(idle).toContainText('its board appears here under Game on its own');
         await expect(idle).toContainText('ask the person who sent you the link');
         await expect(page.locator('[data-test="hunt-load-error"]')).toHaveCount(0);
-        // On the first screen, above the tabs.
+        // On the first screen, under the tabs (system_3 #12881).
         const box = await idle.boundingBox();
         expect(box!.y + box!.height).toBeLessThanOrEqual(width === 390 ? 844 : 900);
         await rulesNameNoOne(page);

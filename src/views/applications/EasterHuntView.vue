@@ -1,41 +1,9 @@
 <template>
   <div class="easter-hunt">
     <ApplicationHeader title="Easter Egg Hunt" back-to="/applications/games" back-label="Game Center" />
-    <h2 class="page-subtitle" v-if="gameState && !isLocked">
-      {{ timeLeftText }}
-    </h2>
-    <h2 class="page-subtitle ended" v-else-if="gameState && isLocked">
-      The hunt is over!
-    </h2>
-    <!-- Between games and on a failed read, the page says which it is and what
-         happens next, above the tabs so either tab shows it (AG6, D2/S3/S4). -->
-    <div v-else-if="loadError" class="hunt-status hunt-status--error" role="alert" data-test="hunt-load-error">
-      <h2 class="page-subtitle">The hunt could not be loaded ({{ loadError }}).</h2>
-      <AspButton variant="secondary" size="sm" @click="retryLoad">Try again</AspButton>
-    </div>
-    <div v-else class="hunt-status" data-test="hunt-idle">
-      <h2 class="page-subtitle">No hunt is running right now.</h2>
-      <p class="hunt-status__next">
-        An admin opens each hunt. When the next one opens, its board appears here under Game on
-        its own. Leave this page open or come back later. To find out when, ask the person who sent
-        you the link.
-      </p>
-      <!-- An admin starts the next hunt here, with its end time (system_3
-           #11313). Between hunts the Game panel, and its Admin controls, is
-           not on the page. -->
-      <HuntEndForm
-        v-if="isAdmin"
-        heading="Start a hunt"
-        button-label="Start the hunt"
-        variant="primary"
-        :busy="starting"
-        :failure="startFailure"
-        test-id="hunt-start-form"
-        @submit="startHunt"
-      />
-    </div>
-
-    <!-- Tabs. Both members switch a named panel below, so the strip declares
+    <!-- Tabs, directly under the title (system_3 #12881, UX walk AG-1): the
+         page's own views head it, above the status line and any admin form.
+         Both members switch a named panel below, so the strip declares
          as="tabs" (§3.89 Q1) and the panels carry role="tabpanel" + the ids
          the members reference. -->
     <div class="tab-bar">
@@ -46,6 +14,45 @@
         aria-label="Easter hunt views"
         @update:model-value="activeTab = $event"
       />
+    </div>
+
+    <h2 class="page-subtitle" v-if="gameState && !isLocked">
+      {{ timeLeftText }}
+    </h2>
+    <h2 class="page-subtitle ended" v-else-if="gameState && isLocked">
+      The hunt is over!
+    </h2>
+    <!-- Between games and on a failed read, the page says which it is and what
+         happens next, outside both panels so either tab shows it (AG6,
+         D2/S3/S4). -->
+    <div v-else-if="loadError" class="hunt-status hunt-status--error" role="alert" data-test="hunt-load-error">
+      <h2 class="page-subtitle">The hunt could not be loaded ({{ loadError }}).</h2>
+      <AspButton variant="secondary" size="sm" @click="retryLoad">Try again</AspButton>
+    </div>
+    <!-- The admin is the one who opens a hunt, so the admin is told to start
+         one, never to ask whoever sent the link (system_3 #12881, UX walk
+         AG-1). A member reads what happens next. -->
+    <div v-else-if="isAdmin" class="hunt-status" data-test="hunt-idle">
+      <h2 class="page-subtitle">No hunt is running. Start one:</h2>
+      <!-- An admin starts the next hunt here, with its end time (system_3
+           #11313). Between hunts the Game panel, and its Admin controls, is
+           not on the page. -->
+      <HuntEndForm
+        button-label="Start the hunt"
+        variant="primary"
+        :busy="starting"
+        :failure="startFailure"
+        test-id="hunt-start-form"
+        @submit="startHunt"
+      />
+    </div>
+    <div v-else class="hunt-status" data-test="hunt-idle">
+      <h2 class="page-subtitle">No hunt is running right now.</h2>
+      <p class="hunt-status__next">
+        An admin opens each hunt. When the next one opens, its board appears here under Game on
+        its own. Leave this page open or come back later. To find out when, ask the person who sent
+        you the link.
+      </p>
     </div>
 
     <!-- Rules tab -->
