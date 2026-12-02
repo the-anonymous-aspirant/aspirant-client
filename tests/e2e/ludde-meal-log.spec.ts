@@ -131,3 +131,85 @@ test.describe('#11018 the meal log says when it could not be read', () => {
     });
   }
 });
+
+// system_3 #13151 (design c82438): a meal is never saved without a time. An
+// empty or half-typed field sends nothing, and the refusal is at the field with
+// focus on it; the server's 400 reads the same; a row stored without a time
+// reads "No time recorded" and no figure counts it.
+test.describe('#13151 a meal is never saved without a time', () => {
+  const field = (page: Page) => page.locator('[data-test="meal-time"]');
+  const TIME_ERROR = "Choose the meal's date and time.";
+  const posts = (page: Page) => {
+    const sent: string[] = [];
+    page.on('request', (r) => {
+      if (r.method() === 'POST' && /ludde_feeding_times$/.test(r.url())) sent.push(r.postData() || '');
+    });
+    return sent;
+  };
+  const fieldError = (page: Page) => page.locator('.meal-time .field__message--error');
+
+  test('an emptied field: Save sends nothing, and the field says why with focus on it', async ({ page }) => {
+    await open(page, { reads: [{ status: 200 }], items: meals(), saveStatus: 200 });
+    const sent = posts(page);
+    await field(page).fill('');
+    await expect(save(page)).toBeEnabled();
+    await save(page).click();
+    await expect(fieldError(page)).toHaveText(TIME_ERROR);
+    await expect(field(page)).toBeFocused();
+    await expect(field(page)).toHaveAttribute('aria-invalid', 'true');
+    // The words are the field's description, read with it.
+    const described = await field(page).getAttribute('aria-describedby');
+    expect(await page.locator(`[id="${described}"]`).textContent()).toContain(TIME_ERROR);
+    await expect(page.locator('[data-test="meal-save-error"]')).toHaveCount(0);
+    await expect(page.locator('.success-message')).toHaveCount(0);
+    expect(sent, 'no request').toEqual([]);
+
+    // A full value clears the refusal, and Save then sends it.
+    await field(page).fill('2026-11-14T09:30');
+    await expect(fieldError(page)).toHaveCount(0);
+    await save(page).click();
+    await expect(page.locator('.success-message')).toHaveText('Feeding time saved successfully!');
+    expect(sent).toHaveLength(1);
+    expect(JSON.parse(sent[0]).timestamp).toBe('2026-11-14T09:30');
+  });
+
+  test('a half-typed field reads empty: Save sends nothing', async ({ page }) => {
+    await open(page, { reads: [{ status: 200 }], items: meals(), saveStatus: 200 });
+    const sent = posts(page);
+    await field(page).fill('');
+    // Day and month typed, the rest left: the input's value stays "".
+    await field(page).click();
+    await page.keyboard.type('14');
+    await expect(field(page)).toHaveValue('');
+    await save(page).click();
+    await expect(fieldError(page)).toHaveText(TIME_ERROR);
+    expect(sent).toEqual([]);
+  });
+
+  test("the server's 400 shows at the field in the same words; a 500 keeps the general line", async ({ page }) => {
+    await open(page, { reads: [{ status: 200 }], items: meals(), saveStatus: 400 });
+    await save(page).click();
+    await expect(fieldError(page)).toHaveText(TIME_ERROR);
+    await expect(field(page)).toBeFocused();
+    await expect(page.locator('[data-test="meal-save-error"]')).toHaveCount(0);
+  });
+
+  test('a stored row with no time reads "No time recorded", and the figures leave it out', async ({ page }) => {
+    const items = [...meals(), { ID: 4, timestamp: '', comment: 'kept' }];
+    await open(page, { reads: [{ status: 200 }], items, saveStatus: 200 });
+    // As if the row were not there: 07:50 is still the last meal, two today.
+    await expect(page.locator('[data-test="meal-last"]')).toHaveText('Last meal: today 07:50, 2 h 10 min ago. 2 meals today.');
+    await expect(page.getByText(/NaN|Invalid Date/)).toHaveCount(0);
+    await page.getByRole('button', { name: 'Show Data' }).click();
+    const row = page.locator('tr', { hasText: 'kept' });
+    await expect(row).toContainText('No time recorded');
+    await expect(row.getByText('No time recorded')).toHaveCount(2);
+    await expect(page.getByText(/NaN|Invalid Date/)).toHaveCount(0);
+  });
+
+  test('a log whose only rows have no time reads "No meals in the log yet."', async ({ page }) => {
+    await open(page, { reads: [{ status: 200 }], items: [{ ID: 1, timestamp: '', comment: '' }, { ID: 2, timestamp: 'not a date', comment: '' }], saveStatus: 200 });
+    await expect(page.locator('[data-test="meal-last"]')).toHaveText('No meals in the log yet.');
+    await expect(figures(page)).toHaveCount(0);
+  });
+});

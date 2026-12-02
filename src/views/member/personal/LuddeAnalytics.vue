@@ -30,7 +30,9 @@
       @retry="fetchFeedingTimes"
     />
     <p v-else class="meal-status meal-status--last" data-test="meal-last">
-      <template v-if="!feedingTimes.length">No meals in the log yet.</template>
+      <!-- A row saved without a time is not a meal the figures can place
+           (system_3 #13151, design c82438 ruling 3). -->
+      <template v-if="!timedMeals.length">No meals in the log yet.</template>
       <template v-else>
         Last meal: {{ lastMealText }}.
         <template v-if="totalNumberOfMealsToday">
@@ -58,9 +60,18 @@
     <div v-if="currentView === 'enterData'">
       <!-- system_3 #12811 (§3.184): the shared date field. Its class would
            land on the inner <input> (inheritAttrs: false), so the width is the
-           wrapper's. -->
+           wrapper's. Save sends no meal without a time: the refusal is at this
+           field, and the button stays enabled (system_3 #13151, design c82438
+           ruling 1; §3.173). -->
       <div class="meal-time">
-        <AspDateInput v-model="selectedDateTime" type="datetime-local" label="Meal time" data-test="meal-time" />
+        <AspDateInput
+          ref="mealTime"
+          v-model="selectedDateTime"
+          type="datetime-local"
+          label="Meal time"
+          :error="timeError"
+          data-test="meal-time"
+        />
       </div>
 
       <!-- The wrapper carries the layout, not the component: AspTextarea sets
@@ -86,7 +97,7 @@
         {{ saveError }}
       </p>
 
-      <div v-if="readState === 'ok' && feedingTimes.length" class="info-boxes" data-test="meal-figures">
+      <div v-if="readState === 'ok' && timedMeals.length" class="info-boxes" data-test="meal-figures">
         <div class="info-box">
           <h4>Average time between meals (last week)</h4>
           <p>{{ averageTimeBetweenMealsLastWeek }} hours</p>
@@ -139,6 +150,27 @@
   import assetManager from '../../../asset_manager';
   import ReadState from '../../../components/ReadState.vue';
 
+  // system_3 #13151 (design c82438): the field's words when there is no time
+  // to save, and a stored row's cells when it has none.
+  const TIME_ERROR = "Choose the meal's date and time.";
+  const NO_TIME = 'No time recorded';
+
+  // A full date and time as the field gives it ("2026-12-02T08:30", seconds
+  // optional). An emptied or half-typed datetime-local field reads "".
+  function isFullDateTime(value) {
+    return (
+      /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(:\d{2}(\.\d+)?)?$/.test(value || '') &&
+      !Number.isNaN(new Date(value).getTime())
+    );
+  }
+
+  // A row's time as a Date, or null when the row was saved without one.
+  function mealTime(row) {
+    if (!row || typeof row.timestamp !== 'string' || !row.timestamp.trim()) return null;
+    const at = new Date(row.timestamp);
+    return Number.isNaN(at.getTime()) ? null : at;
+  }
+
   export default {
     components: {
       AspButton,
@@ -168,6 +200,8 @@
         readState: 'loading',
         readError: '',
         saveError: '',
+        // The field's own refusal: empty, half typed, or refused by the server.
+        timeError: '',
         // Ticks once a minute so "2 h 10 min ago" stays true on an open page.
         now: Date.now(),
         nowTimer: null,
@@ -180,13 +214,19 @@
       };
     },
     computed: {
+      // The meals with a time. A row saved without one (before the server
+      // refused them, system_3 #13151) stays in the table, reading "No time
+      // recorded", but no figure counts it: one such row made "Last meal" NaN.
+      timedMeals() {
+        return this.feedingTimes.filter((t) => mealTime(t) !== null);
+      },
       // The newest meal in the log, in the device's local time, 24-hour
       // (design_agent c68245 on system_3 #11018): "today 07:40, 2 h 10 min
       // ago", "yesterday 22:10, 11 h 50 min ago", and past a day the date
       // alone carries it ("12 Nov 21:05").
       lastMealText() {
-        if (!this.feedingTimes.length) return '';
-        const last = new Date(Math.max(...this.feedingTimes.map((t) => new Date(t.timestamp).getTime())));
+        if (!this.timedMeals.length) return '';
+        const last = new Date(Math.max(...this.timedMeals.map((t) => mealTime(t).getTime())));
         const now = new Date(this.now);
         const yesterday = new Date(now);
         yesterday.setDate(now.getDate() - 1);
@@ -205,7 +245,7 @@
       averageTimeBetweenMealsLastWeek() {
         const last7Days = this.getLast7Days();
         const intervals = last7Days.flatMap((day) => {
-          const times = this.feedingTimes
+          const times = this.timedMeals
             .filter((time) => this.isSameDay(new Date(time.timestamp), day))
             .map((time) => new Date(time.timestamp));
           return times.slice(1).map((time, i) => Math.abs((time - times[i]) / (1000 * 60 * 60))); // in hours
@@ -216,7 +256,7 @@
       },
       averageTimeBetweenMealsToday() {
         const today = new Date();
-        const times = this.feedingTimes
+        const times = this.timedMeals
           .filter((time) => this.isSameDay(new Date(time.timestamp), today))
           .map((time) => new Date(time.timestamp));
         const intervals = times
@@ -230,7 +270,7 @@
         const last7Days = this.getLast7Days();
         const mealsPerDay = last7Days.map(
           (day) =>
-            this.feedingTimes.filter((time) => this.isSameDay(new Date(time.timestamp), day)).length
+            this.timedMeals.filter((time) => this.isSameDay(new Date(time.timestamp), day)).length
         );
         return mealsPerDay.length
           ? (mealsPerDay.reduce((a, b) => a + b, 0) / mealsPerDay.length).toFixed(2)
@@ -238,7 +278,7 @@
       },
       totalNumberOfMealsToday() {
         const today = new Date();
-        return this.feedingTimes.filter((time) => this.isSameDay(new Date(time.timestamp), today))
+        return this.timedMeals.filter((time) => this.isSameDay(new Date(time.timestamp), today))
           .length;
       },
       totalNumberOfMealsThisWeek() {
@@ -246,15 +286,14 @@
         return last7Days.reduce(
           (total, day) =>
             total +
-            this.feedingTimes.filter((time) => this.isSameDay(new Date(time.timestamp), day))
-              .length,
+            this.timedMeals.filter((time) => this.isSameDay(new Date(time.timestamp), day)).length,
           0
         );
       },
       longestTimeBetweenMealsThisWeek() {
         const last7Days = this.getLast7Days();
         const intervals = last7Days.flatMap((day) => {
-          const times = this.feedingTimes
+          const times = this.timedMeals
             .filter((time) => this.isSameDay(new Date(time.timestamp), day))
             .map((time) => new Date(time.timestamp));
           return times.slice(1).map((time, i) => Math.abs((time - times[i]) / (1000 * 60 * 60))); // in hours
@@ -264,12 +303,18 @@
       shortestTimeBetweenMealsThisWeek() {
         const last7Days = this.getLast7Days();
         const intervals = last7Days.flatMap((day) => {
-          const times = this.feedingTimes
+          const times = this.timedMeals
             .filter((time) => this.isSameDay(new Date(time.timestamp), day))
             .map((time) => new Date(time.timestamp));
           return times.slice(1).map((time, i) => Math.abs((time - times[i]) / (1000 * 60 * 60))); // in hours
         });
         return intervals.length ? Math.min(...intervals).toFixed(2) : 0;
+      },
+    },
+    watch: {
+      // The refusal clears once the field holds a full date and time again.
+      selectedDateTime(value) {
+        if (this.timeError && isFullDateTime(value)) this.timeError = '';
       },
     },
     methods: {
@@ -305,6 +350,10 @@
       },
       async saveFeedingTime() {
         this.saveError = '';
+        if (!isFullDateTime(this.selectedDateTime)) {
+          this.refuseTime();
+          return;
+        }
         try {
           const response = await axios.post('/api/data_models/ludde_feeding_times', {
             timestamp: this.selectedDateTime,
@@ -323,8 +372,19 @@
             this.saveError = `The meal was not saved. The server answered with ${response.status}.`;
           }
         } catch (error) {
+          // The server refuses a meal with no time with 400 (ruling 2): that
+          // is the field's error, in the field's words. Anything else keeps
+          // the general line.
+          if (error?.response?.status === 400) {
+            this.refuseTime();
+            return;
+          }
           this.saveError = `The meal was not saved. ${this.reasonOf(error)}`;
         }
+      },
+      refuseTime() {
+        this.timeError = TIME_ERROR;
+        this.$nextTick(() => this.$refs.mealTime?.focus());
       },
       async deleteFeedingTime(index) {
         try {
@@ -350,10 +410,12 @@
         this.feedingTimesVisible = !this.feedingTimesVisible;
       },
       formatDate(timestamp) {
-        return new Date(timestamp).toLocaleDateString();
+        const at = mealTime({ timestamp });
+        return at ? at.toLocaleDateString() : NO_TIME;
       },
       formatTime(timestamp) {
-        return new Date(timestamp).toLocaleTimeString();
+        const at = mealTime({ timestamp });
+        return at ? at.toLocaleTimeString() : NO_TIME;
       },
       flashButton() {
         this.flashShowDataButton = true;
