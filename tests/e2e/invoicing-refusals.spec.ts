@@ -70,6 +70,7 @@ const SERVER_CODES = [
   'unreadable_image',
   'no_visible_pixels',
   'image_too_large',
+  'busy',
   // The client book and the issuer profile.
   'invalid_phone',
   'invalid_instagram',
@@ -321,8 +322,21 @@ test.describe('#12300 ruling 2: the table, at its field', () => {
       'The logo could not be read. Save it again as PNG or JPEG and choose that file.'
     );
     expect(line({ code: 'image_too_large', field: 'logo', width: 9000, height: 6000 })).toBe(
-      'The logo is 9000 × 6000 pixels. Use an image of at most 8000 pixels a side and 25 megapixels in all.'
+      'The logo is 9000 × 6000 pixels. Use an image of at most 8000 pixels a side and 16 megapixels in all.'
     );
+    // The server's cap fell from 25 to 16 megapixels (system_3 #12331).
+    expect(line({ code: 'image_too_large', field: 'logo', width: 4001, height: 4000 })).toBe(
+      'The logo is 4001 × 4000 pixels. Use an image of at most 8000 pixels a side and 16 megapixels in all.'
+    );
+    // Another upload held the server's one decode slot (#12331): no field,
+    // a 503, and the logo's own line.
+    expect(
+      refusalOf({ ...refusal({ code: 'busy' }), status: 503 }, { form: 'logo' })
+    ).toMatchObject({
+      field: '',
+      text: 'Another logo is being saved. Try again in a moment.',
+      known: true,
+    });
     expect(line({ code: 'too_large', field: 'receipt', limit: 5 })).toBe(
       'The receipt is larger than 5 MB.'
     );

@@ -22,7 +22,7 @@ export const UNREACHABLE = 'The server could not be reached. Try again.';
 // A logo's pixel limits, the server's invoicing_pdf.MaxLogoSide and
 // MaxLogoMegapixels.
 export const LOGO_MAX_SIDE = 8000;
-export const LOGO_MAX_MEGAPIXELS = 25;
+export const LOGO_MAX_MEGAPIXELS = 16;
 
 // The proxy cuts a request under /api/ at 25 MB (#12300 ruling 5).
 export const PROXY_MAX_BYTES = 25 * 1024 * 1024;
@@ -167,6 +167,10 @@ export const SENTENCES = {
     d.width && d.height
       ? `The logo is ${d.width} × ${d.height} pixels. Use an image of at most ${LOGO_MAX_SIDE} pixels a side and ${LOGO_MAX_MEGAPIXELS} megapixels in all.`
       : `Use an image of at most ${LOGO_MAX_SIDE} pixels a side and ${LOGO_MAX_MEGAPIXELS} megapixels in all.`,
+  // The server decodes one logo at a time and answers 503 busy when another
+  // upload held the slot too long (system_3 #12331). Nothing was saved.
+  busy: (d, ctx) =>
+    ctx.form === 'logo' ? 'Another logo is being saved. Try again in a moment.' : '',
   xls_unsupported: () =>
     'PayPal file: this is an Excel 97-2003 (.xls) file. Save it as .xlsx or CSV and choose that file.',
   not_paypal_export: () =>
