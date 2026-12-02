@@ -14,8 +14,11 @@
            step. At 640px and up the wrapper is a plain div. The import-state
            region below stays outside the fold, so a result or failure is
            never folded away. -->
+      <!-- Not drawn in the removed view: nothing is entered there (system_3
+           #12289 ruling 3). -->
       <component
         :is="narrow ? 'details' : 'div'"
+        v-if="!removedOpen"
         class="ways-in-fold"
         :open="narrow ? foldOpen : undefined"
         data-test="ways-in-fold"
@@ -217,8 +220,11 @@
       :expenses="removedExpenses"
       :direction="removedDirection"
       :categories="expenseCategories"
+      :narrow="narrow"
       @back="removedOpen = false"
       @changed="changed"
+      @settled="dropRemoved"
+      @empty="closeRemovedEmpty"
     />
     <template v-else>
     <!-- Nothing to filter or select before the first movement of money. -->
@@ -718,7 +724,7 @@
     </details>
     </template>
     <!-- Absent at zero (§3.133 Decision 5). -->
-    <AspButton v-if="removedCount" variant="ghost" class="removed-show" data-test="removed-show" @click="openRemoved('all')">
+    <AspButton v-if="removedCount && !removedReadFailed" variant="ghost" class="removed-show" data-test="removed-show" @click="openRemoved('all')">
       Show {{ removedCount }} removed transaction{{ removedCount === 1 ? '' : 's' }}
     </AspButton>
     </template>
@@ -964,6 +970,9 @@
         removedExpenses: [],
         removedOpen: false,
         removedDirection: 'all',
+        // The last read of the removed rows failed: no ghost, and the view
+        // keeps what it showed (system_3 #12289 amendment 1).
+        removedReadFailed: false,
         n26Files: [],
         n26Summary: null,
         // §3.142 Decision 5: unlinked payers after an import, offered in the
@@ -1740,12 +1749,38 @@
         this.foldUserOpen = open;
       },
       // The removed rows for the count, the ghost and the view. A failed read
-      // shows no ghost and leaves the list as it is.
+      // shows no ghost and leaves the list as it is. It also leaves the
+      // removed rows as they were, so an open view is never emptied, or
+      // closed, by a read that failed (system_3 #12289 amendment 1). The view
+      // closes itself when it holds nothing (`closeRemovedEmpty`).
       async loadRemoved() {
         const [p, e] = await Promise.allSettled([listRemovedPayments(), listRemovedExpenses()]);
-        this.removedPayments = p.status === 'fulfilled' ? p.value.filter((r) => r.removed_at) : [];
-        this.removedExpenses = e.status === 'fulfilled' ? e.value.filter((r) => r.removed_at) : [];
-        if (this.removedOpen && !this.removedCount) this.removedOpen = false;
+        if (p.status === 'fulfilled') this.removedPayments = p.value.filter((r) => r.removed_at);
+        if (e.status === 'fulfilled') this.removedExpenses = e.value.filter((r) => r.removed_at);
+        this.removedReadFailed = p.status !== 'fulfilled' || e.status !== 'fulfilled';
+      },
+      // The rows a restore or a delete went through for leave the removed
+      // view at once, whether or not the reread after it succeeds.
+      dropRemoved(keys) {
+        const gone = new Set(keys);
+        this.removedPayments = this.removedPayments.filter((r) => !gone.has(`p${r.id}`));
+        this.removedExpenses = this.removedExpenses.filter((r) => !gone.has(`e${r.id}`));
+      },
+      // The removed view holds no transaction of its kind and no line, so it
+      // closes, and focus goes to the first row of the list (#12289 ruling
+      // 4, amendment 1): its first control that a keyboard reaches.
+      closeRemovedEmpty() {
+        if (!this.removedOpen) return;
+        this.removedOpen = false;
+        this.$nextTick(() => {
+          const row = [...this.$el.querySelectorAll('[data-row-key]')].find((el) => el.offsetParent !== null);
+          const target =
+            row &&
+            [...row.querySelectorAll('input, button, a[href], [tabindex]')].find(
+              (el) => !el.disabled && el.tabIndex >= 0 && el.offsetParent !== null && !el.closest('[aria-hidden="true"]'),
+            );
+          if (target) target.focus();
+        });
       },
       // From the ghost ('all'), a payment clause on an import line ('in') or
       // an expense clause ('out'; c66316 on system_3 #10633).
