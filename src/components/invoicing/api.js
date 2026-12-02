@@ -417,6 +417,16 @@ export function decimalFromMinor(value, places) {
 
 export const STATUS_LABELS = { draft: 'Draft', issued: 'Issued', cancelled: 'Cancelled' };
 
+// What each status means, as the status badge's tooltip and the description
+// a screen reader reads after its word (system_3 #12291). The design system's
+// own legend is the console's ("archived / blocked / unknown"), which no
+// invoice is. It does not repeat the status word, which is read first.
+export const STATUS_TIPS = {
+  draft: 'Not issued yet, can still be changed',
+  issued: 'Numbered and final',
+  cancelled: 'No longer valid, its number stays used',
+};
+
 // ---- Review and exports (system_3 #8367-D2) ------------------------------
 
 export const getValidation = () => axios.get(`${base}/validation`).then((r) => r.data);

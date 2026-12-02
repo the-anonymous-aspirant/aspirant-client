@@ -203,7 +203,7 @@
           <span v-if="row.invoice_number" class="invoice-card__row">
             <strong class="invoice-identity">{{ row.invoice_number }}</strong>
             <span class="invoice-card__end">
-              <AspBadge :status="statusTone(row.status)">{{ statusLabel(row.status) }}</AspBadge>
+              <AspBadge :status="statusTone(row.status)" :tip="statusTip(row.status)">{{ statusLabel(row.status) }}</AspBadge>
               <span class="muted card-door" aria-hidden="true" data-test="card-door">Open</span>
             </span>
           </span>
@@ -215,7 +215,7 @@
           <template v-else>
             <strong class="invoice-identity" data-test="draft-card-client">{{ identityOf(row) }}</strong>
             <span class="invoice-card__row">
-              <AspBadge :status="statusTone(row.status)">{{ statusLabel(row.status) }}</AspBadge>
+              <AspBadge :status="statusTone(row.status)" :tip="statusTip(row.status)">{{ statusLabel(row.status) }}</AspBadge>
               <span class="muted card-door" aria-hidden="true" data-test="card-door">Open</span>
             </span>
           </template>
@@ -265,7 +265,7 @@
         <span v-else class="muted" data-test="draft-number">—</span>
       </template>
       <template #cell-status="{ row }">
-        <AspBadge :status="statusTone(row.status)">{{ statusLabel(row.status) }}</AspBadge>
+        <AspBadge :status="statusTone(row.status)" :tip="statusTip(row.status)">{{ statusLabel(row.status) }}</AspBadge>
       </template>
       <template #cell-service="{ row }"><span class="nowrap">{{ serviceLabel(row) }}</span></template>
       <template #cell-issue_date="{ row }"><span class="nowrap">{{ writtenDay(row.issue_date) || '—' }}</span></template>
@@ -339,6 +339,7 @@
   import InvoicesChart from './InvoicesChart.vue';
   import {
     STATUS_LABELS,
+    STATUS_TIPS,
     allInvoicesCsvUrl,
     invoicesZipUrl,
     invoicesMergedPdfUrl,
@@ -808,6 +809,11 @@
       },
       statusLabel(s) {
         return STATUS_LABELS[s] || s;
+      },
+      // The app's own words for the badge's tooltip and description, or none
+      // (system_3 #12291): an empty tip draws no legend.
+      statusTip(s) {
+        return STATUS_TIPS[s] || '';
       },
       statusTone(s) {
         return { draft: 'neutral', issued: 'positive', cancelled: 'negative' }[s] || 'neutral';
