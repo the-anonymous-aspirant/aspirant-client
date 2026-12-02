@@ -124,7 +124,7 @@ test.describe('#11018 the meal log says when it could not be read', () => {
       await page.setViewportSize({ width, height: 844 });
       await open(page, { reads: [{ status: 200 }], items: meals(), saveStatus: 200 });
       await expect(page.locator('[data-test="meal-last"]')).toBeVisible();
-      const box = await page.locator('.datetime-input').boundingBox();
+      const box = await page.locator('[data-test="meal-time"]').boundingBox();
       expect(box!.x).toBeGreaterThanOrEqual(0);
       expect(box!.x + box!.width).toBeLessThanOrEqual(width);
       expect(await page.evaluate(() => document.documentElement.scrollWidth > window.innerWidth)).toBe(false);

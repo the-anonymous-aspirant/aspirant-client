@@ -416,17 +416,14 @@
 
       <fieldset class="field-block">
         <legend>Källdokument (datum)</legend>
-        <div class="field-row" :class="confClass('datavardering_date')">
-          <label>Datavärdering</label>
-          <input type="date" v-model="reviewedFields.datavardering_date" @input="markManual('datavardering_date')" />
+        <div class="field-row field-row--date" :class="confClass('datavardering_date')">
+          <AspDateInput v-model="reviewedFields.datavardering_date" label="Datavärdering" clearable clear-label="Rensa" empty-text="Inget datum" @input="markManual('datavardering_date')" />
         </div>
-        <div class="field-row" :class="confClass('fastighetsutdrag_date')">
-          <label>Fastighetsutdrag</label>
-          <input type="date" v-model="reviewedFields.fastighetsutdrag_date" @input="markManual('fastighetsutdrag_date')" />
+        <div class="field-row field-row--date" :class="confClass('fastighetsutdrag_date')">
+          <AspDateInput v-model="reviewedFields.fastighetsutdrag_date" label="Fastighetsutdrag" clearable clear-label="Rensa" empty-text="Inget datum" @input="markManual('fastighetsutdrag_date')" />
         </div>
-        <div class="field-row" :class="confClass('lagenhetsforteckning_date')">
-          <label>Lägenhetsförteckning</label>
-          <input type="date" v-model="reviewedFields.lagenhetsforteckning_date" @input="markManual('lagenhetsforteckning_date')" />
+        <div class="field-row field-row--date" :class="confClass('lagenhetsforteckning_date')">
+          <AspDateInput v-model="reviewedFields.lagenhetsforteckning_date" label="Lägenhetsförteckning" clearable clear-label="Rensa" empty-text="Inget datum" @input="markManual('lagenhetsforteckning_date')" />
         </div>
         <p class="muted small">
           Tomma datum tas bort från beskrivningstexten i det färdiga underlaget.
@@ -512,9 +509,8 @@
           <label>Ort (valfri)</label>
           <AspInput v-model="reviewedFields.ort" placeholder="Lämna tom för enbart datum" @input="markManual('ort')" />
         </div>
-        <div class="field-row" :class="confClass('datum')">
-          <label>Datum</label>
-          <input type="date" v-model="reviewedFields.datum" @input="markManual('datum')" />
+        <div class="field-row field-row--date" :class="confClass('datum')">
+          <AspDateInput v-model="reviewedFields.datum" label="Datum" empty-text="Inget datum" @input="markManual('datum')" />
         </div>
         <div class="field-row" :class="confClass('maklare_namn')">
           <label>Mäklarens namn</label>
@@ -843,7 +839,7 @@
 </template>
 
 <script>
-import { AspBadge, AspButton, AspCheckbox, AspInput, AspModal, AspSegmented, AspSelect, AspTextarea } from '@aspirant/design-system';
+import { AspBadge, AspButton, AspCheckbox, AspDateInput, AspInput, AspModal, AspSegmented, AspSelect, AspTextarea } from '@aspirant/design-system';
 import axios from 'axios';
 import { statementFilename } from '@/components/valuation/statementFilename.js';
 import { commanderErrorMessage } from '@/components/valuation/commanderErrorMessage.js';
@@ -912,7 +908,7 @@ const BLANK_CONFIDENCE = () => ({
 });
 
 export default {
-  components: { AspBadge, AspButton, AspCheckbox, AspInput, AspModal, AspSegmented, AspSelect, AspTextarea, ValuationStep },
+  components: { AspBadge, AspButton, AspCheckbox, AspDateInput, AspInput, AspModal, AspSegmented, AspSelect, AspTextarea, ValuationStep },
   data() {
     return {
       step: 'upload',
@@ -1714,7 +1710,7 @@ export default {
       review.ort = operatorDefaults.ort || '';
       conf.ort = operatorDefaults.ort ? 'manual' : 'not_found';
 
-      // <input type="date"> expects ISO YYYY-MM-DD. The backend renders it
+      // The date field (AspDateInput) expects ISO YYYY-MM-DD. The backend renders it
       // as Swedish DD/M/YYYY in the [Datum] footer slot.
       review.datum = new Date().toLocaleDateString('sv-SE'); // sv-SE locale yields YYYY-MM-DD
       conf.datum = 'manual';
@@ -2453,29 +2449,12 @@ export default {
 /* The row's caption only: `>` so a control whose root is a <label> (AspCheckbox
    in the bilder row, #8420) is not restyled as a caption. */
 .field-row > label { font-size: var(--text-sm); color: var(--text-muted); }
-/* The controls that still CANNOT migrate — the native `date` pickers the #880
-   specs pin — held to the box AspInput renders beside them, so the review form
-   still reads as one form. Their old `--surface-card-inner` well is also the
-   fill AspInput's own source rejected for a dark card: no flat dark-on-dark
-   value clears the WCAG 1.4.11 3:1 non-text floor there (it measured 2.80:1),
-   which is why the DS control uses an elevated fill and why these do too
-   (§3.86).
-
-   `select` and `textarea` have LEFT this selector: both are DS controls now
-   (AspSelect, AspTextarea), each painting this exact box itself, and each
-   rendering past this file's data-v attribute where the rule could not have
-   reached them anyway. */
-.field-row input {
-  padding: 0 var(--space-sm);
-  height: var(--asp-input-height, 34px);
-  border-radius: var(--radius-md);
-  border: 1px solid var(--border-control);
-  background-color: var(--surface-elevated);
-  color: var(--text-body);
-  font-size: var(--text-sm);
-  font-family: inherit;
-  width: 100%;
-  box-sizing: border-box;
+/* A date row (system_3 #12811, §3.184): AspDateInput carries its own label,
+   above the field, with Rensa in the label row, so it takes the whole row
+   instead of the caption column. At ≤768px every row stacks this way. Its
+   root takes this file's scope id, hence `> .field`. */
+.field-row--date > .field {
+  grid-column: 1 / -1;
 }
 
 /* AspSelect's root is `display: inline-flex` with a `min-width: 10rem` trigger,
@@ -2530,8 +2509,8 @@ export default {
    (a <button>, which no `select` selector reaches — that is what dropped the
    colour code on the two migrated rows until it was measured), and
    AspTextarea's `.field__textarea`. `:deep` is required because the components'
-   internals are outside this file's scope id. The bare `input` selector stays
-   for the native date pickers beside them. */
+   internals are outside this file's scope id. AspDateInput's fill is its
+   `.field__control`, as AspInput's. */
 .field-row :deep(.field__input) {
   background-color: transparent;
   border-left: none;
@@ -2550,7 +2529,6 @@ export default {
 /* Confidence tint on the value input/select/textarea — matches the legend
    chips so the operator can scan the form by color: green = säker,
    orange = osäker, blue = manuell (operator edit), red = saknas. */
-.field-row.confident input,
 .field-row.confident :deep(.field__control),
 .field-row.confident :deep(.select__trigger),
 .field-row.confident :deep(.field__textarea) {
@@ -2561,7 +2539,6 @@ export default {
   background-color: color-mix(in srgb, #38a169 12%, var(--surface-elevated));
   border-left: 4px solid #38a169;
 }
-.field-row.uncertain input,
 .field-row.uncertain :deep(.field__control),
 .field-row.uncertain :deep(.select__trigger),
 .field-row.uncertain :deep(.field__textarea) {
@@ -2572,7 +2549,6 @@ export default {
   background-color: color-mix(in srgb, #dd6b20 12%, var(--surface-elevated));
   border-left: 4px solid #dd6b20;
 }
-.field-row.manual input,
 .field-row.manual :deep(.field__control),
 .field-row.manual :deep(.select__trigger),
 .field-row.manual :deep(.field__textarea) {
@@ -2583,7 +2559,6 @@ export default {
   background-color: color-mix(in srgb, #3182ce 12%, var(--surface-elevated));
   border-left: 4px solid #3182ce;
 }
-.field-row.not-found input,
 .field-row.not-found :deep(.field__control),
 .field-row.not-found :deep(.select__trigger),
 .field-row.not-found :deep(.field__textarea) {
