@@ -90,4 +90,24 @@
     gap: var(--space-2xs);
     margin-top: var(--space-2xs);
   }
+
+  /* A button here prints a name, so it cannot always be as wide as its label
+     (system_3 #12391, amending §3.115): it is never wider than the space it
+     stands in, and its label wraps, left-aligned like the list of choices it
+     is. A word breaks only when it is wider than the line. A label that fits
+     stays one line, 27px high with the 1.25 line height (24px before).
+     AspButton's root takes this file's scope id, so `> .btn` reaches it; its
+     label is inside the component, hence :deep. */
+  .payer-choices > .btn {
+    max-width: 100%;
+    white-space: normal;
+    line-height: 1.25;
+    text-align: left;
+    justify-content: flex-start;
+  }
+
+  .payer-choices :deep(.btn__label) {
+    min-width: 0;
+    overflow-wrap: anywhere;
+  }
 </style>
