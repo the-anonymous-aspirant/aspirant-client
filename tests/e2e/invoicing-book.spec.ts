@@ -478,6 +478,72 @@ test.describe('#10414-D Invoices app — the Book chart', () => {
   });
 });
 
+// system_3 #12888 (UX walk AM-7, §3.79): a month at zero draws a short mark
+// on the baseline in its series' hue, so an all-zero Out reads as measured,
+// not as a series that failed to load. The walk's shape: In for three
+// months, nothing Out, and the clock two months on.
+test.describe('#12888 a month at zero still draws its mark', () => {
+  const rgb = (hex: string) => [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16));
+  for (const width of [390, 1440]) {
+    for (const theme of ['light', 'dark'] as const) {
+      test(`at ${width} in ${theme}, every month at zero draws a mark in its series' hue`, async ({ page }) => {
+        await page.setViewportSize({ width, height: 900 });
+        await page.addInitScript((t) => localStorage.setItem('theme', t), theme);
+        await page.emulateMedia({ colorScheme: theme, reducedMotion: 'reduce' });
+        await page.clock.setSystemTime(new Date('2026-11-15T12:00:00Z'));
+        await open(page, newFake({
+          payments: [
+            incomeRow({ id: 11, paid_on: '2026-07-14T00:00:00Z', gross_cents: 47000 }),
+            incomeRow({ id: 12, paid_on: '2026-08-14T00:00:00Z', gross_cents: 57000 }),
+            incomeRow({ id: 13, paid_on: '2026-09-14T00:00:00Z', gross_cents: 43000 }),
+          ],
+        }));
+        const chart = page.locator('[data-test="book-chart"]');
+        await expect(chart).toHaveAttribute('data-income', '470,570,430,0,0');
+        await expect(chart).toHaveAttribute('data-expenses', '0,0,0,0,0');
+        const hues = [rgb((await chart.getAttribute('data-income-color'))!), rgb((await chart.getAttribute('data-expense-color'))!)];
+        const values = [[470, 570, 430, 0, 0], [0, 0, 0, 0, 0]];
+        const wrap = chart.locator('.asp-chart');
+        await expect(wrap).toHaveAttribute('data-bars', /\[/);
+        // For each month at zero: "shows" when its mark stands at least 1px
+        // tall and a pixel in the two rows above the baseline is within 4
+        // (largest channel difference, 0–255) of its series' hue; otherwise
+        // the height and the nearest distance, so a failure says why.
+        const sample = () =>
+          wrap.evaluate((el, { hues, values }) => {
+            const bars: number[][][] = JSON.parse((el as HTMLElement).dataset.bars || '[]');
+            const canvas = el.querySelector('canvas') as HTMLCanvasElement;
+            const ctx = canvas.getContext('2d')!;
+            const scale = canvas.width / canvas.getBoundingClientRect().width;
+            const out: string[] = [];
+            values.forEach((series, i) => series.forEach((v, j) => {
+              if (v !== 0) return;
+              const [x, top, base, w] = bars[i][j];
+              // The two rows above the baseline: the €0 gridline itself is
+              // drawn in the In ink, so it must stay out of the window.
+              const x0 = Math.floor((x - w / 4) * scale);
+              const y0 = Math.floor((base - 2) * scale);
+              const rows = Math.max(1, Math.floor((base - 1) * scale) - y0 + 1);
+              const img = ctx.getImageData(x0, y0, Math.max(1, Math.floor((w / 2) * scale)), rows).data;
+              let best = 255;
+              for (let p = 0; p < img.length; p += 4) {
+                const d = Math.max(...[0, 1, 2].map((c) => Math.abs(img[p + c] - hues[i][c])));
+                best = Math.min(best, d);
+              }
+              const height = Math.round((base - top) * 10) / 10;
+              // Chart.js starts a zero bar half a gridline above €0, so a
+              // 2px mark shows 1.5px of its hue above the line.
+              out.push(height >= 1 && best <= 4 ? `${i ? 'Out' : 'In'} ${j}: shows` : `${i ? 'Out' : 'In'} ${j}: height ${height}, off-hue ${best}`);
+            }));
+            return out;
+          }, { hues, values });
+        const expected = ['In 3', 'In 4', 'Out 0', 'Out 1', 'Out 2', 'Out 3', 'Out 4'].map((m) => `${m}: shows`);
+        await expect.poll(sample).toEqual(expected);
+      });
+    }
+  }
+});
+
 // system_3 #10414-E: the Book tab's income and expenses as a standard
 // bookkeeping CSV (design_agent ruling, report 886 §2; operator c63757).
 test.describe('#10414-E Invoices app — the bookkeeping report export', () => {
