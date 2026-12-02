@@ -46,7 +46,7 @@
           v-model="gameUsernameDraft"
           type="text"
           maxlength="40"
-          placeholder="e.g. Vega"
+          placeholder="Shown to other players"
           aria-label="Game username"
           class="constellations-room-name-prompt-input"
           data-testid="name-prompt-input"

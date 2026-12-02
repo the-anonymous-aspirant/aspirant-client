@@ -11,24 +11,22 @@
     <div class="mode-selector" v-if="!gameStarted">
       <h3>Choose Your Challenge:</h3>
       <!-- HELD as native <button>, not AspButton (#4512). Each of these is a
-           content card that happens to be clickable -- an asset image or emoji
-           block, a title and a description, stacked -- not a control with a
+           content card that happens to be clickable -- an asset image (or nothing
+           when the asset library has none), a title and a description, stacked -- not a control with a
            label. AspButton lays its slot out as a single inline run and owns
            the padding, so a card would have to fight it on both. Same shape as
            the recorded palette hold in PixelAvatarDraw.vue:150-155. -->
       <div class="mode-buttons">
         <button @click="startGame('timeline')" class="mode-btn">
-          <div class="mode-icon">
-            <img v-if="timelineIconUrl" :src="timelineIconUrl" alt="Sequencing" />
-            <span v-else>📅</span>
+          <div v-if="timelineIconUrl" class="mode-icon">
+            <img :src="timelineIconUrl" alt="Sequencing" />
           </div>
           <div class="mode-title">Sequencing</div>
           <div class="mode-description">Place items in chronological order</div>
         </button>
         <button @click="startGame('guess')" class="mode-btn">
-          <div class="mode-icon">
-            <img v-if="yearIconUrl" :src="yearIconUrl" alt="Precision" />
-            <span v-else>🎯</span>
+          <div v-if="yearIconUrl" class="mode-icon">
+            <img :src="yearIconUrl" alt="Precision" />
           </div>
           <div class="mode-title">Precision</div>
           <div class="mode-description">Guess the exact year of each item</div>
@@ -39,37 +37,23 @@
       <div v-if="scoreHistory.length > 0" class="score-history">
         <h4>
           <img v-if="progressChartIconUrl" :src="progressChartIconUrl" alt="Progress" class="inline-icon" />
-          <span v-else>📈</span>
           Your Progress
         </h4>
-        <!-- HELD as native <button>, not AspSegmented (#4512). Contract-wise
-             this IS AspSegmented as="tabs": two mutually-exclusive options
-             bound to one model. What blocks it is the icon. AspSegmented takes
-             an icon per option, but as a TEXT GLYPH -- AspSegmented.vue:142
-             renders <span class="segmented__icon">{{ opt.icon }}</span> -- and
-             these tabs render <img :src> from AssetManager, with the emoji only
-             as the v-else fallback. Migrating would silently trade a real
-             uploaded asset for an emoji. Closing that needs an image-icon slot
-             in the DS, and #4246 is app-side only. Revisit when the DS has one. -->
+        <!-- The house tab (system_3 #12885, UX walk AG-4; design ack c82681
+             on #12885): text only, so no asset image or emoji. It and the
+             Leaderboard's strip bind the one selectedHistoryMode, so the page
+             has one choice of mode. -->
         <div class="history-tabs">
-          <button
-            :class="['tab-btn', { active: selectedHistoryMode === 'timeline' }]"
-            @click="selectedHistoryMode = 'timeline'"
-          >
-            <img v-if="timelineIconUrl" :src="timelineIconUrl" alt="Sequencing" class="inline-icon-sm" />
-            <span v-else>📅</span>
-            Sequencing ({{ scoreHistory.filter(g => g.mode === 'timeline').length }})
-          </button>
-          <button
-            :class="['tab-btn', { active: selectedHistoryMode === 'guess' }]"
-            @click="selectedHistoryMode = 'guess'"
-          >
-            <img v-if="yearIconUrl" :src="yearIconUrl" alt="Precision" class="inline-icon-sm" />
-            <span v-else>🎯</span>
-            Precision ({{ scoreHistory.filter(g => g.mode === 'guess').length }})
-          </button>
+          <AspSegmented
+            :options="historyTabOptions"
+            :model-value="selectedHistoryMode"
+            as="tabs"
+            aria-label="Your progress by mode"
+            data-test="timeline-history-tabs"
+            @update:model-value="selectedHistoryMode = $event"
+          />
         </div>
-        <div class="history-charts">
+        <div id="timeline-history-panel" role="tabpanel" class="history-charts">
           <div class="score-trend">
             <h5>Recent Scores ({{ selectedHistoryMode === 'timeline' ? 'Sequencing' : 'Precision' }})</h5>
             <div class="score-bars">
@@ -111,40 +95,33 @@
       <!-- Leaderboard -->
       <div class="leaderboard-section">
         <h4>Leaderboard</h4>
-        <!-- HELD as native <button> for the same reason as the score-history
-             strip above: AspSegmented's icon slot is a text glyph, these carry
-             an AssetManager <img>. (#4512) -->
         <div class="history-tabs">
-          <button
-            :class="['tab-btn', { active: selectedHistoryMode === 'timeline' }]"
-            @click="selectedHistoryMode = 'timeline'"
-          >
-            <img v-if="timelineIconUrl" :src="timelineIconUrl" alt="" class="inline-icon-sm" />
-            Sequencing
-          </button>
-          <button
-            :class="['tab-btn', { active: selectedHistoryMode === 'guess' }]"
-            @click="selectedHistoryMode = 'guess'"
-          >
-            <img v-if="yearIconUrl" :src="yearIconUrl" alt="" class="inline-icon-sm" />
-            Precision
-          </button>
+          <AspSegmented
+            :options="leaderboardTabOptions"
+            :model-value="selectedHistoryMode"
+            as="tabs"
+            aria-label="Leaderboard by mode"
+            data-test="timeline-leaderboard-tabs"
+            @update:model-value="selectedHistoryMode = $event"
+          />
         </div>
-        <div v-if="leaderboardLoading" class="leaderboard-loading">Loading...</div>
-        <div v-else-if="leaderboard.length === 0" class="leaderboard-empty">
-          No scores yet. Be the first to play!
+        <div id="timeline-leaderboard-panel" role="tabpanel">
+          <div v-if="leaderboardLoading" class="leaderboard-loading">Loading...</div>
+          <div v-else-if="leaderboard.length === 0" class="leaderboard-empty">
+            No scores yet. Be the first to play!
+          </div>
+          <AspDataTable
+            v-else
+            class="leaderboard-table"
+            :columns="leaderboardColumns"
+            :rows="leaderboard"
+          >
+            <template #cell-rank="{ index }"><span class="rank-cell">{{ index + 1 }}</span></template>
+            <template #cell-score="{ row }"><span class="score-cell">{{ row.score }}</span></template>
+            <template #cell-accuracy="{ row }">{{ row.metadata && row.metadata.accuracy ? row.metadata.accuracy + '%' : '-' }}</template>
+            <template #cell-date="{ row }">{{ row.created_at ? new Date(row.created_at).toLocaleDateString() : '-' }}</template>
+          </AspDataTable>
         </div>
-        <AspDataTable
-          v-else
-          class="leaderboard-table"
-          :columns="leaderboardColumns"
-          :rows="leaderboard"
-        >
-          <template #cell-rank="{ index }"><span class="rank-cell">{{ index + 1 }}</span></template>
-          <template #cell-score="{ row }"><span class="score-cell">{{ row.score }}</span></template>
-          <template #cell-accuracy="{ row }">{{ row.metadata && row.metadata.accuracy ? row.metadata.accuracy + '%' : '-' }}</template>
-          <template #cell-date="{ row }">{{ row.created_at ? new Date(row.created_at).toLocaleDateString() : '-' }}</template>
-        </AspDataTable>
         <p v-if="!isLoggedIn" class="login-hint">Log in to save your scores and appear on the leaderboard.</p>
       </div>
     </div>
@@ -346,10 +323,9 @@
       <div class="completion-card">
         <h2>
           <img v-if="completionStarIconUrl" :src="completionStarIconUrl" alt="" class="completion-icon" />
-          <span v-else>🎉</span>
           Congratulations!
         </h2>
-        <p v-if="isNewHighScore">🏆 New High Score!</p>
+        <p v-if="isNewHighScore">New High Score!</p>
         <p v-else>You've completed the {{ title }} Timeline Challenge!</p>
         <div class="final-stats">
           <div class="final-stat">
@@ -392,7 +368,6 @@
       <div class="modal-actions" v-if="selectedItem?.wikipedia">
         <a :href="selectedItem.wikipedia" target="_blank" rel="noopener noreferrer" class="wikipedia-link">
           <img v-if="wikipediaIconUrl" :src="wikipediaIconUrl" alt="" class="inline-icon-sm" />
-          <span v-else>📖</span>
           Learn more on Wikipedia
         </a>
       </div>
@@ -408,7 +383,7 @@
 <script>
 import AssetManager from '@/asset_manager.js';
 import axios from 'axios';
-import { AspButton, AspDataTable, AspModal } from '@aspirant/design-system';
+import { AspButton, AspDataTable, AspModal, AspSegmented } from '@aspirant/design-system';
 import ApplicationHeader from '@/components/applications/ApplicationHeader.vue';
 import { overlayHistoryWatch } from '@/directives/overlayHistory.js';
 
@@ -418,6 +393,7 @@ export default {
     ApplicationHeader,
     AspButton,
     AspDataTable,
+    AspSegmented,
     AspModal,
   },
   props: {
@@ -489,6 +465,21 @@ export default {
     };
   },
   computed: {
+    // Your Progress names each mode with its count of games; the Leaderboard's
+    // labels stay bare (design ack c82681 on #12885).
+    historyTabOptions() {
+      const count = (mode) => this.scoreHistory.filter((g) => g.mode === mode).length;
+      return [
+        { value: 'timeline', label: `Sequencing (${count('timeline')})`, controls: 'timeline-history-panel' },
+        { value: 'guess', label: `Precision (${count('guess')})`, controls: 'timeline-history-panel' },
+      ];
+    },
+    leaderboardTabOptions() {
+      return [
+        { value: 'timeline', label: 'Sequencing', controls: 'timeline-leaderboard-panel' },
+        { value: 'guess', label: 'Precision', controls: 'timeline-leaderboard-panel' },
+      ];
+    },
     accuracy() {
       const total = this.gameMode === 'timeline' ? this.placedItems.length : this.completedGuesses;
       if (total === 0) return 100;
@@ -832,10 +823,13 @@ export default {
 </script>
 
 <style scoped>
+/* No padding above or beside the page: the app's own gutter places the
+   header, so the title sits where it does on every other application page
+   (system_3 #12885, UX walk AG-4). Left, not centred, at any width. */
 .timeline-game {
   max-width: 1200px;
-  margin: 0 auto;
-  padding: var(--space-lg);
+  margin: 0;
+  padding: 0 0 var(--space-lg);
   text-align: center;
 }
 
@@ -937,31 +931,6 @@ export default {
   gap: var(--space-sm);
   margin-bottom: var(--space-lg);
   flex-wrap: wrap;
-}
-
-.tab-btn {
-  padding: var(--space-sm) var(--space-lg);
-  border: 2px solid var(--border-card);
-  border-radius: var(--radius-md);
-  background: var(--surface-card);
-  color: var(--text-on-dark);
-  font-size: var(--text-sm);
-  font-weight: 500;
-  cursor: pointer;
-  transition: filter var(--transition-moderate), transform var(--transition-moderate);
-  white-space: nowrap;
-}
-
-.tab-btn:hover {
-  filter: brightness(1.15);
-  transform: translateY(-1px);
-}
-
-.tab-btn.active {
-  background: var(--brand-primary);
-  color: var(--text-on-fixed-light);
-  font-weight: 600;
-  box-shadow: var(--shadow-md);
 }
 
 .history-charts {
@@ -1745,7 +1714,7 @@ export default {
 /* Responsive */
 @media (max-width: 768px) {
   .timeline-game {
-    padding: var(--space-sm);
+    padding: 0 0 var(--space-sm);
   }
 
   .mode-buttons {

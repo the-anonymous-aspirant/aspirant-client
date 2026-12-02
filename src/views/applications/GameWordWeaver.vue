@@ -1,6 +1,9 @@
 <template>
   <div id="wordweaver" class="page">
-    <ApplicationHeader title="WordWeaver" back-to="/applications/games" back-label="Game Center" />
+    <ApplicationHeader title="WordWeaver" back-to="/applications/games" back-label="Game Center">
+      <!-- The hub card's own description, written once (system_3 #12885, design ack c82681). -->
+      <h2 class="page-subtitle" data-test="application-subtitle">Weave words as tetris blocks fall</h2>
+    </ApplicationHeader>
     <div class="intro-text">
       <p><em>25 letters will fall in a pre-determined sequence</em></p>
       <p>

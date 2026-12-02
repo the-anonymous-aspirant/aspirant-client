@@ -116,7 +116,7 @@ test.describe('#11313 an admin starts the next hunt with its end time', () => {
     await expect.poll(() => fake.resets.length).toBe(1);
     // Europe/Berlin in November and March is +01:00; in summer +02:00.
     expect(String(fake.resets[0].lock_at)).toMatch(new RegExp(`^${value}:00\\+0[12]:00$`));
-    await expect(page.locator('h2.page-subtitle')).toHaveText(/^[23]d \d+h remaining$/);
+    await expect(page.locator('[data-test="hunt-time-left"]')).toHaveText(/^[23]d \d+h remaining$/);
     await expect(page.locator('[data-test="hunt-start-form"]')).toHaveCount(0);
   });
 
@@ -223,7 +223,7 @@ test.describe('#11313 a reset on a running hunt asks for the new end time', () =
     await form.locator('[data-test="hunt-end-submit"]').click();
     await expect.poll(() => fake.resets.length).toBe(1);
     expect(String(fake.resets[0].lock_at)).toMatch(new RegExp(`^${value}:00\\+0[12]:00$`));
-    await expect(page.locator('h2.page-subtitle')).toHaveText(/remaining$/);
+    await expect(page.locator('[data-test="hunt-time-left"]')).toHaveText(/remaining$/);
     await expect(form).toHaveCount(0);
   });
 

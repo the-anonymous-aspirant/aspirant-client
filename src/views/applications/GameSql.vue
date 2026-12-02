@@ -2,7 +2,10 @@
   <div class="sql-quiz page">
     <!-- The page title sits on the page, above the quiz panel, so it takes the
          shared gutter and title y (#9599, §3.121); the panel keeps its look. -->
-    <ApplicationHeader title="Personality Test: SQL" back-to="/applications/quizzes" back-label="Quiz Center" />
+    <ApplicationHeader title="Personality Test: SQL" back-to="/applications/quizzes" back-label="Quiz Center">
+      <!-- The hub card's own description, written once (system_3 #12885, design ack c82681). -->
+      <h2 class="page-subtitle" data-test="application-subtitle">Find out which SQL predicate you are</h2>
+    </ApplicationHeader>
     <div class="quiz-container">
       <div v-if="!result">
         <div class="progress-bar">

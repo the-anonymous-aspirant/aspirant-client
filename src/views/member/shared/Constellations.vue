@@ -1,10 +1,12 @@
 <template>
   <div class="constellations-view page">
     <ApplicationHeader title="Constellations" back-to="/applications" back-label="Applications" />
-    <p class="page-subtitle">
+    <!-- An h2, as on every other application page, so it is the same size
+         (system_3 #12885, UX walk AG-4). -->
+    <h2 class="page-subtitle">
       The shared Connections sheet for the card game. Pick a game name, then
       create a room or join one with its code.
-    </p>
+    </h2>
 
     <div v-if="loadError" class="constellations-error" role="alert">{{ loadError }}</div>
 
@@ -20,7 +22,7 @@
             v-model="gameUsername"
             label="Game username"
             maxlength="40"
-            placeholder="e.g. Vega"
+            placeholder="Shown to other players"
             aria-label="Game username"
             data-testid="game-username"
           />

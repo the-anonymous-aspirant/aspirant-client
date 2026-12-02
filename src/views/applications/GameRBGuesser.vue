@@ -3,7 +3,10 @@
        game and quiz pages do since #9599 (§3.121, §3.114); the cards keep their
        centred interiors (UX walk AG5, system_3 #10997). -->
   <div class="RBGuesser page">
-    <ApplicationHeader title="RGB Guesser" back-to="/applications/quizzes" back-label="Quiz Center" />
+    <ApplicationHeader title="RGB Guesser" back-to="/applications/quizzes" back-label="Quiz Center">
+      <!-- The hub card's own description, written once (system_3 #12885, design ack c82681). -->
+      <h2 class="page-subtitle" data-test="application-subtitle">Test your color perception skills</h2>
+    </ApplicationHeader>
     <p class="how-to" data-test="rgb-how-to">
       Match the target colour with the R, G and B sliders. After each guess, every channel says
       higher or lower. You have 10 guesses.
