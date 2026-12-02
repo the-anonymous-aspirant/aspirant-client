@@ -82,8 +82,10 @@ test.describe('#11313 an admin starts the next hunt with its end time', () => {
     await expect(form.locator('[data-test="hunt-end-submit"]')).toHaveText('Start the hunt');
     await expect(form.locator('[data-test="hunt-end-submit"]')).toBeDisabled();
     await expect(form.locator('[data-test="hunt-ends-needed"]')).toHaveText('Choose when the hunt ends.');
-    // The zone is the field's hint, named by the input (system_3 #12811).
-    await expect(await describedBy(page, form.getByLabel('Ends at'))).toHaveText('In your time zone, Europe/Berlin.');
+    // The zone is in the field's label, so it is part of the input's name,
+    // and the hint is empty (system_3 #12811, design ack c82300).
+    await expect(form.getByLabel('Ends at (Europe/Berlin time)', { exact: true })).toHaveCount(1);
+    await expect(form.getByLabel('Ends at (Europe/Berlin time)', { exact: true })).not.toHaveAttribute('aria-describedby', /.+/);
   });
 
   test('a past time is refused at the press and nothing is sent', async ({ page }) => {
@@ -189,7 +191,7 @@ test.describe('#12811 "Ends at" is the shared date field', () => {
         await page.emulateMedia({ colorScheme: theme });
         const found: string[] = [];
         const read = async (where: string, form: Locator) => {
-          const input = form.getByLabel('Ends at', { exact: true });
+          const input = form.getByLabel('Ends at (Europe/Berlin time)', { exact: true });
           await expect(input).toHaveCount(1);
           const got = await input.evaluate((el) => ({
             tag: el.tagName,
@@ -200,6 +202,25 @@ test.describe('#12811 "Ends at" is the shared date field', () => {
           if (got.tag !== 'INPUT' || got.type !== 'datetime-local') found.push(`${where}: the label names ${got.tag} ${got.type}`);
           if (got.box !== 34) found.push(`${where}: the box is ${got.box}px`);
           if ((got.scheme === 'dark') !== (theme === 'dark')) found.push(`${where}: color-scheme ${got.scheme}`);
+          // One start-aligned column under a centred heading (design ack
+          // c82269): the field's line, the button and the form's own lines
+          // share the field's start edge.
+          const edges = await form.evaluate((el) => {
+            const x = (q: string) => (el.querySelector(q) as HTMLElement | null)?.getBoundingClientRect().left ?? null;
+            const align = (q: string) => {
+              const n = el.querySelector(q);
+              return n ? getComputedStyle(n).textAlign : null;
+            };
+            return {
+              control: x('.field__control'),
+              button: x('[data-test="hunt-end-submit"]'),
+              heading: align('h3'),
+              lines: ['.field__message', '[data-test="hunt-ends-needed"]', '[data-test="hunt-end-warning"]'].map(align).filter((a) => a !== null),
+            };
+          });
+          if (edges.control === null || edges.button === null || Math.abs(edges.control - edges.button) > 1) found.push(`${where}: the button starts at ${edges.button}, the field at ${edges.control}`);
+          if (edges.heading !== 'center') found.push(`${where}: the heading is ${edges.heading}`);
+          for (const a of edges.lines) if (a !== 'start') found.push(`${where}: a line is ${a}`);
         };
 
         const fake: Fake = { state: null, resets: [] };
@@ -222,7 +243,7 @@ test.describe('#12811 "Ends at" is the shared date field', () => {
     const fake: Fake = { state: null, resets: [] };
     await open(page, fake);
     const form = page.locator('[data-test="hunt-start-form"]');
-    const field = form.getByLabel('Ends at', { exact: true });
+    const field = form.getByLabel('Ends at (Europe/Berlin time)', { exact: true });
     await field.fill('2020-04-05T18:00');
     await field.press('Enter');
     await expect(field).toHaveAttribute('aria-invalid', 'true');

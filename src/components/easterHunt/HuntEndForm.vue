@@ -10,12 +10,12 @@
     <h3 class="hunt-end-form__heading">{{ heading }}</h3>
     <p v-if="warning" class="hunt-end-form__warning" data-test="hunt-end-warning">{{ warning }}</p>
     <!-- The design system's date field (§3.184, system_3 #12811). The zone is
-         its hint; "after now", a check that stops the press, is its error
-         (Decision 4), which takes the hint's place while it shows. -->
+         in its label, so it shows in every state and is read with the field
+         (design ack c82300); the hint stays empty. "After now", a check that
+         stops the press, is its error (Decision 4). -->
     <AspDateInput type="datetime-local"
       v-model="endsAt"
-      label="Ends at"
-      :hint="`In your time zone, ${zone}.`"
+      :label="endsAtLabel"
       :error="refusal"
       :surface="onCard ? 'card' : 'auto'"
       :min="minValue"
@@ -80,10 +80,13 @@
     computed: {
       zone() {
         try {
-          return Intl.DateTimeFormat().resolvedOptions().timeZone || 'your browser\'s zone';
+          return Intl.DateTimeFormat().resolvedOptions().timeZone || '';
         } catch {
-          return 'your browser\'s zone';
+          return '';
         }
+      },
+      endsAtLabel() {
+        return this.zone ? `Ends at (${this.zone} time)` : 'Ends at (your browser\'s time zone)';
       },
     },
     watch: {
@@ -108,15 +111,21 @@
 </script>
 
 <style scoped>
+  /* One start-aligned column under the heading: the field, its line, the
+     buttons and the form's own lines read on one edge (design ack c82269 on
+     system_3 #12811, §3.114). The view around it centres its text; that
+     stops here. Only the heading, the card's title, stays centred. */
   .hunt-end-form {
     display: flex;
     flex-direction: column;
     gap: var(--space-xs);
     max-width: 22rem;
+    text-align: start;
   }
 
   .hunt-end-form__heading {
     margin: 0;
+    text-align: center;
   }
 
   .hunt-end-form__warning,
