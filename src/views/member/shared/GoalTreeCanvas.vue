@@ -99,13 +99,11 @@
             aria-label="Parent"
           />
         </div>
-        <div class="form-row">
-          <label>Planned start</label>
-          <input type="date" v-model="newNode.planned_start" />
-        </div>
-        <div class="form-row">
-          <label>Planned end</label>
-          <input type="date" v-model="newNode.planned_end" />
+        <!-- AspDateInput (system_3 #12811): each date carries its own label,
+             above the field, as Description's does below. -->
+        <div class="form-dates">
+          <AspDateInput type="date" v-model="newNode.planned_start" label="Planned start" data-test="new-node-planned-start" />
+          <AspDateInput type="date" v-model="newNode.planned_end" label="Planned end" data-test="new-node-planned-end" />
         </div>
         <div class="form-row">
           <label>Color</label>
@@ -142,7 +140,7 @@
 <script>
 import { ref, computed, onMounted, watch, nextTick } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
-import { AspButton, AspInput, AspModal, AspSelect, AspTextarea } from '@aspirant/design-system';
+import { AspButton, AspDateInput, AspInput, AspModal, AspSelect, AspTextarea } from '@aspirant/design-system';
 import { useOverlayHistory } from '../../../directives/overlayHistory.js';
 
 import Canvas from '../../../components/goals/Canvas.vue';
@@ -161,7 +159,7 @@ const NODE_TEMPLATES = {
 const MAX_RECOMMENDED_DEPTH = 5;
 
 export default {
-  components: { AspButton, AspInput, AspModal, AspSelect, AspTextarea, Canvas, TreeSwitcher, NodeDetailPanel, TimelineFilter },
+  components: { AspButton, AspDateInput, AspInput, AspModal, AspSelect, AspTextarea, Canvas, TreeSwitcher, NodeDetailPanel, TimelineFilter },
   setup() {
     const route = useRoute();
     const router = useRouter();
@@ -477,17 +475,13 @@ export default {
   flex: 1;
 }
 
-.form-row input[type="date"] {
-  flex: 1;
-  height: 34px;
-  padding: 0 var(--space-sm);
-  border-radius: var(--radius-md);
-  border: 1px solid var(--border-control);
-  background-color: var(--surface-elevated);
-  color: var(--text-body);
-  font-family: inherit;
-  font-size: var(--text-sm);
-  box-sizing: border-box;
+/* Two dates side by side, each labelled above; one under the other at
+   phone width. AspDateInput owns the field's look (system_3 #12811). */
+.form-dates {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(10rem, 1fr));
+  gap: var(--space-sm);
+  margin-top: var(--space-sm);
 }
 
 .form-row input[type="color"] {
