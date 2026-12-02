@@ -4,7 +4,26 @@
     <h1>Den Stökiga Väggen</h1>
     <p class="subtitle">Om bara någon kunde bringa ordning i kaoset...</p>
 
+    <!-- The page has no server surface, so the hub's own owner rule is its
+         only gate: a member who is not its owner gets the refusal every
+         Swedish personal app gives, not an empty grid. A puzzle whose pieces
+         could not be fetched says so, with a retry (system_3 #12886, UX walk
+         AM-2). -->
+    <ReadState
+      v-if="readState !== 'ready'"
+      :state="readState"
+      :heading="stateWords.heading"
+      :message="stateWords.message"
+      loading-label="Laddar"
+      retry-label="Försök igen"
+      skeleton="block"
+      height="20rem"
+      data-test="gift-read-state"
+      @retry="loadPuzzle"
+    />
+
     <div
+      v-else
       class="puzzle-grid"
       :class="{ solved: isSolved }"
     >
@@ -51,6 +70,11 @@
 <script>
 import AssetManager from '../../../asset_manager';
 import { sidebarWidth } from '../../../global_state_manager.js';
+import ReadState from '../../../components/ReadState.vue';
+import { readError, READ_ERROR_WORDS_SV, REFUSAL_WORDS_SV } from '../../../components/readError.js';
+import { ownsPersonalApp } from '../apps.js';
+
+const TILE_COUNT = 9;
 
 function shuffleIndices() {
   const arr = [0, 1, 2, 3, 4, 5, 6, 7, 8];
@@ -65,8 +89,16 @@ function shuffleIndices() {
 
 export default {
   name: 'ThirtyYearGift',
+  components: { ReadState },
   data() {
+    const owns = ownsPersonalApp(
+      '30-year-gift',
+      localStorage.getItem('user_name'),
+      localStorage.getItem('user_role')
+    );
     return {
+      readState: owns ? 'loading' : 'refused',
+      loadError: null,
       tiles: [],
       dragIndex: null,
       dropTarget: null,
@@ -79,6 +111,37 @@ export default {
     };
   },
   methods: {
+    // A puzzle with a piece missing cannot be solved, so one failed piece
+    // fails the whole puzzle (the walk saw an empty grid when all nine 404'd).
+    async loadPuzzle() {
+      this.readState = 'loading';
+      this.loadError = null;
+      const order = shuffleIndices();
+      const tileResults = await Promise.allSettled(
+        order.map((id) =>
+          AssetManager.getAsset(`gift-tile-${id + 1}`).then((url) => ({
+            id,
+            label: id + 1,
+            image: url,
+          }))
+        )
+      );
+      const failed = tileResults.find((r) => r.status === 'rejected');
+      if (failed || tileResults.length !== TILE_COUNT) {
+        console.error('Den Stökiga Väggen: kunde inte hämta pusslet', failed && failed.reason);
+        const reason = failed && failed.reason;
+        this.loadError = {
+          ...readError(reason, READ_ERROR_WORDS_SV),
+          status: reason?.response?.status ?? (typeof reason?.status === 'number' ? reason.status : undefined),
+        };
+        // A refused asset read is still a puzzle that did not load: the
+        // page's gate is the owner rule above, not the asset store.
+        this.readState = 'failed';
+        return;
+      }
+      this.tiles = tileResults.map((r) => r.value);
+      this.readState = 'ready';
+    },
     // Desktop drag
     onDragStart(index, event) {
       this.dragIndex = index;
@@ -159,20 +222,22 @@ export default {
       }
     },
   },
+  computed: {
+    stateWords() {
+      if (this.readState === 'refused') return REFUSAL_WORDS_SV;
+      // The page's own word for itself (design ack c82788 on #12886). The
+      // reason is never blank: a 403 or 401 asset read has no reason of its
+      // own, so it says the server answered with an error.
+      const err = this.loadError;
+      return {
+        heading: 'Väggen kunde inte laddas',
+        message: (err && err.reason) || READ_ERROR_WORDS_SV.serverError(err ? err.status : '?'),
+      };
+    },
+  },
   async mounted() {
-    const order = shuffleIndices();
-    const tileResults = await Promise.allSettled(
-      order.map((id) =>
-        AssetManager.getAsset(`gift-tile-${id + 1}`).then((url) => ({
-          id,
-          label: id + 1,
-          image: url,
-        }))
-      )
-    );
-    this.tiles = tileResults
-      .filter((r) => r.status === 'fulfilled')
-      .map((r) => r.value);
+    if (this.readState === 'refused') return;
+    await this.loadPuzzle();
 
     try {
       this.qrImageUrl = await AssetManager.getAsset('qr-30-year-gift');

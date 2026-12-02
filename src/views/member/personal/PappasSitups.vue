@@ -110,15 +110,12 @@
   import axios from 'axios';
   import { markRaw } from 'vue';
   import ReadState from '../../../components/ReadState.vue';
-  import { readError, READ_ERROR_WORDS_SV } from '../../../components/readError.js';
+  import { readError, READ_ERROR_WORDS_SV, REFUSAL_WORDS_SV } from '../../../components/readError.js';
 
   // The state's words, in Swedish like every other word on the page (#5303;
   // design_agent c68306 on system_3 #11025).
   const SV_STATE_WORDS = {
-    refused: {
-      heading: 'Den här appen tillhör ett annat konto',
-      message: 'Bara ägaren och en administratör kan öppna den.',
-    },
+    refused: REFUSAL_WORDS_SV,
     'signed-out': { heading: 'Din session har gått ut', message: 'Logga in igen.' },
   };
   import {

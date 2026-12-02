@@ -6,7 +6,11 @@
       60 dagars utmaning — 1000 armhävningar mellan 1 juli och 29 augusti 2026.
     </p>
 
-    <div class="music-row">
+    <!-- The player is for the challenge's owner. A refused or signed-out
+         visitor sees the title and the refusal, nothing else (system_3
+         #12886, UX walk AM-2). It waits for the first answer, so a refused
+         visitor never sees it drawn and then taken away; an outage keeps it. -->
+    <div v-if="showPlayer" class="music-row" data-test="pushups-player">
       <RobbansTusen></RobbansTusen>
     </div>
 
@@ -112,15 +116,12 @@
   import axios from 'axios';
   import { markRaw } from 'vue';
   import ReadState from '../../../components/ReadState.vue';
-  import { readError, READ_ERROR_WORDS_SV } from '../../../components/readError.js';
+  import { readError, READ_ERROR_WORDS_SV, REFUSAL_WORDS_SV } from '../../../components/readError.js';
 
   // The state's words, in Swedish like every other word on the page (#5303;
   // design_agent c68306 on system_3 #11025).
   const SV_STATE_WORDS = {
-    refused: {
-      heading: 'Den här appen tillhör ett annat konto',
-      message: 'Bara ägaren och en administratör kan öppna den.',
-    },
+    refused: REFUSAL_WORDS_SV,
     'signed-out': { heading: 'Din session har gått ut', message: 'Logga in igen.' },
   };
   import {
@@ -224,6 +225,7 @@
         entries: [],
         milestones: [],
         loading: true,
+        answered: false,
         // null, or { kind: 'refused' | 'failed', reason } from readError().
         loadError: null,
         savingDates: new Set(),
@@ -234,6 +236,11 @@
       };
     },
     computed: {
+      showPlayer() {
+        // `answered`, not `!loading`: a retry after an outage must not take
+        // the player away mid-song.
+        return this.answered && (!this.loadError || this.loadError.kind === 'failed');
+      },
       stateWords() {
         const kind = this.loadError && this.loadError.kind;
         return SV_STATE_WORDS[kind] || { heading: 'Utmaningen kunde inte laddas', message: this.loadError ? this.loadError.reason : '' };
@@ -322,6 +329,7 @@
           this.loadError = readError(err, READ_ERROR_WORDS_SV);
         }
         this.loading = false;
+        this.answered = true;
         this.$nextTick(() => this.renderChart());
       },
       async onCountChange(row, event) {

@@ -23,6 +23,14 @@ export const READ_ERROR_WORDS_SV = {
   unreadable: 'Svaret gick inte att läsa.',
 };
 
+// A personal app's refusal, in Swedish (design_agent c68306 on system_3
+// #11025). Shared so every Swedish personal app refuses in the same words
+// (#12886).
+export const REFUSAL_WORDS_SV = {
+  heading: 'Den här appen tillhör ett annat konto',
+  message: 'Bara ägaren och en administratör kan öppna den.',
+};
+
 export function readError(err, words = READ_ERROR_WORDS_EN) {
   const status = err?.response?.status ?? (typeof err?.status === 'number' ? err.status : undefined);
   if (status === 403) return { kind: 'refused', reason: '' };
