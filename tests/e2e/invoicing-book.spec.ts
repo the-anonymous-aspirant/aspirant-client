@@ -5,7 +5,7 @@ import { fillEmptyMonths } from '../../src/components/invoicing/listGroups.js';
 import { createRequire } from 'node:module';
 import { bookFileWords, bookPdfCaption, bookPdfDoc, bookPdfFileName, fileNameSlug, unprintableBookLine, unprintableFileLine, unprintableIn } from '../../src/components/invoicing/bookPdf.js';
 import { coverage, unprintable } from '../../src/components/invoicing/fontCoverage.js';
-import { expectRefusalReads } from './helpers/refusalInk';
+import { expectInkReads, expectRefusalReads } from './helpers/refusalInk';
 
 /** The income-and-expenses book (system_3 #10414-C): payments and
  *  hand-entered expenses merged into one dated list, grouped by month, with
@@ -243,8 +243,13 @@ test.describe('#10414-C Invoices app — the income-and-expenses book', () => {
     await expect(page.getByRole('dialog', { name: 'Enter expense by hand' })).toBeVisible();
 
     await page.locator('[data-test="expense-save"]').click();
-    await expect(page.locator('[data-test="expense-date-error"]')).toHaveText('Enter the date the expense was paid.');
-    await expectRefusalReads(page.locator('[data-test="expense-date-error"]'), 'ManualExpenseDialog: a field line');  // system_3 #12299
+    // The refusal is the date field's error, named by the input (#12811).
+    const date = page.locator('[data-test="expense-date"]');
+    await expect(date).toHaveAttribute('aria-invalid', 'true');
+    await expect(page.locator(`[id="${await date.getAttribute('aria-describedby')}"]`)).toHaveText('Enter the date the expense was paid.');
+    // AspDateInput draws its own error line, in the design system's ink, so it
+    // has no client `refusal` class; the line must still read in both themes (#12299).
+    await expectInkReads(page.locator(`[id="${await date.getAttribute('aria-describedby')}"]`), 'ManualExpenseDialog: the date field\'s error');
     expect(fake.requests.some((r) => r.method === 'POST')).toBe(false);
 
     await page.locator('[data-test="expense-date"]').fill('2026-07-20');

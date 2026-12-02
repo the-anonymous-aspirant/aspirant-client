@@ -108,21 +108,14 @@
             <span v-for="(line, i) in chosenClientAddressLines" :key="i" data-test="draft-client-address-line">{{ line }}</span>
             <span class="muted row__address-change">To change it, edit the client under Clients.</span>
           </div>
-          <!-- The hint sits beside the label, never inside it: inside a
-               <label>, a tap on it would focus the date (#10033). -->
+          <!-- The wrapper carries the needed mark that focusNeeded() reads.
+               The note and marks stay the line under the two dates, never
+               the field's error (system_3 #12811, §3.184 Decision 4). -->
           <div class="date-field" :data-needed="needed.date ? '' : undefined">
-            <div class="label-row">
-              <label for="draft-service-from">Service date (from)</label>
-              <AspLabelHint label="Service date (from)" :content="hints.serviceFrom" />
-            </div>
-            <input id="draft-service-from" v-model="form.service_date_from" type="date" data-test="draft-from" />
+            <AspDateInput type="date" v-model="form.service_date_from" label="Service date (from)" :label-hint="hints.serviceFrom" data-test="draft-from" />
           </div>
           <div class="date-field">
-            <div class="label-row">
-              <label for="draft-service-until">Service until (optional)</label>
-              <AspLabelHint label="Service until (optional)" :content="hints.serviceUntil" />
-            </div>
-            <input id="draft-service-until" v-model="form.service_date_to" type="date" data-test="draft-to" />
+            <AspDateInput type="date" v-model="form.service_date_to" label="Service until (optional)" :label-hint="hints.serviceUntil" data-test="draft-to" />
           </div>
           <AspInput v-if="!kleinunternehmer" ref="vat" v-model="form.vat_percent" label="VAT rate (%)" :label-hint="hints.vatRate" :error="fieldErrors.vat" class="row__vat" data-test="draft-vat" />
         </div>
@@ -311,7 +304,7 @@
 </template>
 
 <script>
-  import { AspBadge, AspButton, AspInput, AspLabelHint, AspModal, AspSelect, AspTextarea } from '@aspirant/design-system';
+  import { AspBadge, AspButton, AspDateInput, AspInput, AspLabelHint, AspModal, AspSelect, AspTextarea } from '@aspirant/design-system';
   import axios from 'axios';
   import ReadState from '../ReadState.vue';
   import LineDescriptionInput from './LineDescriptionInput.vue';
@@ -378,7 +371,7 @@
   // read-only record that can only be cancelled (Storno).
   export default {
     name: 'InvoiceEditor',
-    components: { AspBadge, AspButton, AspInput, AspLabelHint, AspModal, AspSelect, AspTextarea, LineDescriptionInput, ModalActions, ReadState, UnsentAsk },
+    components: { AspBadge, AspButton, AspDateInput, AspInput, AspLabelHint, AspModal, AspSelect, AspTextarea, LineDescriptionInput, ModalActions, ReadState, UnsentAsk },
     mixins: [unsentGuard],
     props: {
       open: { type: Boolean, default: false },
@@ -1175,45 +1168,19 @@
     min-width: 0;
   }
 
+  /* Holds one AspDateInput, which sizes its own label and text. */
   .date-field {
     display: flex;
     flex-direction: column;
-    gap: var(--space-2xs);
-    font-size: var(--text-sm);
     min-width: 0;
   }
 
   /* A label row with its hint (#10032): the row is the hint's containing
      block (DS AspLabelHint's layout contract). */
-  .label-row,
   .fact-label {
     position: relative;
     display: flex;
     align-items: center;
-  }
-
-  /* A date label can wrap in its half-width column ("Service until" over
-     "(optional)" at 390). Laid out inline, the "?" follows the last word
-     instead of standing at the column's far edge. The row stays the
-     positioned containing block of the hint's hit area. */
-  .date-field .label-row {
-    display: block;
-  }
-
-  .date-field .label-row label {
-    display: inline;
-  }
-
-  .date-field input {
-    font: inherit;
-    font-size: var(--text-base);
-    min-height: 34px;
-    padding: 0 var(--space-sm);
-    border-radius: var(--radius-md, 6px);
-    border: 1px solid var(--border-control, var(--border-subtle));
-    background: var(--surface-input, transparent);
-    color: inherit;
-    min-width: 0;
   }
 
   .lines {
