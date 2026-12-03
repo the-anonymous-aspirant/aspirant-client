@@ -1,6 +1,7 @@
 import { test, expect, type Page, type Route } from '@playwright/test';
 import { seedTrustedSessionAs, dismissMobileSidebarIfPresent } from './helpers/mockBackend';
 import { openWaysIn } from './helpers/waysIn';
+import { matchPayer } from '../../src/components/invoicing/payerMatch.js';
 
 /** Invoices app (system_3 #8409, #10539): a payment entered by hand, saved on
  *  its own (§3.142 Decision 1 — no draft is made here; an invoice is made
@@ -59,6 +60,11 @@ async function mock(page: Page, fake: Fake): Promise<void> {
       const posted = JSON.parse(req.postData() || '{}');
       if (fake.twin && posted.confirm_duplicate !== true) {
         return json(route, 409, { error: { code: 'possible_duplicate', message: 'a payment with the same day, amount and payer is already in your book; send confirm_duplicate to save this one as well' }, duplicate_of: fake.twin.id, payment: fake.twin });
+      }
+      // The server's limit on the payer's name (aspirant-server
+      // maxManualSenderRunes), counted in characters (system_3 #12304).
+      if ([...String(posted.sender_name || '')].length > 200) {
+        return json(route, 400, { error: { code: 'too_long', field: 'sender_name', limit: 200, message: 'sender_name must be one line of at most 200 characters' } });
       }
       const payment = manualRow({ ...posted, id: 41 });
       fake.payments.push(payment);
@@ -156,10 +162,11 @@ test.describe('#8409 Invoices app — a payment entered by hand', () => {
     const payer = page.locator('[data-test="manual-payer"]');
     const line = page.locator('[data-test="manual-payer-line"]');
 
-    // Matches the server's own one-line-of-200-runes rule (security review
-    // on #10549, c65494): a pasted multi-kilobyte string must not run the
-    // Decision 4 matcher against every client on each keystroke.
-    await expect(payer).toHaveAttribute('maxlength', '200');
+    // No maxlength: it cut a paste without a word (system_3 #12304 ruling
+    // 2). The bound it gave the Decision 4 matcher (security review on
+    // #10549, c65494) is kept in the matcher itself; see the #12304 test
+    // below.
+    await expect(payer).not.toHaveAttribute('maxlength', /.*/);
 
     // Empty: no line.
     await expect(line).toHaveCount(0);
@@ -672,4 +679,50 @@ test.describe('#12350 a hand entry that picks up a stored refund or reversal say
     await expect(page.locator('[data-test="manual-summary"]')).toHaveText('By hand: saved €350.00.');
     expect(fake.requests.filter((r) => r.path === '/invoicing/paypal-rows').length).toBe(1);
   });
+});
+
+// system_3 #12304 ruling 2: "Paid by" takes no maxlength, so a paste stays
+// whole; the server's refusal, printed at the field, is the limit.
+for (const size of [
+  { width: 390, height: 844 },
+  { width: 1440, height: 900 },
+]) {
+  test(`#12304 at ${size.width}: a 255-character paste into Paid by stays whole, and Save prints the limit at the field`, async ({ page }) => {
+    await page.setViewportSize(size);
+    const fake = newFake({ clients: [] });
+    await open(page, fake);
+    await openWaysIn(page);
+    await page.locator('[data-test="manual-new"]').click();
+    await expect(page.locator('[data-test="manual-form"]')).toBeVisible();
+    await page.locator('[data-test="manual-date"]').fill('2026-07-14');
+    await page.locator('[data-test="manual-amount"]').fill('350,00');
+
+    const long = 'Galerie Nord für zeitgenössische Wandmalerei '.repeat(6).slice(0, 255);
+    const payer = page.locator('[data-test="manual-payer"]');
+    await expect(payer).not.toHaveAttribute('maxlength', /.*/);
+    await payer.focus();
+    await page.keyboard.insertText(long);
+    await expect(payer).toHaveValue(long);
+
+    await page.locator('[data-test="manual-save"]').click();
+    await expect(page.locator('[data-test="manual-payer-error"]')).toHaveText('Keep the name to one line of at most 200 characters.');
+    await expect(payer).toHaveValue(long);
+    await expect(page.locator('[data-test="manual-form"]')).toBeVisible();
+    expect(fake.payments).toHaveLength(0);
+  });
+}
+
+// The bound the old maxlength gave the matcher, now in the matcher (system_3
+// #12304; security review on #10549, c65494): a name past the server's 200
+// characters is new to every client and is never compared, even one that
+// starts with a client's whole name.
+test('#12304 the payer matcher never compares a name longer than the server allows', () => {
+  const clients = [{ id: 1, name: 'Mara Esempio' }];
+  expect(matchPayer('Mara Esempio', clients).state).toBe('same');
+  expect(matchPayer('Mara Esempio ' + 'x'.repeat(187), clients).state).toBe('close');
+  expect(matchPayer('Mara Esempio ' + 'x'.repeat(188), clients).state).toBe('new');
+  const t0 = Date.now();
+  const many = Array.from({ length: 2000 }, (_, i) => ({ id: i, name: `Client ${i} Esempio` }));
+  expect(matchPayer('Mara Esempio '.repeat(400), many).state).toBe('new');
+  expect(Date.now() - t0).toBeLessThan(200);
 });

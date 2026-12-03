@@ -125,6 +125,11 @@ async function mock(page: Page, fake: Fake): Promise<void> {
       const why = refuse(b, true);
       if (why) return json(route, 400, { error: why });
       const name = String(b.name).trim();
+      // The server's limit (aspirant-server maxBookPresetNameRunes), counted
+      // in characters (system_3 #12304).
+      if ([...name].length > 60) {
+        return json(route, 400, { error: { code: 'too_long', field: 'name', limit: 60, message: 'the name is one line of at most 60 characters' } });
+      }
       if (name.toLowerCase() === WORK_ONLY.name.toLowerCase()) {
         return json(route, 409, { error: { code: 'builtin_preset_name', field: 'name', message: `"${WORK_ONLY.name}" is the built-in preset's name` } });
       }
@@ -521,4 +526,33 @@ test.describe('#10635 every fold shows its marker (design_agent c67318)', () => 
     await expect(dialog).toBeVisible();
     await expectFoldMarker(dialog.locator('[data-test="edit-history-summary"]'), dialog.locator('[data-test="edit-history"]'));
   });
+});
+
+// system_3 #12304 ruling 2: the preset's "Name" takes no maxlength, so a
+// paste stays whole; the server's refusal, printed at the field, is the limit.
+test('#12304 a 75-character paste into the preset name stays whole, and Save prints the limit at the field', async ({ page }) => {
+  const fake = newFake({
+    payments: [payment(1), payment(2, { category: 'gift', note: 'Birthday', sender_name: 'Aunt Ada', gross_cents: 5000 })],
+    expenses: [expense(101)],
+  });
+  await load(page, fake);
+  await showBook(page);
+  const change = await openChange(page);
+  await change.locator('[data-test="book-tick-in-gift"]').click();
+  await change.locator('[data-test="book-save-preset"]').click();
+  const dialog = page.getByRole('dialog', { name: 'Save as preset' });
+  const name = dialog.locator('[data-test="book-preset-name"]');
+  await expect(name).not.toHaveAttribute('maxlength', /.*/);
+  await name.focus();
+  const long = 'Jobcenter Weiterbewilligungsantrag mit Anlage EKS für das Jahr 2026 komplet';
+  expect(long.length).toBe(75);
+  await page.keyboard.insertText(long);
+  await expect(name).toHaveValue(long);
+
+  await dialog.locator('[data-test="book-preset-confirm"]').click();
+  const field = dialog.locator('.field').filter({ has: page.locator('[data-test="book-preset-name"]') });
+  await expect(field).toContainText('Keep the name to one line of at most 60 characters.');
+  await expect(name).toHaveValue(long);
+  await expect(name).toBeFocused();
+  await expect(dialog).toBeVisible();
 });

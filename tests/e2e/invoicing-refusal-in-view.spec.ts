@@ -302,3 +302,16 @@ for (const size of [
     });
   });
 }
+
+// system_3 #12304 ruling 1: Quantity and Unit price ask a phone for the number
+// keyboard, as the payment and expense dialogs' Amount does. One editor
+// serves a draft made from the list and each draft Generate opens for review.
+test('#12304 at 390 a draft line\'s Quantity and Unit price ask for the decimal keyboard', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await open(page, newFake());
+  await createFromTwo(page);
+  for (const line of [1, 2]) {
+    await expect(page.getByLabel(`Quantity, line ${line}`)).toHaveAttribute('inputmode', 'decimal');
+    await expect(page.getByLabel(`Unit price, line ${line}`)).toHaveAttribute('inputmode', 'decimal');
+  }
+});

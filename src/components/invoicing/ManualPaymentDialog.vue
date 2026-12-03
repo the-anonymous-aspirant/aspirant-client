@@ -77,14 +77,15 @@
         <!-- §3.142 Decision 2: one "Paid by" field replaces the Client select
              and the "Payer (optional)" field, both naming the person who paid.
              Optional: left empty, the payment is saved with no client, like an
-             imported one. -->
+             imported one. No maxlength: it would cut a paste without a word;
+             the server's refusal, printed at the field, is the limit (system_3
+             #12304 ruling 2, §3.134 Decision 3). -->
         <SuggestField
           ref="sender_name"
           :model-value="form.sender_name"
           label="Paid by"
           placeholder="Choose or type a name"
           :options="payerOptions"
-          maxlength="200"
           data-test="manual-payer"
           @update:model-value="onPayerInput"
         >

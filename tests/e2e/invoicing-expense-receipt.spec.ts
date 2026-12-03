@@ -294,7 +294,9 @@ test.describe('#10603 Invoices: a receipt on a work expense', () => {
     const fake = newFake({ refuseNextUpload: { code: 'too_large', field: 'receipt', limit: 5, message: 'the receipt is larger than 5 MB' } });
     await open(page, fake);
     await openReceiptFor(page);
-    await page.locator('[data-test="receipt-file-input"]').setInputFiles({ name: 'big.pdf', mimeType: 'application/pdf', buffer: Buffer.from('x') });
+    // A PDF by its first bytes, so it passes the check at the pick (#12304)
+    // and the server's own refusal is what speaks.
+    await page.locator('[data-test="receipt-file-input"]').setInputFiles({ name: 'big.pdf', mimeType: 'application/pdf', buffer: Buffer.from('%PDF-1.4\n') });
     await expect(page.locator('[data-test="receipt-error"]')).toHaveText('The receipt is larger than 5 MB.');
     await expect(page.locator('[data-test="receipt-none"]')).toBeVisible();
   });
@@ -669,5 +671,56 @@ test.describe('#11791 an expense says whether its receipt is attached', () => {
       }
       expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
     }
+  });
+});
+
+// system_3 #12304 ruling 4: the Receipt dialog checks its pick as the
+// expense dialog does, by the file's own bytes and its size, before anything
+// is sent, with the same three lines. The receipt on file stays as it was.
+test.describe('#12304 the Receipt dialog checks a pick before sending it', () => {
+  const png = blackPng(60, 30);
+  const withPngHead = (size: number) => { const b = Buffer.alloc(size); png.copy(b, 0, 0, 8); return b; };
+  const uploads = (fake: Fake) => fake.requests.filter((r) => r.method === 'PUT' && r.path.endsWith('/receipt'));
+  const pick = (page: Page, file: { name: string; mimeType: string; buffer: Buffer }) =>
+    page.locator('[data-test="receipt-file-input"]').setInputFiles(file);
+  const refusal = (page: Page) => page.locator('[data-test="receipt-error"]');
+
+  test('Attach: each of the three refused at the pick with its line, and nothing sent', async ({ page }) => {
+    const fake = newFake();
+    await open(page, fake);
+    await openReceiptFor(page);
+
+    await pick(page, { name: 'notiz.png', mimeType: 'image/png', buffer: Buffer.from('just text') });
+    await expect(refusal(page)).toHaveText('The receipt must be a PDF, JPEG or PNG file.');
+    await expect(refusal(page)).toHaveAttribute('role', 'alert');
+    await expect(page.locator('[data-test="receipt-none"]')).toHaveText('No receipt attached.');
+    await expect(page.locator('[data-test="receipt-attach"]')).toHaveText('Attach receipt');
+
+    await pick(page, { name: 'leer.pdf', mimeType: 'application/pdf', buffer: Buffer.alloc(0) });
+    await expect(refusal(page)).toHaveText('The receipt is empty.');
+
+    await pick(page, { name: 'gross.png', mimeType: 'image/png', buffer: withPngHead(5 * 1024 * 1024 + 1) });
+    await expect(refusal(page)).toHaveText('The receipt is larger than 5 MB.');
+    await expect(page.locator('[data-test="receipt-none"]')).toBeVisible();
+    expect(uploads(fake)).toHaveLength(0);
+  });
+
+  test('Replace: a refused pick keeps the receipt on file and its preview', async ({ page }) => {
+    const fake = newFake({ receipts: new Map([[101, { content: png, contentType: 'image/png' }]]) });
+    await open(page, fake);
+    await openReceiptFor(page);
+    await expectImagePreview(page, 60);
+
+    await pick(page, { name: 'logo.png', mimeType: 'image/png', buffer: Buffer.from('GIF89a not a png') });
+    await expect(refusal(page)).toHaveText('The receipt must be a PDF, JPEG or PNG file.');
+    await expectImagePreview(page, 60);
+    await expect(page.locator('[data-test="receipt-attach"]')).toHaveText('Replace receipt');
+    await expect(page.locator('[data-test="receipt-remove"]')).toBeVisible();
+    expect(uploads(fake)).toHaveLength(0);
+
+    // A good pick after it is sent, and clears the line.
+    await pick(page, { name: 'kvitto.png', mimeType: 'image/png', buffer: blackPng(400, 200) });
+    await expect(refusal(page)).toHaveCount(0);
+    await expect.poll(() => uploads(fake).length).toBe(1);
   });
 });
