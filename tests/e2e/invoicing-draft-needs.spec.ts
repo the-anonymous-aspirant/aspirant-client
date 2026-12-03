@@ -403,3 +403,81 @@ test.describe('#12274 at 390, nothing scrolls sideways', () => {
     expect(over).toEqual([]);
   });
 });
+
+// system_3 #12928 (design ack c83535): on a phone, "Accept with this
+// difference" ran past the sheet's right edge (94px hidden at 360, 64px at
+// 390), and the page cannot scroll to it. Below 640px, while a difference
+// shows, Accept takes its own full-width row above Reject and Later, and
+// "Issue now" stands where the first press landed. Without a difference, and
+// from 640px up, the three keep one row.
+type Box = { x: number; y: number; width: number; height: number };
+const boxOf = async (page: Page, test: string): Promise<Box> => (await page.locator(`[data-test="${test}"]`).boundingBox())!;
+const sameRow = (a: Box, b: Box) => Math.abs((a.y + a.height / 2) - (b.y + b.height / 2)) < 2;
+
+async function expectWhole(page: Page, test: string, width: number): Promise<void> {
+  const box = await boxOf(page, test);
+  expect(box.x, `${test} starts inside the screen`).toBeGreaterThanOrEqual(0);
+  expect(box.x + box.width, `${test} ends inside the screen`).toBeLessThanOrEqual(width);
+  const clipped = await page.locator(`[data-test="${test}"]`).evaluate((el) => el.scrollWidth > el.clientWidth + 1);
+  expect(clipped, `${test}'s label is whole`).toBe(false);
+}
+
+async function openReview(page: Page, width: number, difference: boolean): Promise<void> {
+  await page.setViewportSize({ width, height: 844 });
+  const fake = newFake([payment(1, { gross_cents: 35000 })], [draft(10, [1], { total_cents: 35000 })]);
+  await open(page, fake);
+  await review(page, fake);
+  if (difference) {
+    await price(page).fill('35');
+    await price(page).blur();
+    await expect(accept(page)).toHaveText('Accept with this difference');
+  } else {
+    await expect(accept(page)).toHaveText('Accept');
+  }
+}
+
+test.describe('#12928 the review footer on a phone', () => {
+  test.skip(({ isMobile }) => isMobile, 'widths set by this spec');
+
+  for (const width of [360, 390]) {
+    test(`at ${width}, with a difference, Accept has its own full-width row above Reject and Later, and Issue now stays in its place`, async ({ page }) => {
+      await openReview(page, width, true);
+      const row = await boxOf(page, 'review-actions');
+      const first = await boxOf(page, 'review-accept');
+      await expectWhole(page, 'review-accept', width);
+      expect(Math.abs(first.width - row.width), 'Accept is as wide as the footer').toBeLessThan(1);
+      for (const other of ['review-reject', 'review-later']) {
+        await expectWhole(page, other, width);
+        const box = await boxOf(page, other);
+        expect(box.y, `${other} sits below Accept`).toBeGreaterThanOrEqual(first.y + first.height);
+      }
+      expect(sameRow(await boxOf(page, 'review-reject'), await boxOf(page, 'review-later')), 'Reject and Later share the row below').toBe(true);
+
+      await accept(page).click();
+      await expect(accept(page)).toHaveText('Issue now');
+      const armed = await boxOf(page, 'review-accept');
+      expect({ x: armed.x, y: armed.y, width: armed.width }, 'Issue now stands where the first press landed').toEqual({ x: first.x, y: first.y, width: first.width });
+    });
+
+    test(`at ${width}, without a difference, the three share one row`, async ({ page }) => {
+      await openReview(page, width, false);
+      const acceptBox = await boxOf(page, 'review-accept');
+      for (const other of ['review-reject', 'review-later']) {
+        expect(sameRow(await boxOf(page, other), acceptBox), `${other} shares Accept's row`).toBe(true);
+      }
+      for (const t of ['review-accept', 'review-reject', 'review-later']) await expectWhole(page, t, width);
+    });
+  }
+
+  test('at 641, with a difference, the three share one row inside the sheet', async ({ page }) => {
+    await openReview(page, 641, true);
+    const row = await boxOf(page, 'review-actions');
+    const acceptBox = await boxOf(page, 'review-accept');
+    for (const t of ['review-accept', 'review-reject', 'review-later']) {
+      const box = await boxOf(page, t);
+      expect(sameRow(box, acceptBox), `${t} shares Accept's row`).toBe(true);
+      expect(box.x, `${t} starts inside the footer`).toBeGreaterThanOrEqual(row.x - 0.5);
+      expect(box.x + box.width, `${t} ends inside the footer`).toBeLessThanOrEqual(row.x + row.width + 0.5);
+    }
+  });
+});

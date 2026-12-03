@@ -261,19 +261,23 @@
       <!-- One row on a phone too, unlike ModalActions: three short labels fit
            at 360px, and the same three places every time is what makes a run
            of invoices quick. Reject is a ghost on the left, as the dialogs'
-           Remove is (§3.143 Decision 6); Accept, the one primary, is last
-           (design ack c70970). -->
+           Remove is (§3.143 Decision 6); Accept, the one primary, is last.
+           While a difference shows, on a phone Accept takes its own full-width
+           row above the other two, so "Accept with this difference" reads
+           whole and "Issue now" stands where the first press landed. The
+           break keys on the difference, not on the label (system_3 #12928,
+           design ack c83535, which amends c70970). -->
       <UnsentAsk v-if="unsentAsking" @keep="keepEditing" @discard="discardUnsent" />
       <!-- A refusal that names no field is said above the buttons, in
            every footer (system_3 #12298 ruling 2). -->
       <div v-else-if="detail && isDraft && reviewing" class="review-footer">
         <p v-if="error" class="error review-footer__refusal refusal" role="alert" data-test="invoice-error">{{ error }}</p>
-        <div class="review-actions" data-test="review-actions">
+        <div class="review-actions" :class="{ 'review-actions--difference': footerDifference }" data-test="review-actions">
           <span class="review-actions__reject">
             <AspButton variant="ghost" :disabled="busy || switching" data-test="review-reject" @click="reject">Reject</AspButton>
           </span>
           <AspButton variant="secondary" :disabled="busy || switching" data-test="review-later" @click="later">Later</AspButton>
-          <AspButton :loading="busy || switching" data-test="review-accept" :data-armed="acceptArmed || undefined" @click="accept">{{ acceptLabel }}</AspButton>
+          <AspButton class="review-actions__accept" :loading="busy || switching" data-test="review-accept" :data-armed="acceptArmed || undefined" @click="accept">{{ acceptLabel }}</AspButton>
         </div>
       </div>
       <ModalActions v-else-if="detail && isDraft" :refusal="error" refusal-test="invoice-error">
@@ -1125,6 +1129,24 @@
 
   .review-actions__reject {
     margin-right: auto;
+  }
+
+  /* system_3 #12928 (design ack c83535): below 640px, while a difference
+     shows, Accept takes the first row on its own, full width, and a label
+     that still needs a second line wraps inside the button (§3.115). Reject
+     and Later keep their places in the row below. */
+  @media (max-width: 640px) {
+    .review-actions--difference {
+      flex-wrap: wrap;
+    }
+
+    .review-actions--difference .review-actions__accept {
+      order: -1;
+      flex: 1 0 100%;
+      white-space: normal;
+      line-height: 1.25;
+      text-align: center;
+    }
   }
 
   /* Draft header (#8399 spec §5.1): wide, an auto-fit grid; phone, the client
