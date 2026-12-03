@@ -77,7 +77,10 @@ test.describe('#11313 an admin starts the next hunt with its end time', () => {
   test('between hunts: no time leaves Start disabled with its line; the zone is named', async ({ page }) => {
     await open(page, { state: null, resets: [] });
     const form = page.locator('[data-test="hunt-start-form"]');
-    await expect(form.getByRole('heading', { name: 'Start a hunt' })).toBeVisible();
+    // The page's own line leads the form; the form adds no heading of its own
+    // (system_3 #12881).
+    await expect(page.locator('[data-test="hunt-idle"] h2')).toHaveText('No hunt is running. Start one:');
+    await expect(form.getByRole('heading')).toHaveCount(0);
     await expect(form.getByLabel('Ends at')).toHaveValue('');
     await expect(form.locator('[data-test="hunt-end-submit"]')).toHaveText('Start the hunt');
     await expect(form.locator('[data-test="hunt-end-submit"]')).toBeDisabled();
@@ -132,6 +135,58 @@ test.describe('#11313 an admin starts the next hunt with its end time', () => {
     await expect(page.locator('[data-test="hunt-idle"]')).toBeVisible();
     await expect(page.locator('[data-test="hunt-start-form"]')).toHaveCount(0);
   });
+});
+
+/** UX walk AG-1 (system_3 #12881): the admin, who opens each hunt, is told to
+ *  start one, never to ask whoever sent the link; a member keeps the player's
+ *  words; and the page's own tabs head it, above the status line and the form. */
+test.describe('#12881 between hunts the page speaks to its reader, under its tabs', () => {
+  for (const width of [390, 1440]) {
+    test(`at ${width}px the admin leads with "Start one:" and the form, with no player copy`, async ({ page }) => {
+      await page.setViewportSize({ width, height: width === 390 ? 844 : 900 });
+      await open(page, { state: null, resets: [] });
+      const idle = page.locator('[data-test="hunt-idle"]');
+      await expect(idle.locator('h2')).toHaveText('No hunt is running. Start one:');
+      await expect(idle).not.toContainText('ask the person who sent you the link');
+      await expect(idle).not.toContainText('An admin opens each hunt');
+      await expect(idle.locator('[data-test="hunt-start-form"]')).toBeVisible();
+      // The form follows the line directly.
+      const next = await idle.locator('h2').evaluate((h) => h.nextElementSibling?.getAttribute('data-test'));
+      expect(next).toBe('hunt-start-form');
+    });
+
+    test(`at ${width}px a member reads the player's words and no form`, async ({ page }) => {
+      await page.setViewportSize({ width, height: width === 390 ? 844 : 900 });
+      await open(page, { state: null, resets: [] }, 'member');
+      const idle = page.locator('[data-test="hunt-idle"]');
+      await expect(idle.locator('h2')).toHaveText('No hunt is running right now.');
+      await expect(idle).toContainText('ask the person who sent you the link');
+      await expect(page.locator('[data-test="hunt-start-form"]')).toHaveCount(0);
+    });
+
+    for (const role of ['admin', 'member'] as const) {
+      test(`at ${width}px (${role}) the Rules and Game tabs sit directly under the title`, async ({ page }) => {
+        await page.setViewportSize({ width, height: width === 390 ? 844 : 900 });
+        await open(page, { state: null, resets: [] }, role);
+        const title = await page.locator('h1', { hasText: 'Easter Egg Hunt' }).boundingBox();
+        const tabs = await page.getByRole('tablist', { name: 'Easter hunt views' }).boundingBox();
+        const idle = await page.locator('[data-test="hunt-idle"]').boundingBox();
+        expect(tabs!.y).toBeGreaterThan(title!.y + title!.height - 1);
+        expect(tabs!.y + tabs!.height).toBeLessThanOrEqual(idle!.y);
+        // The tabs are on the first screen, high on it.
+        expect(tabs!.y + tabs!.height).toBeLessThan(width === 390 ? 422 : 450);
+      });
+    }
+
+    test(`at ${width}px a running hunt's time left sits under the tabs too`, async ({ page }) => {
+      await page.setViewportSize({ width, height: width === 390 ? 844 : 900 });
+      const lockAt = new Date(Date.now() + 3 * 86400000).toISOString();
+      await open(page, { state: runningUntil(lockAt), resets: [] }, 'member');
+      const tabs = await page.getByRole('tablist', { name: 'Easter hunt views' }).boundingBox();
+      const left = await page.locator('h2.page-subtitle').first().boundingBox();
+      expect(tabs!.y + tabs!.height).toBeLessThanOrEqual(left!.y);
+    });
+  }
 });
 
 test.describe('#11313 a reset on a running hunt asks for the new end time', () => {
@@ -219,13 +274,17 @@ test.describe('#12811 "Ends at" is the shared date field', () => {
             };
           });
           if (edges.control === null || edges.button === null || Math.abs(edges.control - edges.button) > 1) found.push(`${where}: the button starts at ${edges.button}, the field at ${edges.control}`);
-          if (edges.heading !== 'center') found.push(`${where}: the heading is ${edges.heading}`);
+          // Between hunts the form has no heading of its own: the page's
+          // "Start one:" line leads it (system_3 #12881). A heading, where
+          // there is one, is centred.
+          if (edges.heading !== null && edges.heading !== 'center') found.push(`${where}: the heading is ${edges.heading}`);
           for (const a of edges.lines) if (a !== 'start') found.push(`${where}: a line is ${a}`);
         };
 
         const fake: Fake = { state: null, resets: [] };
         await open(page, fake);
         await read('between hunts', page.locator('[data-test="hunt-start-form"]'));
+        await expect(page.locator('[data-test="hunt-start-form"] h3')).toHaveCount(0);
 
         fake.state = runningUntil('2099-01-01T00:00:00Z');
         await page.reload();

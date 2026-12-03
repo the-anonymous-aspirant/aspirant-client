@@ -7,7 +7,9 @@
   <!-- novalidate: the input's `min` would otherwise stop the press with the
        browser's own bubble, and the page's line would never show. -->
   <form class="hunt-end-form" :class="{ 'hunt-end-form--card': onCard }" :data-test="testId" novalidate @submit.prevent="submit">
-    <h3 class="hunt-end-form__heading">{{ heading }}</h3>
+    <!-- Between hunts the page's own line leads the admin's form ("No hunt is
+         running. Start one:", system_3 #12881), so that path passes no heading. -->
+    <h3 v-if="heading" class="hunt-end-form__heading">{{ heading }}</h3>
     <p v-if="warning" class="hunt-end-form__warning" data-test="hunt-end-warning">{{ warning }}</p>
     <!-- The design system's date field (§3.184, system_3 #12811). The zone is
          in its label, so it shows in every state and is read with the field
@@ -55,7 +57,7 @@
     name: 'HuntEndForm',
     components: { AspButton, AspDateInput },
     props: {
-      heading: { type: String, required: true },
+      heading: { type: String, default: '' },
       buttonLabel: { type: String, required: true },
       variant: { type: String, default: 'primary' },
       warning: { type: String, default: '' },
