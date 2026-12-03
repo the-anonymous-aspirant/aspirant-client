@@ -523,7 +523,7 @@ export default {
   },
   methods: {
     // The loud end of the ordered priority scale gets a chip; the rest is a
-    // plain word (system_3 #13254, design c83186).
+    // plain word (system_3 #13254, design_conventions §3.191).
     isLoudPriority(priority) {
       return priority === 'high' || priority === 'critical';
     },
@@ -1235,7 +1235,7 @@ export default {
 }
 
 /* Priority Badge */
-/* Priority (system_3 #13254, design c83186): the word carries the level.
+/* Priority (system_3 #13254, design_conventions §3.191): the word carries the level.
    Only `high` and `critical` get a chip (AspBadge `chip`, which owns its fill
    and ink); `medium`, the default, is plain text in the card's ink, and `low`
    sinks into muted ink. No route-local fill, so nothing here to fail AA. */

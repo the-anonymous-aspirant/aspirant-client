@@ -118,7 +118,7 @@ for (const theme of ['light', 'dark'] as const) {
 }
 
 /**
- * system_3 #13254 (design c83186): the priority word carries the level. Only
+ * system_3 #13254 (design_conventions §3.191): the priority word carries the level. Only
  * `high` and `critical` get a chip (AspBadge `chip`, its own fill and ink);
  * `medium` is plain text in the card's ink and `low` muted text. Before, all
  * four were route-local white-ink fills, and `low` measured 1.23:1, `medium`
