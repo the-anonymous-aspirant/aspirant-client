@@ -11,140 +11,188 @@
     <h1>Browser Flows</h1>
     <!-- Reading instructions for a grid: say nothing about a grid that is not
          drawn (UX walk AA6, system_3 #11008; D1/D2). -->
-    <p v-if="!loadError" class="meta">
+    <p v-if="!cardLeftOut" class="meta">
       Rows = registered flows. Columns = last {{ maxRuns }} runs, oldest left, newest right.
       Click a cell for the run detail.
     </p>
 
-    <div v-if="loadError" class="load-error-state" data-test="browser-flows-error">
-      <p class="load-error">{{ loadError }}</p>
-      <!-- The one next step a service outage has: go see whether it needs
-           starting, where every other service's status already lives. -->
-      <p class="load-error-next">
-        <router-link to="/admin/system-health" data-test="browser-flows-error-next">Check System Health</router-link>
-        to see whether the service needs starting.
-      </p>
-    </div>
-
-    <div v-else-if="loading" class="loading" data-test="browser-flows-loading">Laddar…</div>
-
+    <!-- The service is down: no answer, or 500 and above. One banner names
+         what did not load, with Try again (system_3 design_conventions
+         §3.188 Decision 1, #13101). It stays while Try again re-reads, and
+         goes when the read answers. -->
     <div
-      v-else-if="!rows.length"
-      class="empty-state"
-      data-test="browser-flows-empty"
+      v-if="serviceDown"
+      class="status-banner degraded"
+      role="alert"
+      data-test="browser-flows-error"
     >
-      No flows registered yet. POST one to <code>/api/browser-flows</code> to get started.
-    </div>
-
-    <div v-else class="matrix-card" data-test="browser-flows-matrix">
-      <!-- The card keeps its padding and does not scroll; the run strip
-           scrolls inside it, so a run scrolled past the sticky Flow column is
-           clipped at the scroller's edge and never shows left of a name. The
-           viewport does not scroll either, so the edge fades (#4529) stay
-           pinned to what is hidden (system_3 #11008, design c76151; §3.119). -->
-      <div
-        :class="[
-          'matrix-viewport',
-          {
-            'matrix-viewport--overflow-start': overflowStart,
-            'matrix-viewport--overflow-end': overflowEnd,
-          },
-        ]"
-        :style="{ '--flow-col-width': `${flowColWidth}px` }"
-        data-test="browser-flows-viewport"
+      <span class="status-dot degraded"></span>
+      <span class="status-label">{{ bannerMessage }}</span>
+      <AspButton
+        variant="secondary"
+        size="sm"
+        type="button"
+        data-test="browser-flows-try-again"
+        :disabled="retrying"
+        @click="tryAgain"
       >
-        <div
-          ref="matrixScroll"
-          class="matrix-scroll"
-          data-test="browser-flows-scroll"
-          @scroll.passive="measureOverflow"
-        >
-          <table>
-            <thead>
-              <tr>
-                <th ref="flowHead" class="flow-col">Flow</th>
-                <th class="grid-head">Last {{ maxRuns }} runs →</th>
-                <th class="actions-col">Actions</th>
-              </tr>
-            </thead>
-            <tbody>
-              <tr
-                v-for="row in rows"
-                :key="row.flow.id"
-                :data-test="`flow-row-${row.flow.id}`"
-              >
-                <td class="flow-col">
-                  <div class="flow-name">
-                    <router-link :to="`/admin/browser-flows/${row.flow.id}`">
-                      {{ row.flow.name }}
-                    </router-link>
-                  </div>
-                </td>
-                <td>
-                  <div class="grid">
-                    <span
-                      v-for="n in row.emptyCells"
-                      :key="`empty-${row.flow.id}-${n}`"
-                      class="cell cell-empty"
-                      title="(no run)"
-                    ></span>
-                    <router-link
-                      v-for="run in row.runs"
-                      :key="run.id"
-                      :class="['cell', `cell-${cellStatus(run.status)}`]"
-                      :to="`/admin/browser-flows/${row.flow.id}/runs/${run.id}`"
-                      :title="`${run.status} — ${run.started_at} — ${run.output_rows_count} row(s)`"
-                      :data-test="`cell-${row.flow.id}-${run.id}`"
-                    ></router-link>
-                  </div>
-                </td>
-                <td>
-                  <div class="row-actions">
-                    <AspTooltip :content="row.flow.enabled ? 'trigger this flow' : 'flow disabled'">
-                      <AspButton
-                        variant="secondary"
-                        size="sm"
-                        type="button"
-                        :disabled="!row.flow.enabled || acting.has(row.flow.id)"
-                        :data-test="`trigger-${row.flow.id}`"
-                        @click="onTrigger(row.flow.id)"
-                      >
-                        ▶ Start
-                      </AspButton>
-                    </AspTooltip>
-                    <AspTooltip
-                      v-if="row.latestRun && row.latestRun.status === 'running'"
-                      content="signal the driver to stop"
-                    >
-                      <AspButton
-                        variant="destructive"
-                        size="sm"
-                        type="button"
-                        :disabled="acting.has(row.flow.id)"
-                        :data-test="`cancel-${row.flow.id}`"
-                        @click="onCancel(row.flow.id, row.latestRun.id)"
-                      >
-                        ✕ Cancel
-                      </AspButton>
-                    </AspTooltip>
-                  </div>
-                </td>
-              </tr>
-            </tbody>
-          </table>
-        </div>
-      </div>
+        {{ retrying ? 'Trying again…' : 'Try again' }}
+      </AspButton>
     </div>
+    <!-- The outage's other next step: go see whether it needs starting, where
+         every other service's status already lives. It sits under the banner
+         and does not replace Try again (§3.188 Decision 1). -->
+    <p v-if="serviceDown" class="load-error-next">
+      <router-link to="/admin/system-health" data-test="browser-flows-error-next">Check System Health</router-link>
+      to see whether the service needs starting.
+    </p>
+    <!-- A refusal (4xx) is not an outage: its own error line, no banner and
+         no Try again (§3.188 Decision 5). -->
+    <p
+      v-if="cardLeftOut && !serviceDown"
+      class="load-error"
+      role="alert"
+      data-test="browser-flows-refused"
+    >
+      {{ loadError.message }}
+    </p>
 
-    <div v-if="!loadError" class="legend" data-test="browser-flows-legend">
-      <span><span class="swatch cell-success"></span>success</span>
-      <span><span class="swatch cell-running"></span>running</span>
-      <span><span class="swatch cell-blocked"></span>blocked</span>
-      <span><span class="swatch cell-failed"></span>failed</span>
-      <span><span class="swatch cell-cancelled"></span>cancelled</span>
-      <span><span class="swatch cell-unknown"></span>unknown</span>
-      <span><span class="swatch cell-empty"></span>no run</span>
-    </div>
+    <template v-if="!cardLeftOut">
+      <div v-if="loading && !loaded" class="loading" data-test="browser-flows-loading">Laddar…</div>
+
+      <div
+        v-else-if="!rows.length"
+        class="empty-state"
+        data-test="browser-flows-empty"
+      >
+        No flows registered yet. POST one to <code>/api/browser-flows</code> to get started.
+      </div>
+
+      <div v-else class="matrix-card" data-test="browser-flows-matrix">
+        <!-- The card keeps its padding and does not scroll; the run strip
+             scrolls inside it, so a run scrolled past the sticky Flow column is
+             clipped at the scroller's edge and never shows left of a name. The
+             viewport does not scroll either, so the edge fades (#4529) stay
+             pinned to what is hidden (system_3 #11008, design c76151; §3.119). -->
+        <div
+          :class="[
+            'matrix-viewport',
+            {
+              'matrix-viewport--overflow-start': overflowStart,
+              'matrix-viewport--overflow-end': overflowEnd,
+            },
+          ]"
+          :style="{ '--flow-col-width': `${flowColWidth}px` }"
+          data-test="browser-flows-viewport"
+        >
+          <div
+            ref="matrixScroll"
+            class="matrix-scroll"
+            data-test="browser-flows-scroll"
+            @scroll.passive="measureOverflow"
+          >
+            <table>
+              <thead>
+                <tr>
+                  <th ref="flowHead" class="flow-col">Flow</th>
+                  <th class="grid-head">Last {{ maxRuns }} runs →</th>
+                  <th class="actions-col">Actions</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr
+                  v-for="row in rows"
+                  :key="row.flow.id"
+                  :data-test="`flow-row-${row.flow.id}`"
+                >
+                  <td class="flow-col">
+                    <div class="flow-name">
+                      <router-link :to="`/admin/browser-flows/${row.flow.id}`">
+                        {{ row.flow.name }}
+                      </router-link>
+                    </div>
+                  </td>
+                  <td>
+                    <div class="grid">
+                      <span
+                        v-for="n in row.emptyCells"
+                        :key="`empty-${row.flow.id}-${n}`"
+                        class="cell cell-empty"
+                        title="(no run)"
+                      ></span>
+                      <router-link
+                        v-for="run in row.runs"
+                        :key="run.id"
+                        :class="['cell', `cell-${cellStatus(run.status)}`]"
+                        :to="`/admin/browser-flows/${row.flow.id}/runs/${run.id}`"
+                        :title="`${run.status} — ${run.started_at} — ${run.output_rows_count} row(s)`"
+                        :data-test="`cell-${row.flow.id}-${run.id}`"
+                      ></router-link>
+                    </div>
+                  </td>
+                  <td>
+                    <div class="row-actions">
+                      <AspTooltip :content="row.flow.enabled ? 'trigger this flow' : 'flow disabled'">
+                        <AspButton
+                          variant="secondary"
+                          size="sm"
+                          type="button"
+                          :disabled="!row.flow.enabled || acting.has(row.flow.id) || writesHeld"
+                          :data-test="`trigger-${row.flow.id}`"
+                          @click="onTrigger(row.flow.id)"
+                        >
+                          ▶ Start
+                        </AspButton>
+                      </AspTooltip>
+                      <AspTooltip
+                        v-if="row.latestRun && row.latestRun.status === 'running'"
+                        content="signal the driver to stop"
+                      >
+                        <AspButton
+                          variant="destructive"
+                          size="sm"
+                          type="button"
+                          :disabled="acting.has(row.flow.id) || writesHeld"
+                          :data-test="`cancel-${row.flow.id}`"
+                          @click="onCancel(row.flow.id, row.latestRun.id)"
+                        >
+                          ✕ Cancel
+                        </AspButton>
+                      </AspTooltip>
+                    </div>
+                    <!-- A failed Start or Cancel is answered here, at the
+                         button that made it, and the grid stays (§3.188
+                         Decision 5). -->
+                    <p
+                      v-if="rowErrors[row.flow.id]"
+                      class="row-error"
+                      role="alert"
+                      :data-test="`row-error-${row.flow.id}`"
+                    >
+                      {{ rowErrors[row.flow.id] }}
+                    </p>
+                  </td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+        <!-- A drawn grid whose re-read failed keeps its data, says so, and
+             holds back the writes until a read answers (§3.188 Decisions 2
+             and 3). -->
+        <p v-if="loadError" class="card-note" data-test="browser-flows-stale">{{ staleNote }}</p>
+      </div>
+
+      <div class="legend" data-test="browser-flows-legend">
+        <span><span class="swatch cell-success"></span>success</span>
+        <span><span class="swatch cell-running"></span>running</span>
+        <span><span class="swatch cell-blocked"></span>blocked</span>
+        <span><span class="swatch cell-failed"></span>failed</span>
+        <span><span class="swatch cell-cancelled"></span>cancelled</span>
+        <span><span class="swatch cell-unknown"></span>unknown</span>
+        <span><span class="swatch cell-empty"></span>no run</span>
+      </div>
+    </template>
   </div>
 </template>
 
@@ -153,6 +201,12 @@
   import { useBrowserFlows } from '../../composables/useBrowserFlows.js';
 
   const MAX_RUNS = 20;
+  const SERVICE = 'the browser flows service';
+
+  // §3.188 Decision 5: down is no answer or 500 and above; a 4xx is a refusal.
+  function isUnreachable(status) {
+    return status === null || status === undefined || status >= 500;
+  }
   const KNOWN_STATUSES = new Set([
     'success',
     'running',
@@ -169,8 +223,16 @@
         flows: [],
         runsByFlow: {},
         loading: false,
+        // Whether the grid has loaded once. A card that never loaded is left
+        // out while its read fails; one that has keeps its data (§3.188
+        // Decision 2).
+        loaded: false,
+        // The failed read, `{ message, status, read }`, or null.
         loadError: null,
+        retrying: false,
         acting: new Set(),
+        // A failed Start or Cancel, by flow id: the error string.
+        rowErrors: {},
         maxRuns: MAX_RUNS,
         overflowStart: false,
         overflowEnd: false,
@@ -183,6 +245,28 @@
       },
       iframeSrc() {
         return '/browser-flows';
+      },
+      serviceDown() {
+        return !!this.loadError && isUnreachable(this.loadError.status);
+      },
+      cardLeftOut() {
+        return !!this.loadError && !this.loaded;
+      },
+      // §3.188 Decision 3: a drawn grid's Start and Cancel wait for a read.
+      writesHeld() {
+        return this.serviceDown && this.loaded;
+      },
+      bannerMessage() {
+        if (this.loadError?.read === 'runs') {
+          return `Runs could not be read — ${SERVICE} is not responding.`;
+        }
+        return 'The browser flows service is not responding.';
+      },
+      staleNote() {
+        if (this.serviceDown) {
+          return `Could not be refreshed. Start and Cancel are held back until ${SERVICE} responds.`;
+        }
+        return `Could not be refreshed: ${this.loadError.message}`;
       },
       rows() {
         return this.flows.map((flow) => {
@@ -212,36 +296,65 @@
       cellStatus(status) {
         return KNOWN_STATUSES.has(status) ? status : 'unknown';
       },
+      // The page's one read: the flows, then each flow's runs. A failure
+      // keeps the last error until a read answers, so the banner does not
+      // flash away while Try again runs.
       async fetchAll() {
         this.loading = true;
-        this.loadError = null;
         const { listFlows, listRuns } = useBrowserFlows();
-        const { flows, error } = await listFlows();
+        const { flows, error, status } = await listFlows();
         if (error) {
-          this.loadError = error;
-          this.flows = [];
-          this.runsByFlow = {};
-          this.loading = false;
+          this.failRead({ message: error, status, read: 'flows' });
           return;
         }
-        this.flows = flows;
         const runsByFlow = {};
+        let runsFailure = null;
         await Promise.all(
           flows.map(async (flow) => {
-            const { runs, error: runsError } = await listRuns(flow.id, {
-              limit: this.maxRuns,
-            });
+            const {
+              runs,
+              error: runsError,
+              status: runsStatus,
+            } = await listRuns(flow.id, { limit: this.maxRuns });
             if (runsError) {
-              this.loadError = runsError;
+              // An outage outranks a refusal: it is what the banner names.
+              if (!runsFailure || (isUnreachable(runsStatus) && !isUnreachable(runsFailure.status))) {
+                runsFailure = { message: runsError, status: runsStatus, read: 'runs' };
+              }
               runsByFlow[flow.id] = [];
               return;
             }
             runsByFlow[flow.id] = runs;
           }),
         );
+        if (runsFailure) {
+          this.failRead(runsFailure);
+          return;
+        }
+        this.flows = flows;
         this.runsByFlow = runsByFlow;
+        this.loaded = true;
+        this.loadError = null;
+        this.rowErrors = {};
         this.loading = false;
         this.scrollGridToLatest();
+      },
+      failRead(failure) {
+        this.loadError = failure;
+        if (!this.loaded) {
+          this.flows = [];
+          this.runsByFlow = {};
+        }
+        this.loading = false;
+      },
+      async tryAgain() {
+        if (this.retrying) return;
+        this.retrying = true;
+        try {
+          await this.fetchAll();
+        } finally {
+          this.retrying = false;
+        }
       },
       // Runs read oldest-left, newest-right (`rows` computed above); open the
       // strip scrolled to its right end so the newest run is on first screen
@@ -275,29 +388,26 @@
         const head = this.$refs.flowHead;
         this.flowColWidth = head ? head.offsetWidth : 0;
       },
-      async onTrigger(flowId) {
-        if (this.acting.has(flowId)) return;
-        this.acting.add(flowId);
-        try {
-          const { triggerRun } = useBrowserFlows();
-          const { error } = await triggerRun(flowId);
-          if (error) {
-            this.loadError = error;
-            return;
-          }
-          await this.fetchAll();
-        } finally {
-          this.acting.delete(flowId);
-        }
+      onTrigger(flowId) {
+        return this.write(flowId, ({ triggerRun }) => triggerRun(flowId));
       },
-      async onCancel(flowId, runId) {
-        if (this.acting.has(flowId)) return;
+      onCancel(flowId, runId) {
+        return this.write(flowId, ({ cancelRun }) => cancelRun(flowId, runId));
+      },
+      // A write is answered at its row, whatever the status, and never
+      // replaces the grid (§3.188 Decision 5). On success the page re-reads.
+      async write(flowId, send) {
+        if (this.acting.has(flowId) || this.writesHeld) return;
         this.acting.add(flowId);
+        if (this.rowErrors[flowId]) {
+          const rest = { ...this.rowErrors };
+          delete rest[flowId];
+          this.rowErrors = rest;
+        }
         try {
-          const { cancelRun } = useBrowserFlows();
-          const { error } = await cancelRun(flowId, runId);
+          const { error } = await send(useBrowserFlows());
           if (error) {
-            this.loadError = error;
+            this.rowErrors = { ...this.rowErrors, [flowId]: error };
             return;
           }
           await this.fetchAll();
@@ -327,9 +437,59 @@
     color: var(--feedback-error);
     font-weight: 600;
   }
+  /* The house outage banner, as Voice Commander draws it (§3.188 Decision 1). */
+  .status-banner {
+    display: flex;
+    align-items: center;
+    gap: var(--space-sm);
+    padding: var(--space-sm) var(--space-xl);
+    border-radius: var(--radius-lg);
+    margin-bottom: 0;
+    font-weight: 600;
+    flex-wrap: wrap;
+  }
+  .status-banner.degraded {
+    background-color: var(--surface-elevated);
+    background-image: linear-gradient(var(--feedback-warning-bg), var(--feedback-warning-bg));
+    border: 2px solid var(--feedback-warning);
+    color: var(--feedback-warning-text);
+  }
+  /* A 12rem start, so at 390 the words wrap beside the dot and the button
+     drops under them (system_3 #12884). */
+  .status-label {
+    flex: 1 1 12rem;
+    min-width: 0;
+    align-self: baseline;
+  }
+  .status-dot {
+    flex-shrink: 0;
+    align-self: baseline;
+    width: 12px;
+    height: 12px;
+    border-radius: var(--radius-full);
+    display: inline-block;
+  }
+  .status-dot.degraded {
+    background-color: var(--feedback-warning-text);
+  }
   .load-error-next {
-    margin: 0.5rem 0 0;
+    margin: 0.5rem 0 1.25rem;
     color: var(--text-muted);
+  }
+  /* On the card: --text-muted mixes from the card's own ink. */
+  .card-note {
+    margin: 0.75rem 0 0;
+    color: var(--text-muted);
+    font-size: 0.85rem;
+  }
+  /* The card is dark in both themes, so the error takes the on-dark ink. */
+  .row-error {
+    margin: 0.35rem 0 0;
+    max-width: 11rem;
+    margin-left: auto;
+    text-align: right;
+    font-size: 0.8rem;
+    color: var(--feedback-error-text-on-dark);
   }
   .loading {
     color: var(--text-muted);
