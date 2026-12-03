@@ -59,7 +59,7 @@
                  two lines they have none between them (UX walk AM9, system_3
                  #11027; #12287 ruling 10). -->
             <span class="issuer-line__pair dot-join"><span class="dot-join__line"><span class="issuer-line__name"><span v-if="!profileSaved" class="muted" data-test="profile-unsaved">No profile yet. Add who issues your invoices</span><span v-else-if="profile.full_name" data-test="profile-name">{{ profile.full_name }}</span><span v-else class="muted" data-test="profile-name">No name yet</span></span><span
-              ><span class="dot-join__sep muted" aria-hidden="true"> · </span><AspBadge status="caution" data-test="profile-missing">{{ missingLine }}</AspBadge></span
+              ><span class="dot-join__sep muted" aria-hidden="true"> · </span><AspBadge status="caution" tip="" data-test="profile-missing">{{ missingLine }}</AspBadge></span
             ></span></span>
             <span v-if="issuerYearLine" class="muted" data-test="issuer-year-line">{{ issuerYearLine }}</span>
           </span>

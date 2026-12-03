@@ -12,7 +12,7 @@
         <dl class="facts">
           <div><dt>Invoice number</dt><dd data-test="invoice-number">{{ invoice.invoice_number }}</dd></div>
           <div><dt class="fact-label">Issue date<AspLabelHint label="Issue date" :content="hints.issueDate" /></dt><dd data-test="invoice-issue-date">{{ writtenDay(invoice.issue_date) }}</dd></div>
-          <div><dt>Status</dt><dd><AspBadge :status="invoice.status === 'cancelled' ? 'negative' : 'positive'" data-test="invoice-status">{{ statusLabel }}</AspBadge></dd></div>
+          <div><dt>Status</dt><dd><AspBadge :status="invoice.status === 'cancelled' ? 'negative' : 'positive'" :tip="statusTip" data-test="invoice-status">{{ statusLabel }}</AspBadge></dd></div>
           <div><dt>Client</dt><dd data-test="invoice-client">{{ clientName }}</dd></div>
           <div><dt class="fact-label">Service<AspLabelHint label="Service" :content="hints.serviceFrom" /></dt><dd>{{ serviceLabel }}</dd></div>
           <div><dt>Total</dt><dd>{{ formatMoney(invoice.total_cents, invoice.currency) }}</dd></div>
@@ -227,8 +227,11 @@
 
         <!-- The §10 Steuernummer guardrail made visible where issuing
              happens. The button is not disabled: the server is the gate. -->
+        <!-- These guard badges pass an empty tip (system_3 #12291): the design
+             system's legend is the console's ("warn / draft / in progress"),
+             and the line beside each badge already says what is missing. -->
         <div v-if="steuernummerMissing" class="issue-blocked" data-test="draft-issue-blocked">
-          <AspBadge status="caution">Tax number needed to issue</AspBadge>
+          <AspBadge status="caution" tip="">Tax number needed to issue</AspBadge>
           <span class="muted">Add a Steuernummer (tax number) in the issuer profile to issue.</span>
         </div>
         <!-- §33 UStDV (system_3 #9835): a client without an address can be
@@ -237,7 +240,7 @@
              turns into a warning once the draft's own gross is over the limit
              (#9949, operator c61373). -->
         <div v-if="addressNeeded" class="issue-blocked" data-test="draft-no-address" data-level="caution">
-          <AspBadge status="caution">Address needed to issue</AspBadge>
+          <AspBadge status="caution" tip="">Address needed to issue</AspBadge>
           <span v-if="draftCurrency === 'EUR'" class="muted" data-test="draft-no-address-text">
             This invoice totals {{ formatMoney(draftGrossCents, draftCurrency) }} gross. Above {{ formatMoney(limitCents, 'EUR') }} it must name {{ chosenClientName }}'s postal address. {{ addressStep }}
           </span>
@@ -246,7 +249,7 @@
           </span>
         </div>
         <div v-else-if="chosenClientHasNoAddress" class="issue-blocked" data-test="draft-no-address" data-level="neutral">
-          <AspBadge status="neutral">No client address</AspBadge>
+          <AspBadge status="neutral" tip="">No client address</AspBadge>
           <span class="muted">Needed over {{ formatMoney(limitCents, 'EUR') }} gross. Add it under Clients.</span>
         </div>
       </template>
@@ -316,6 +319,7 @@
     KLEINBETRAG_LIMIT_CENTS,
     SOURCE_LABELS,
     STATUS_LABELS,
+    STATUS_TIPS,
     cancelInvoice,
     centsFromEuros,
     decimalFromMinor,
@@ -466,6 +470,9 @@
       },
       statusLabel() {
         return STATUS_LABELS[this.invoice.status] || this.invoice.status;
+      },
+      statusTip() {
+        return STATUS_TIPS[this.invoice.status] || '';
       },
       clientOptions() {
         return [{ value: 0, label: 'Choose a client' }, ...this.clients.map((c) => ({ value: c.id, label: c.name }))];
