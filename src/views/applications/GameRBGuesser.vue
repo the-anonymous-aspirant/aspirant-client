@@ -94,8 +94,10 @@
 
     <!-- Guess History -->
     <!-- Only the guesses made. Ten hidden placeholder slots used to keep their
-         space, which left ~900px of blank page under the game on a phone. -->
-    <div class="guess-history">
+         space, which left ~900px of blank page under the game on a phone. With no
+         guess yet there is no box at all: its empty padding ended the page 24px
+         past the game (system_3 #12885). -->
+    <div v-if="guesses.length" class="guess-history">
       <div v-for="(guess, index) in guesses" :key="index" class="guess-item">
         <p class="guess-number">Guess {{ index + 1 }}</p>
         <div
@@ -285,6 +287,14 @@
      margin. */
   .RBGuesser {
     max-width: 600px;
+  }
+
+  /* The page ends where its last card ends; the shell's gutter is the only
+     space after it (helpers/pageGutter.ts). Before the first guess that card is
+     the controls card, whose margin would otherwise add 32px of blank page
+     (system_3 #12885). */
+  .RBGuesser > :last-child {
+    margin-bottom: 0;
   }
 
   p {
