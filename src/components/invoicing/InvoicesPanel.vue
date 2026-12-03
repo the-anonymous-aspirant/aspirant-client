@@ -67,14 +67,20 @@
       <!-- The two dates wrap as one unit, so a date is never alone on a row
            (design_agent on #9968, §3.53 applied to a toolbar). -->
       <div class="filter-dates">
-        <label class="filter-field">
-          <span class="filter-field__caption">Issued from</span>
-          <input v-model="issuedFrom" type="date" data-test="filter-from" />
-        </label>
-        <label class="filter-field">
-          <span class="filter-field__caption">Issued until</span>
-          <input v-model="issuedTo" type="date" data-test="filter-to" />
-        </label>
+        <AspDateInput type="date"
+          v-model="issuedFrom"
+          label="Issued from"
+          clearable
+          empty-text="No limit"
+          data-test="filter-from"
+        />
+        <AspDateInput type="date"
+          v-model="issuedTo"
+          label="Issued until"
+          clearable
+          empty-text="No limit"
+          data-test="filter-to"
+        />
       </div>
       </component>
       <p v-if="narrow && !moreOpen && moreFiltersSet.length" class="more-filters__set muted" data-test="more-filters-set">{{ moreFiltersSet.join(' · ') }}</p>
@@ -334,7 +340,7 @@
 </template>
 
 <script>
-  import { AspBadge, AspButton, AspCheckbox, AspDataTable, AspEmptyState, AspInput, AspSelect } from '@aspirant/design-system';
+  import { AspBadge, AspButton, AspCheckbox, AspDataTable, AspDateInput, AspEmptyState, AspInput, AspSelect } from '@aspirant/design-system';
   import ValidationScreen from './ValidationScreen.vue';
   import InvoicesChart from './InvoicesChart.vue';
   import {
@@ -361,7 +367,7 @@
   // searched by client on the server.
   export default {
     name: 'InvoicesPanel',
-    components: { AspBadge, AspButton, AspCheckbox, AspDataTable, AspEmptyState, AspInput, AspSelect, InvoicesChart, ValidationScreen },
+    components: { AspBadge, AspButton, AspCheckbox, AspDataTable, AspDateInput, AspEmptyState, AspInput, AspSelect, InvoicesChart, ValidationScreen },
     props: {
       // Bumped by the page after any change, so the list reloads.
       refreshKey: { type: Number, default: 0 },
@@ -953,17 +959,6 @@
   .filter-field__caption {
     font-size: var(--text-sm);
     color: var(--text-muted);
-  }
-
-  .filter-field input[type='date'] {
-    font: inherit;
-    min-height: 34px;
-    padding: 0 var(--space-sm);
-    border-radius: var(--radius-md, 6px);
-    border: 1px solid var(--border-control, var(--border-subtle));
-    background: transparent;
-    color: inherit;
-    min-width: 0;
   }
 
   .filter-field--search :deep(input) {

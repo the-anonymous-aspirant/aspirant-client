@@ -118,7 +118,9 @@ for (const width of [1440, 1024, 768, 700, 390]) {
       const top = async (sel: string) => Math.round((await page.locator(sel).boundingBox())!.y);
       const [search, status, from, until] = await Promise.all([
         top('[data-test="filter-search"]'), top('.filter-field--status [role="combobox"]'),
-        top('[data-test="filter-from"]'), top('[data-test="filter-to"]'),
+        // The date fields' visible box: the input sits 1px inside its border
+        // (system_3 #12811).
+        top('.field:has([data-test="filter-from"]) .field__control'), top('.field:has([data-test="filter-to"]) .field__control'),
       ]);
       expect(from, 'the two dates share a row').toBe(until);
       if (width >= 1024) {

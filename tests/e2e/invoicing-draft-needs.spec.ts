@@ -161,6 +161,8 @@ test.describe('#12274 a draft says what issuing needs', () => {
 
     await expect(page.locator('[data-test="draft-needed-client"]')).toHaveText('Needed to issue: choose the client. The 2 payments name different clients.');
     await expect(page.locator('[data-test="draft-needed-date"]')).toHaveText('Needed to issue: the day the work was done.');
+    await expect(page.locator('[data-test="draft-needed-date"]')).toHaveAttribute('data-level', 'needed');
+    for (const id of ['draft-from', 'draft-to']) await expect(page.locator(`[data-test="${id}"]`)).not.toHaveAttribute('aria-invalid');
     await expect(page.locator('[data-test="draft-needed-quantity"]')).toHaveText('Needed to issue: a quantity above zero.');
     await expect(page.locator('[data-test="draft-needed-price"]')).toHaveText('Needed to issue: a price above zero.');
 
@@ -175,10 +177,19 @@ test.describe('#12274 a draft says what issuing needs', () => {
     const fake = newFake([payment(1)], [draft(10, [1])]);
     await open(page, fake);
     await openFromList(page);
+    // The line is the form's own, under both dates: neither field is marked
+    // invalid by it (system_3 #12811, §3.184 Decision 4).
+    const unmarked = async () => {
+      for (const id of ['draft-from', 'draft-to']) await expect(page.locator(`[data-test="${id}"]`)).not.toHaveAttribute('aria-invalid');
+    };
     await page.locator('[data-test="draft-to"]').fill('2026-10-01');
     await expect(page.locator('[data-test="draft-needed-date"]')).toHaveText('“Service until” is before “Service date (from)”.');
+    await expect(page.locator('[data-test="draft-needed-date"]')).toHaveAttribute('data-level', 'needed');
+    await unmarked();
     await page.locator('[data-test="draft-to"]').fill('2026-11-20');
     await expect(page.locator('[data-test="draft-needed-date"]')).toHaveText('After today: it can be issued from that day.');
+    await expect(page.locator('[data-test="draft-needed-date"]')).toHaveAttribute('data-level', 'needed');
+    await unmarked();
     await page.locator('[data-test="draft-to"]').fill('2026-11-16');
     await expect(page.locator('[data-test="draft-needed-date"]')).toHaveCount(0);
   });

@@ -413,8 +413,10 @@ test.describe('#8367 Invoices app — draft, issue, Storno', () => {
       await page.setViewportSize({ width: 1440, height: 900 });
       const tops = async () => {
         const client = (await clientSelect(page).boundingBox())!;
-        const from = (await page.locator('[data-test="draft-from"]').boundingBox())!;
-        const to = (await page.locator('[data-test="draft-to"]').boundingBox())!;
+        // The date fields' visible box: the input sits 1px inside its border
+        // (system_3 #12811).
+        const from = (await page.locator('.field:has([data-test="draft-from"]) .field__control').boundingBox())!;
+        const to = (await page.locator('.field:has([data-test="draft-to"]) .field__control').boundingBox())!;
         return { client, from, to };
       };
       const fake = withClients([nord, { id: 3, name: 'Ohne Adresse', address: '', email: '', paypal_email: '' }]);

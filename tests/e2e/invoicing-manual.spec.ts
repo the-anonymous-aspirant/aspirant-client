@@ -2,7 +2,7 @@ import { test, expect, type Page, type Route } from '@playwright/test';
 import { seedTrustedSessionAs, dismissMobileSidebarIfPresent } from './helpers/mockBackend';
 import { openWaysIn } from './helpers/waysIn';
 import { matchPayer } from '../../src/components/invoicing/payerMatch.js';
-import { expectRefusalReads } from './helpers/refusalInk';
+import { expectInkReads, expectRefusalReads } from './helpers/refusalInk';
 
 /** Invoices app (system_3 #8409, #10539): a payment entered by hand, saved on
  *  its own (§3.142 Decision 1 — no draft is made here; an invoice is made
@@ -131,9 +131,14 @@ test.describe('#8409 Invoices app — a payment entered by hand', () => {
     // Nothing is sent until the required fields are filled; an empty client
     // book is no longer one of them (Decision 1: saving can add the client).
     await page.locator('[data-test="manual-save"]').click();
-    await expect(page.locator('[data-test="manual-date-error"]')).toHaveText('Enter the date the money was received.');
-    await expectRefusalReads(page.locator('[data-test="manual-date-error"]'), 'ManualPaymentDialog: a field line');  // system_3 #12299
-    await expect(page.locator('[data-test="manual-date"]')).toBeFocused();
+    // The refusal is the date field's error, named by the input (#12811).
+    const date = page.locator('[data-test="manual-date"]');
+    await expect(date).toHaveAttribute('aria-invalid', 'true');
+    await expect(page.locator(`[id="${await date.getAttribute('aria-describedby')}"]`)).toHaveText('Enter the date the money was received.');
+    // AspDateInput draws its own error line, in the design system's ink, so it
+    // has no client `refusal` class; the line must still read in both themes (#12299).
+    await expectInkReads(page.locator(`[id="${await date.getAttribute('aria-describedby')}"]`), 'ManualPaymentDialog: the date field\'s error');
+    await expect(date).toBeFocused();
     expect(fake.requests.some((r) => r.method === 'POST')).toBe(false);
 
     await page.locator('[data-test="manual-date"]').fill('2026-07-14');

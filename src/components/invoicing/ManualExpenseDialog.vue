@@ -4,7 +4,7 @@
   <AspModal :open="open" :title="title" :initial-focus="editing ? null : '[data-test=expense-date]'" size="md" @update:open="onOpenChange">
     <!-- While the footer asks before discarding (system_3 #11632), the form
          stays in view and cannot be changed. -->
-    <form class="manual-form" data-test="expense-form" :inert="unsentAsking || undefined" @submit.prevent="save">
+    <form class="manual-form" data-test="expense-form" novalidate :inert="unsentAsking || undefined" @submit.prevent="save">
       <p v-if="!editing" class="manual-form__lead">Enter a work expense — money going out, for your own bookkeeping.</p>
       <!-- What the bank recorded, as text: nothing can make it editable
            (§3.143 Decision 5, §3.22). An import stores the bank's payee name
@@ -24,21 +24,16 @@
 
       <template v-if="!imported">
         <div class="manual-form__pair manual-form__pair--top">
-          <!-- A refusal sits at its field, outside the label (system_3 #12298). -->
-          <div class="date-field">
-            <label for="expense-date-input">Date paid</label>
-            <input
-              id="expense-date-input"
-              ref="paid_on"
-              v-model="form.paid_on"
-              type="date"
-              :max="today"
-              :aria-invalid="fieldErrors.paid_on ? 'true' : undefined"
-              :aria-describedby="fieldErrors.paid_on ? 'expense-date-error' : undefined"
-              data-test="expense-date"
-            />
-            <span v-if="fieldErrors.paid_on" id="expense-date-error" class="manual-form__error refusal" role="alert" data-test="expense-date-error">{{ fieldErrors.paid_on }}</span>
-          </div>
+          <!-- A refusal is the field's error: under the input, outside the
+               label, and named by it (system_3 #12298, #12811). -->
+          <AspDateInput type="date"
+            ref="paid_on"
+            v-model="form.paid_on"
+            label="Date paid"
+            :max="today"
+            :error="fieldErrors.paid_on"
+            data-test="expense-date"
+          />
           <AspInput ref="amount" v-model="form.amount" label="Amount (€)" inputmode="decimal" placeholder="45,99" :error="fieldErrors.amount" data-test="expense-amount" />
         </div>
         <!-- Who ze paid, the row's who (§3.143 Decision 3): stored as the
@@ -188,7 +183,7 @@
 </template>
 
 <script>
-  import { AspButton, AspCheckbox, AspInput, AspModal, AspSelect } from '@aspirant/design-system';
+  import { AspButton, AspCheckbox, AspDateInput, AspInput, AspModal, AspSelect } from '@aspirant/design-system';
   import LineDescriptionInput from './LineDescriptionInput.vue';
   import ModalActions from './ModalActions.vue';
   import UnsentAsk from './UnsentAsk.vue';
@@ -256,7 +251,7 @@
   // for change (aspirant-server invoicing_edit.go refuses the rest).
   export default {
     name: 'ManualExpenseDialog',
-    components: { AspButton, AspCheckbox, AspInput, AspModal, AspSelect, LineDescriptionInput, ModalActions, UnsentAsk },
+    components: { AspButton, AspCheckbox, AspDateInput, AspInput, AspModal, AspSelect, LineDescriptionInput, ModalActions, UnsentAsk },
     mixins: [unsentGuard],
     props: {
       open: { type: Boolean, default: false },
@@ -783,30 +778,6 @@
   .full-select :deep(.select) {
     display: flex;
     width: 100%;
-  }
-
-  .date-field {
-    display: flex;
-    flex-direction: column;
-    gap: var(--space-2xs);
-    font-size: var(--text-sm);
-    min-width: 0;
-  }
-
-  .date-field input[aria-invalid='true'] {
-    border-color: var(--feedback-error);
-  }
-
-  .date-field input {
-    font: inherit;
-    font-size: var(--text-base);
-    min-height: 34px;
-    padding: 0 var(--space-sm);
-    border-radius: var(--radius-md, 6px);
-    border: 1px solid var(--border-control, var(--border-subtle));
-    background: var(--surface-input, transparent);
-    color: inherit;
-    min-width: 0;
   }
 
   .manual-form__full {

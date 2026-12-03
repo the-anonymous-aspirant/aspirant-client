@@ -130,7 +130,8 @@ async function expectInView(loc: Locator): Promise<void> {
   await expect.poll(() => boxInView(loc), { timeout: 3000 }).toBe(true);
 }
 
-/** The refusal printed at an AspInput or AspTextarea, in its hint's place. */
+/** The refusal printed at an AspInput, AspTextarea or AspDateInput, in its
+ *  hint's place. */
 const fieldLine = (page: Page, testId: string): Locator =>
   page.locator('.field').filter({ has: page.locator(`[data-test="${testId}"]`) }).locator('.field__message--error');
 
@@ -215,7 +216,7 @@ for (const size of [
       await page.locator('[data-test="manual-new"]').click();
       await page.locator('[data-test="manual-save"]').click();
 
-      const line = page.locator('[data-test="manual-date-error"]');
+      const line = fieldLine(page, 'manual-date');
       await expect(line).toHaveText('Enter the date the money was received.');
       await expectInView(line);
       await expect(page.locator('[data-test="manual-date"]')).toBeFocused();
