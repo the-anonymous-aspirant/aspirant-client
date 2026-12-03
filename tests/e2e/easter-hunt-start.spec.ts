@@ -183,7 +183,8 @@ test.describe('#12881 between hunts the page speaks to its reader, under its tab
       const lockAt = new Date(Date.now() + 3 * 86400000).toISOString();
       await open(page, { state: runningUntil(lockAt), resets: [] }, 'member');
       const tabs = await page.getByRole('tablist', { name: 'Easter hunt views' }).boundingBox();
-      const left = await page.locator('h2.page-subtitle').first().boundingBox();
+      // The time left, not the header's tagline, which is also an h2.page-subtitle (#12885).
+      const left = await page.locator('[data-test="hunt-time-left"]').boundingBox();
       expect(tabs!.y + tabs!.height).toBeLessThanOrEqual(left!.y);
     });
   }
