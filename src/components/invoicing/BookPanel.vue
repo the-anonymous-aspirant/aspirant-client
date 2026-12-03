@@ -5,8 +5,8 @@
          part of the tab (§3.159 Decisions 1 and 2, system_3 #11500). -->
     <h2 class="visually-hidden">Book</h2>
 
-    <p v-if="rowError" class="error" role="alert" data-test="book-error">{{ rowError }}</p>
-    <p v-if="bookError" class="error" role="alert" data-test="book-selection-error">{{ bookError }}</p>
+    <p v-if="rowError" class="error refusal" role="alert" data-test="book-error">{{ rowError }}</p>
+    <p v-if="bookError" class="error refusal" role="alert" data-test="book-selection-error">{{ bookError }}</p>
 
     <!-- The totals lead (system_3 #12283 ruling 1, S2: the answer is the
          biggest and boldest thing on the page). The period line heads the
@@ -32,14 +32,18 @@
          the totals, then what counts with "Review them", muted and small,
          then where to change it. -->
     <section v-if="book" class="counting" aria-label="What the Book counts" data-test="book-counting">
-      <p class="muted counting__line">
-        <span data-test="book-counting-line">{{ tabSentence }}</span>
+      <!-- The muted ink is on the spans, not the line: a ghost button's ink is
+           mixed into currentColor, so inside a muted line "Review them" took
+           its 88% alpha and measured 4.06:1 on the light page (system_3
+           #12299 ruling 5; REVIEW4 finding 3). -->
+      <p class="counting__line">
+        <span class="muted" data-test="book-counting-line">{{ tabSentence }}</span>
         <!-- A total never adds two currencies: rows in another currency are
              listed but not counted, and this says how many (system_3 #12258,
              design ack c76261). -->
-        <template v-if="notCountedSentence">{{ ' ' }}<span data-test="book-not-counted">{{ notCountedSentence }}</span></template>
+        <template v-if="notCountedSentence">{{ ' ' }}<span class="muted" data-test="book-not-counted">{{ notCountedSentence }}</span></template>
         <template v-if="uncountedUncategorised">
-          {{ ' ' }}<span data-test="book-uncategorised">{{ uncategorisedSentence }}</span>
+          {{ ' ' }}<span class="muted" data-test="book-uncategorised">{{ uncategorisedSentence }}</span>
           {{ ' ' }}<AspButton variant="ghost" size="sm" data-test="book-review-uncategorised" @click="$emit('review-uncategorised')">Review them</AspButton>
         </template>
       </p>
@@ -89,7 +93,7 @@
               :data-category="n"
               @update:model-value="tickExpense(n, $event)"
             />
-            <p v-if="categoriesError" class="error" role="alert">{{ categoriesError }}</p>
+            <p v-if="categoriesError" class="error refusal" role="alert">{{ categoriesError }}</p>
             <p class="muted ticks__note">Private expenses never count.</p>
           </fieldset>
           <div class="change__actions">
@@ -110,7 +114,7 @@
               {{ confirmingDelete ? `Delete “${ownPreset.name}”` : 'Delete preset' }}
             </AspButton>
           </div>
-          <p v-if="selectionError" class="error" role="alert" data-test="book-selection-write-error">{{ selectionError }}</p>
+          <p v-if="selectionError" class="error refusal" role="alert" data-test="book-selection-write-error">{{ selectionError }}</p>
         </div>
       </details>
     </section>
@@ -305,8 +309,8 @@
         </AspButton>
         <p id="book-pdf-caption" class="export__scope muted" data-test="book-pdf-caption">{{ pdfCaption }}</p>
       </div>
-      <p v-if="reportError" class="error" role="alert" data-test="book-report-error">{{ reportError }}</p>
-      <p v-if="pdfError" class="error" role="alert" data-test="book-pdf-error">{{ pdfError }}</p>
+      <p v-if="reportError" class="error refusal" role="alert" data-test="book-report-error">{{ reportError }}</p>
+      <p v-if="pdfError" class="error refusal" role="alert" data-test="book-pdf-error">{{ pdfError }}</p>
       <!-- What the file could not print, said where its error would be:
            status, not an error (system_3 #12323 ruling 3). -->
       <p v-else-if="pdfUnprintable" class="export__note muted" role="status" data-test="book-pdf-unprintable">{{ pdfUnprintable }}</p>
@@ -340,7 +344,7 @@
       <template #footer>
         <UnsentAsk v-if="unsentAsking" @keep="keepEditing" @discard="discardUnsent" />
         <template v-else>
-          <p v-if="presetError" class="error preset-footer__refusal" role="alert" data-test="book-preset-error">{{ presetError }}</p>
+          <p v-if="presetError" class="error preset-footer__refusal refusal" role="alert" data-test="book-preset-error">{{ presetError }}</p>
           <AspButton variant="secondary" type="button" :disabled="presetSaving" data-test="book-preset-cancel" @click="onPresetOpenChange(false)">Cancel</AspButton>
           <AspButton ref="presetSaveButton" variant="primary" type="button" :loading="presetSaving" :disabled="!presetName.trim()" data-test="book-preset-confirm" @click="savePreset">Save</AspButton>
         </template>
@@ -1148,7 +1152,6 @@
   }
 
   .error {
-    color: var(--feedback-error);
     margin: 0 0 var(--space-sm);
   }
 

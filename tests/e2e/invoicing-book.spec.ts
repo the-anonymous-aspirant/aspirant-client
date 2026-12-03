@@ -5,6 +5,7 @@ import { fillEmptyMonths } from '../../src/components/invoicing/listGroups.js';
 import { createRequire } from 'node:module';
 import { bookFileWords, bookPdfCaption, bookPdfDoc, bookPdfFileName, fileNameSlug, unprintableBookLine, unprintableFileLine, unprintableIn } from '../../src/components/invoicing/bookPdf.js';
 import { coverage, unprintable } from '../../src/components/invoicing/fontCoverage.js';
+import { expectRefusalReads } from './helpers/refusalInk';
 
 /** The income-and-expenses book (system_3 #10414-C): payments and
  *  hand-entered expenses merged into one dated list, grouped by month, with
@@ -243,6 +244,7 @@ test.describe('#10414-C Invoices app — the income-and-expenses book', () => {
 
     await page.locator('[data-test="expense-save"]').click();
     await expect(page.locator('[data-test="expense-date-error"]')).toHaveText('Enter the date the expense was paid.');
+    await expectRefusalReads(page.locator('[data-test="expense-date-error"]'), 'ManualExpenseDialog: a field line');  // system_3 #12299
     expect(fake.requests.some((r) => r.method === 'POST')).toBe(false);
 
     await page.locator('[data-test="expense-date"]').fill('2026-07-20');
@@ -1180,6 +1182,7 @@ test.describe('#11512 the Book exports its entries as a PDF', () => {
     await openAt(page, fakeBook());
     await button(page).click();
     await expect(page.locator('[data-test="book-pdf-error"]')).toHaveText('The PDF could not be made. Try again.');
+    await expectRefusalReads(page.locator('[data-test="book-pdf-error"]'), 'BookPanel: the page');  // system_3 #12299
     await expect(button(page)).toBeEnabled();
   });
 

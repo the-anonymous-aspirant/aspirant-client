@@ -198,3 +198,19 @@ details[open] > .fold-summary::before {
   text-align: center;
   white-space: pre;
 }
+
+/* A refusal line: why a save, an import or a read was refused (system_3
+   #12299, §3.138 Decision 5, D9). One class whose ink resolves from the ground
+   it stands on, as the design system's own field mark does (AspInput.vue,
+   `.field__required`), so no author picks an ink again:
+   - on the page, the page's error text ink;
+   - inside a card or a dialog's panel (both --surface-card, dark in both
+     themes), the on-dark error ink.
+   Never --feedback-error: that is a mark colour, 2.80:1 in a dialog and 2.82:1
+   on the light page. */
+.refusal {
+  color: var(--feedback-error-text);
+}
+:where(.card:not(.card--variant-ghost), .modal__panel) .refusal {
+  color: var(--feedback-error-text-on-dark);
+}

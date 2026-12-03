@@ -49,7 +49,7 @@
         </div>
         <div class="downloads">
           <a class="link-button" :href="pdfUrl" data-test="invoice-pdf" target="_blank" rel="noopener" @click="onDownload">{{ downloadLabel }}</a>
-          <p v-if="markFailed" class="error" role="alert" data-test="invoice-pdf-error">The marked copy could not be made.</p>
+          <p v-if="markFailed" class="error refusal" role="alert" data-test="invoice-pdf-error">The marked copy could not be made.</p>
         </div>
         <iframe
           v-if="!narrow && previewUrl"
@@ -70,7 +70,7 @@
 
         <section class="detail-block" data-test="invoice-history">
           <h3>History</h3>
-          <p v-if="historyError" class="error">{{ historyError }}</p>
+          <p v-if="historyError" class="error refusal">{{ historyError }}</p>
           <ol v-else class="history">
             <li v-for="e in history" :key="e.id" data-test="history-event">
               <strong>{{ actionLabel(e.action) }}</strong> · {{ formatTime(e.created_at) }}
@@ -170,7 +170,7 @@
             <AspButton variant="ghost" size="sm" class="line__remove" :aria-label="`Remove line ${i + 1}`" @click="form.lines.splice(i, 1)">Remove</AspButton>
             <!-- A refusal about this line, under it, across the whole row
                  (system_3 #12298 ruling 1). The field it names is marked. -->
-            <p v-if="lineErrors[line.key]" class="error line__error" role="alert" data-test="draft-line-error">{{ lineErrors[line.key].text }}</p>
+            <p v-if="lineErrors[line.key]" class="error line__error refusal" role="alert" data-test="draft-line-error">{{ lineErrors[line.key].text }}</p>
           </div>
           <p v-if="!form.lines.length" class="needed" data-test="draft-needed-lines">Needed to issue: at least one line.</p>
           <span :data-needed="form.lines.length ? undefined : ''" class="line__add-wrap">
@@ -274,7 +274,7 @@
       <!-- A refusal that names no field is said above the buttons, in
            every footer (system_3 #12298 ruling 2). -->
       <div v-else-if="detail && isDraft && reviewing" class="review-footer">
-        <p v-if="error" class="error review-footer__refusal" role="alert" data-test="invoice-error">{{ error }}</p>
+        <p v-if="error" class="error review-footer__refusal refusal" role="alert" data-test="invoice-error">{{ error }}</p>
         <div class="review-actions" data-test="review-actions">
           <span class="review-actions__reject">
             <AspButton variant="ghost" :disabled="busy || switching" data-test="review-reject" @click="reject">Reject</AspButton>
@@ -1403,7 +1403,6 @@
 
   .warnings,
   .error {
-    color: var(--feedback-error);
     margin: 0;
   }
 

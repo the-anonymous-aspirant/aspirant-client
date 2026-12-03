@@ -1,5 +1,6 @@
 import { test, expect, type Page, type Route } from '@playwright/test';
 import { seedTrustedSessionAs, dismissMobileSidebarIfPresent } from './helpers/mockBackend';
+import { expectRefusalReads } from './helpers/refusalInk';
 
 /** Invoices app (system_3 #10003, the client half of #9971): a client's
  *  phone and social links, zir own social links on the issuer profile, and
@@ -490,6 +491,7 @@ test.describe('#10013 Clients — the client list as a CSV', () => {
     page.on('download', () => { downloaded = true; });
     await page.locator('[data-test="export-clients-csv"]').click();
     await expect(page.locator('[data-test="export-clients-csv-error"]')).toHaveText('recording the export failed');
+    await expectRefusalReads(page.locator('[data-test="export-clients-csv-error"]'), 'ClientsPanel: the page');  // system_3 #12299
     // In view, not under the foot of a phone screen (system_3 #11623).
     await expect(page.locator('[data-test="export-clients-csv-error"]')).toBeInViewport();
     expect(downloaded).toBe(false);

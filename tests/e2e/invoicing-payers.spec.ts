@@ -1,6 +1,7 @@
 import { test, expect, type Page, type Route } from '@playwright/test';
 import { seedTrustedSessionAs, dismissMobileSidebarIfPresent } from './helpers/mockBackend';
 import { expectTickArea } from './helpers/tickArea';
+import { expectRefusalReads } from './helpers/refusalInk';
 
 /** Invoices app (system_3 #10550, design §3.142 Decisions 5-6): imported
  *  payers join the client book only when ze ticks them, in one dialog
@@ -218,6 +219,7 @@ test.describe('#10550 Add payers to your client book', () => {
     await save(page).click();
 
     await expect(page.locator('[data-test="payers-error"]')).toHaveText('Nothing was saved. This was changed since the page loaded. Reload the page to see it as it is now.');
+    await expectRefusalReads(page.locator('[data-test="payers-error"]'), 'ModalActions: the payers dialog footer');  // system_3 #12299
     await expect(page.locator('[data-test="payers-dialog"]')).toBeVisible();
     await expect(check(page, 0)).toBeChecked();
     await expect(rows(page).nth(0).locator('[data-test="payers-row-name"]')).toHaveValue('Luca B.');

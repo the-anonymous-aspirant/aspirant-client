@@ -2,6 +2,7 @@ import { test, expect, type Page, type Route } from '@playwright/test';
 import { seedTrustedSessionAs, dismissMobileSidebarIfPresent } from './helpers/mockBackend';
 import { expectTickArea } from './helpers/tickArea';
 import { openWaysIn } from './helpers/waysIn';
+import { expectRefusalReads } from './helpers/refusalInk';
 
 /** N26 PDF import in the Invoices app (system_3 #9760-B1), over aspirant-server's
  *  /api/invoicing/payments/import-n26/{parse,confirm} (#9812). Parse stores
@@ -545,6 +546,7 @@ test.describe('#9760-B1 Invoices app — N26 PDF import, confirm each row', () =
     await page.locator('[data-test="n26-confirm"]').click();
     // The refused row named by its payer and day (system_3 #12300 ruling 3).
     await expect(page.locator('[data-test="n26-error"]')).toHaveText('Mara Esempio, 14 Jul 2026: this could not be imported.');
+    await expectRefusalReads(page.locator('[data-test="n26-error"]'), 'N26ImportDialog');  // system_3 #12299
     await expect(page.locator('[data-test="n26-review"]')).toBeVisible();
     await expect(summary(page)).toHaveCount(0);
     await expect(page.locator('[data-test="payment-row"][data-txn="a1b2c3d4-0e15-4a6f-9bd0-000000000001"]')).toHaveCount(0);
@@ -555,6 +557,7 @@ test.describe('#9760-B1 Invoices app — N26 PDF import, confirm each row', () =
     await open(page, fake);
     await page.locator('[data-test="n26-file-input"]').setInputFiles(Array.from({ length: 11 }, (_, i) => pdf(`f${i}.pdf`)));
     await expect(page.locator('[data-test="import-error"]')).toHaveText('Choose at most 10 files at a time.');
+    await expectRefusalReads(page.locator('[data-test="import-error"]'), 'PaymentsPanel: the page');  // system_3 #12299
     expect(fake.requests.filter((r) => r.path.includes('import-n26'))).toHaveLength(0);
   });
 

@@ -2,6 +2,7 @@ import { test, expect, type Page, type Route } from '@playwright/test';
 import { deflateSync } from 'node:zlib';
 import { seedTrustedSessionAs, dismissMobileSidebarIfPresent } from './helpers/mockBackend';
 import { openWaysIn } from './helpers/waysIn';
+import { expectRefusalReads } from './helpers/refusalInk';
 
 /** One receipt per work expense (system_3 #10602/#10603), attached from the
  *  Book's expense row. The server endpoints are covered by aspirant-server's
@@ -298,6 +299,7 @@ test.describe('#10603 Invoices: a receipt on a work expense', () => {
     // and the server's own refusal is what speaks.
     await page.locator('[data-test="receipt-file-input"]').setInputFiles({ name: 'big.pdf', mimeType: 'application/pdf', buffer: Buffer.from('%PDF-1.4\n') });
     await expect(page.locator('[data-test="receipt-error"]')).toHaveText('The receipt is larger than 5 MB.');
+    await expectRefusalReads(page.locator('[data-test="receipt-error"]'), 'ExpenseReceiptDialog');  // system_3 #12299
     await expect(page.locator('[data-test="receipt-none"]')).toBeVisible();
   });
 

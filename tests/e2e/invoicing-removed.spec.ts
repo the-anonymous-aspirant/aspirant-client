@@ -1,6 +1,7 @@
 import { test, expect, type Page, type Route } from '@playwright/test';
 import { seedTrustedSessionAs, dismissMobileSidebarIfPresent } from './helpers/mockBackend';
 import { expectTickArea } from './helpers/tickArea';
+import { expectRefusalReads } from './helpers/refusalInk';
 
 /** The removed view on Transactions (system_3 #10633, design §3.143 Decision
  *  6): "Show N removed transactions" below the list, absent at zero; the rows open in
@@ -214,6 +215,7 @@ test.describe('#12289 the removed view works like the list it came from', () => 
     await expect(bar.locator('[data-test="removed-purge-note"]')).toHaveText('Deleted from your book; the change is kept in its history.');
     await bar.locator('[data-test="removed-restore"]').click();
     await expect(bar.locator('[data-test="removed-error"]')).toHaveText(`Nothing was restored: ${STALE}`);
+    await expectRefusalReads(bar.locator('[data-test="removed-error"]'), 'RemovedRows: the phone bar');  // system_3 #12299
   });
 
   test('at 1440 the removed transactions are the live list\'s table, newest first, with its columns less the controls', async ({ page }) => {
@@ -272,6 +274,7 @@ test.describe('#12289 the removed view works like the list it came from', () => 
       await page.locator('[data-test="removed-select-all"]').getByRole('checkbox').check();
       await page.locator('[data-test="removed-restore"]').click();
       await expect(page.locator('[data-test="removed-error"]')).toHaveText(`1 payment restored; 2 expenses kept: ${STALE}`);
+      await expectRefusalReads(page.locator('[data-test="removed-error"]'), 'RemovedRows: the page');  // system_3 #12299
       await expect(removedRows(page)).toHaveCount(2);
       await expect(page.locator('[data-test="removed-view"] [data-test="removed-select"] input:checked')).toHaveCount(2);
       if (width < 640) await expect(page.locator('[data-test="removed-bar"] [data-test="removed-error"]')).toHaveCount(1);

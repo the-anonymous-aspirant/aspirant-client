@@ -2,6 +2,7 @@ import { test, expect, type Page, type Route } from '@playwright/test';
 import { seedTrustedSessionAs, dismissMobileSidebarIfPresent } from './helpers/mockBackend';
 import { openWaysIn } from './helpers/waysIn';
 import { matchPayer } from '../../src/components/invoicing/payerMatch.js';
+import { expectRefusalReads } from './helpers/refusalInk';
 
 /** Invoices app (system_3 #8409, #10539): a payment entered by hand, saved on
  *  its own (§3.142 Decision 1 — no draft is made here; an invoice is made
@@ -131,6 +132,7 @@ test.describe('#8409 Invoices app — a payment entered by hand', () => {
     // book is no longer one of them (Decision 1: saving can add the client).
     await page.locator('[data-test="manual-save"]').click();
     await expect(page.locator('[data-test="manual-date-error"]')).toHaveText('Enter the date the money was received.');
+    await expectRefusalReads(page.locator('[data-test="manual-date-error"]'), 'ManualPaymentDialog: a field line');  // system_3 #12299
     await expect(page.locator('[data-test="manual-date"]')).toBeFocused();
     expect(fake.requests.some((r) => r.method === 'POST')).toBe(false);
 
@@ -253,6 +255,7 @@ test.describe('#8409 Invoices app — a payment entered by hand', () => {
     await page.locator('[data-test="manual-amount"]').fill('90');
     await page.locator('[data-test="manual-save"]').click();
     await expect(page.locator('[data-test="manual-error"]')).toHaveText('“Mara Esempio” is already in your client book. Pick it from the list, or use another name.');
+    await expectRefusalReads(page.locator('[data-test="manual-error"]'), 'ModalActions: the payment dialog footer');  // system_3 #12299
   });
 
   // §3.142 Decision 1: when the save also added a client, the region's line

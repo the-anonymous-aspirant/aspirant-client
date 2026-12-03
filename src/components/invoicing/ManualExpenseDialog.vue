@@ -37,7 +37,7 @@
               :aria-describedby="fieldErrors.paid_on ? 'expense-date-error' : undefined"
               data-test="expense-date"
             />
-            <span v-if="fieldErrors.paid_on" id="expense-date-error" class="manual-form__error" role="alert" data-test="expense-date-error">{{ fieldErrors.paid_on }}</span>
+            <span v-if="fieldErrors.paid_on" id="expense-date-error" class="manual-form__error refusal" role="alert" data-test="expense-date-error">{{ fieldErrors.paid_on }}</span>
           </div>
           <AspInput ref="amount" v-model="form.amount" label="Amount (€)" inputmode="decimal" placeholder="45,99" :error="fieldErrors.amount" data-test="expense-amount" />
         </div>
@@ -91,7 +91,7 @@
           />
           <p v-if="countInBook" class="manual-form__hint" data-test="expense-count-in-book-line">{{ bookForNew.afterSave }}</p>
         </template>
-        <p v-if="categoryError" class="manual-form__error" role="alert" data-test="expense-category-error">{{ categoryError }}</p>
+        <p v-if="categoryError" class="manual-form__error refusal" role="alert" data-test="expense-category-error">{{ categoryError }}</p>
       </div>
 
       <AspInput
@@ -103,7 +103,7 @@
         data-test="expense-reference"
       />
       <LineDescriptionInput ref="note" v-model="form.note" label="What it was for (optional)" data-test="expense-note" />
-      <p v-if="fieldErrors.note" class="manual-form__error" role="alert" data-test="expense-note-error">{{ fieldErrors.note }}</p>
+      <p v-if="fieldErrors.note" class="manual-form__error refusal" role="alert" data-test="expense-note-error">{{ fieldErrors.note }}</p>
 
       <!-- The receipt, from the start (system_3 #11510, operator c70883 on
            #10985; design ack on #11510). An upload needs the expense's id,
@@ -142,7 +142,7 @@
         </div>
         <p v-if="receiptFile" class="receipt-pick__file" data-test="expense-receipt-file">{{ receiptFile.name }} · {{ receiptSize }}</p>
         <p v-else class="manual-form__hint" data-test="expense-receipt-hint">PDF, PNG or JPEG, up to 5 MB.</p>
-        <p v-if="receiptError" class="manual-form__error" role="alert" data-test="expense-receipt-error">{{ receiptError }}</p>
+        <p v-if="receiptError" class="manual-form__error refusal" role="alert" data-test="expense-receipt-error">{{ receiptError }}</p>
       </div>
 
       <!-- §3.143 Decision 5: what changed before, one tap away. Events come
@@ -888,7 +888,6 @@
 
   .manual-form__error {
     margin: 0;
-    color: var(--feedback-error);
   }
 
   @media (max-width: 640px) {

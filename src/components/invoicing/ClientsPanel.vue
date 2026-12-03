@@ -227,7 +227,7 @@
         </AspButton>
         <p id="clients-csv-scope" class="export__scope muted" data-test="export-clients-csv-scope">{{ csvScope }}</p>
       </div>
-      <p v-if="csvError" class="error" role="alert" data-test="export-clients-csv-error">{{ csvError }}</p>
+      <p v-if="csvError" class="error refusal" role="alert" data-test="export-clients-csv-error">{{ csvError }}</p>
     </section>
 
     <!-- Every exit asks first when something is unsent (system_3 #11669,
@@ -1232,7 +1232,6 @@
 
   .export-group > .error {
     margin: var(--space-sm) 0 0;
-    color: var(--feedback-error);
   }
 
   .client-form__stamp {
@@ -1286,10 +1285,6 @@
     gap: var(--space-md);
   }
 
-  .client-form__error {
-    color: var(--feedback-error);
-    margin: 0;
-  }
 
   /* "Open" sits right under the question it answers: the form's gap is
      taken back so it reads as part of the Name field (system_3 #12264). */
