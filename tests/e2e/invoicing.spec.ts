@@ -663,7 +663,14 @@ test.describe('#8367 Invoices app — profile, clients, import, categorisation',
     await mockInvoicing(page, fake);
     await seedTrustedSessionAs(page, 'robert');
     await openInvoicing(page);
-    await expect(page.locator('[data-test="invoicing-forbidden"]')).toContainText('belongs to another account');
+    // system_3 #12296 ruling 1 (design ack c83088): one heading that promises
+    // nothing, and no second line naming an administrator.
+    const refusal = page.locator('[data-test="invoicing-forbidden"]');
+    await expect(refusal.locator('.empty-state__heading')).toHaveText(
+      'The Invoices app is not available to your account',
+    );
+    await expect(refusal.locator('.empty-state__message')).toHaveCount(0);
+    await expect(refusal).not.toContainText('administrator');
   });
 
   test('an Admin sees the app too', async ({ page }) => {
@@ -672,6 +679,54 @@ test.describe('#8367 Invoices app — profile, clients, import, categorisation',
     await seedAdminSession(page);
     await openInvoicing(page);
     await expect(page.locator('[data-test="profile-name"]')).toHaveText('Flower Example');
+  });
+
+  // system_3 #12296 ruling 2, as its review amends it: every read is the
+  // signed-in user's, so an Admin who is not the owner is told the book is
+  // their own, at first use and after. The owner is never told.
+  const NOT_OWNER =
+    "This is your own book, separate from every other account's. You cannot see another account's invoices here.";
+  const books: Array<[string, Partial<Fake>]> = [
+    ['an empty book', { clients: [], payments: [], expenses: [], saved: false, profile: {} }],
+    ['a book in use', {}],
+  ];
+  for (const [label, over] of books) {
+    test(`an Admin who is not the owner is told it is their own book: ${label}`, async ({ page }) => {
+      await mockInvoicing(page, newFake(over));
+      await seedAdminSession(page);
+      await openInvoicing(page);
+      const line = page.locator('[data-test="invoicing-not-owner"]');
+      await expect(line).toHaveText(NOT_OWNER);
+      // Under the title, above everything the book holds.
+      const [title, under, issuer] = await Promise.all([
+        page.locator('h1').boundingBox(),
+        line.boundingBox(),
+        page.locator('[data-test="profile-edit"]').first().boundingBox(),
+      ]);
+      expect(under!.y).toBeGreaterThan(title!.y);
+      expect(under!.y).toBeLessThan(issuer!.y);
+    });
+  }
+
+  // design ack c83088, Q2: with no name stored the page cannot know whose
+  // book it is, so it says nothing rather than tell the owner it is theirs.
+  test('with no user_name stored, no line', async ({ page }) => {
+    await mockInvoicing(page, newFake());
+    await seedAdminSession(page);
+    await page.addInitScript(() => localStorage.removeItem('user_name'));
+    await openInvoicing(page);
+    await expect(page.locator('[data-test="profile-edit"]').first()).toBeVisible();
+    await expect(page.locator('[data-test="invoicing-not-owner"]')).toHaveCount(0);
+  });
+
+  test('the owner is never told', async ({ page }) => {
+    for (const over of books.map(([, o]) => o)) {
+      await mockInvoicing(page, newFake(over));
+      await seedTrustedSessionAs(page, 'vinoly');
+      await openInvoicing(page);
+      await expect(page.locator('[data-test="profile-edit"]').first()).toBeVisible();
+      await expect(page.locator('[data-test="invoicing-not-owner"]')).toHaveCount(0);
+    }
   });
 });
 

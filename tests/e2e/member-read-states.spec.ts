@@ -95,6 +95,9 @@ test.describe('#11025 Jobs', () => {
     await go(page, '/member/personal/jobs');
     await expect(refused(page)).toHaveCount(1);
     await expect(refused(page)).toContainText('This app belongs to another account');
+    // Both of the shared refusal's lines (system_3 #12296: the Invoices app
+    // drops the second; every other app keeps it).
+    await expect(refused(page)).toContainText('Only its owner and an administrator can open it.');
     await expect(page.locator('[data-test="jobs-table"]')).toHaveCount(0);
     await expect(page.locator('[data-test="jobs-filter"]')).toHaveCount(0);
     await expect(retry(page)).toHaveCount(0);
@@ -174,6 +177,7 @@ test.describe('#11025 Translator', () => {
     await page.route(/\/api\/translator\/languages$/, (route) => json(route, 403, {}));
     await go(page, '/member/shared/translator');
     await expect(refused(page)).toContainText('This app belongs to another account');
+    await expect(refused(page)).toContainText('Only its owner and an administrator can open it.');
     await expect(page.locator('.translate-card')).toHaveCount(0);
     await expect(retry(page)).toHaveCount(0);
   });

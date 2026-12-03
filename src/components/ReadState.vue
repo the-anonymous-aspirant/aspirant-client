@@ -51,14 +51,18 @@
 
   <!-- refused: the read was answered, and the answer is "not yours". Trying
        again cannot change it, so there is never a retry here, whatever the
-       caller binds (system_3 #11025; the Invoices app's words, #8367). -->
+       caller binds (system_3 #11025; the Invoices app's words, #8367).
+       A caller that passes `:message="null"` gets no second line, so its
+       refusal can be one sentence (system_3 #12296). '' and no message both
+       keep the default: Jobs and Translator bind '' outside their failed
+       state, and their refusals keep both lines. -->
   <AspEmptyState
     v-else-if="state === 'refused'"
     class="read-state"
     data-testid="read-state-refused"
     v-bind="$attrs"
     :heading="heading || 'This app belongs to another account'"
-    :message="message || 'Only its owner and an administrator can open it.'"
+    :message="message === null ? '' : message || 'Only its owner and an administrator can open it.'"
     variant="empty"
   />
 

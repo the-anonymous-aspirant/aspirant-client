@@ -3,6 +3,14 @@
   <div class="invoicing-view page">
     <header class="page-head">
       <h1>Invoices</h1>
+      <!-- Whoever signs in reads their own book: every read is the signed-in
+           user's (aspirant-server handlers/invoicing.go). An administrator
+           who is not the app's owner is told so, at first use and after,
+           so nobody fills a second book thinking it is the owner's
+           (system_3 #12296 ruling 2, as its review amends it). -->
+      <p v-if="notOwnersBook" class="not-owner" data-test="invoicing-not-owner">
+        This is your own book, separate from every other account's. You cannot see another account's invoices here.
+      </p>
       <!-- First use only (system_3 #11019-A1, UX walk AM2; Design ack c69874
            item 4): once anything is recorded ze knows what the app is for,
            and on a phone these three lines held the first transaction down.
@@ -13,8 +21,19 @@
       </p>
     </header>
 
-    <!-- The shared refusal; these were its words first (#11025). -->
-    <ReadState v-if="forbidden" state="refused" data-test="invoicing-forbidden" />
+    <!-- The shared refusal, in words that promise nothing: one heading and
+         no second line (system_3 #12296 ruling 1, design ack c83088; `null`
+         is ReadState's "no second line"). The
+         shared default, "Only its owner and an administrator can open it.",
+         promised an administrator the owner's book, and an administrator
+         gets their own. -->
+    <ReadState
+      v-if="forbidden"
+      state="refused"
+      heading="The Invoices app is not available to your account"
+      :message="null"
+      data-test="invoicing-forbidden"
+    />
 
     <ReadState
       v-else-if="loading || loadError"
@@ -150,6 +169,7 @@
   import { issueYearSentence, issuerYearSentence, stalePrefixYear } from '../../../components/invoicing/yearPrefix.js';
   import { errorOf, generateInvoices, getBookSelection, getProfile, listClients, listExpenses, listInvoices, listPayments, listRemovedExpenses, listRemovedPayments } from '../../../components/invoicing/api.js';
   import { monthLabel, workMonth } from '../../../components/invoicing/listGroups.js';
+  import { PERSONAL_APPS } from '../apps.js';
 
   // The Invoices app (system_3 #8367): one person's invoicing. The server
   // gates every route to the owner + Admin
@@ -220,6 +240,20 @@
       };
     },
     computed: {
+      // The loaded page of someone who is not the app's owner (apps.js), read
+      // from the identity Login.vue stores. Never over the refusal, the
+      // loading state or a failed read: only a book that loaded is "yours".
+      notOwnersBook() {
+        if (this.forbidden || this.loading || this.loadError) return false;
+        const owner = PERSONAL_APPS.find((app) => app.route === 'invoicing')?.owner;
+        let me = '';
+        try {
+          me = localStorage.getItem('user_name') || '';
+        } catch {
+          me = '';
+        }
+        return Boolean(owner && me && me !== owner);
+      },
       // What issuing needs and the profile lacks, in the profile editor's
       // order (#12276 review point 2; invoicing_issue.go checks the same
       // three). Empty while nothing is saved: that state has its own line.
@@ -462,6 +496,12 @@
   .page-subtitle {
     color: var(--text-muted);
     margin: 0;
+  }
+
+  /* Body ink, not muted: on an administrator's visit it is the page's first
+     fact (system_3 #12296). */
+  .not-owner {
+    margin: 0 0 var(--space-2xs);
   }
 
   /* AspCard's --surface-card is dark in both themes, so the card sets its own
