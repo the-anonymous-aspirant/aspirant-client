@@ -4,7 +4,14 @@
        "Restore", when there is one, is the next Tab stop, where the row's
        door was (ruling 1). -->
   <div class="row-line" role="status" tabindex="-1" data-test="row-line" :data-line-key="lineKey">
-    <span class="row-line__text" data-test="row-line-text">{{ text }}</span>
+    <!-- A signed amount is one piece: "-" never ends a line with the
+         amount starting the next (design c83261). -->
+    <span class="row-line__text" data-test="row-line-text"
+      ><template v-for="(part, i) in parts" :key="i"
+        ><span v-if="part.amount" class="row-line__amount" data-test="row-line-amount">{{ part.text }}</span
+        ><template v-else>{{ part.text }}</template></template
+      ></span
+    >
     <AspButton
       v-if="restorable"
       variant="secondary"
@@ -29,12 +36,25 @@
     components: { AspButton },
     props: {
       text: { type: String, required: true },
+      // The signed amount as it appears in `text`, when it carries one.
+      amount: { type: String, default: '' },
       lineKey: { type: String, required: true },
       restorable: { type: Boolean, default: false },
       restoreName: { type: String, default: '' },
       busy: { type: Boolean, default: false },
     },
     emits: ['restore'],
+    computed: {
+      parts() {
+        const at = this.amount ? this.text.lastIndexOf(this.amount) : -1;
+        if (at < 0) return [{ text: this.text }];
+        return [
+          { text: this.text.slice(0, at) },
+          { text: this.amount, amount: true },
+          { text: this.text.slice(at + this.amount.length) },
+        ].filter((p) => p.text);
+      },
+    },
   };
 </script>
 
@@ -52,10 +72,14 @@
     overflow-wrap: anywhere;
   }
 
-  /* It takes focus by script, so it shows the ring whenever it holds it. */
+  /* It takes focus by script, so it shows the ring whenever it holds it.
+     The line has no inline padding, so its text and Restore end on the row's
+     own edges (Restore on Edit's, design c83261 point 3). The ring keeps its
+     distance from both by its offset, drawn into the cell's or the card's own
+     padding. */
   .row-line:focus {
-    outline: none;
-    box-shadow: var(--shadow-focus);
+    outline: var(--focus-ring-width, 2px) solid var(--focus-ring-color, var(--brand-primary));
+    outline-offset: var(--space-2xs);
     border-radius: var(--radius-sm);
   }
 
@@ -65,6 +89,10 @@
 
   .row-line__restore {
     flex: none;
+  }
+
+  .row-line__amount {
+    white-space: nowrap;
   }
 
   /* The 44px touch target below 640px (ruling 8). Scoped under the line, so

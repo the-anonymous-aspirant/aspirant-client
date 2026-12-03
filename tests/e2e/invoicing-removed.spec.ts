@@ -275,6 +275,14 @@ test.describe('#12289 the removed view works like the list it came from', () => 
       await expect(lines).toHaveCount(3);
       await expect(lines.first().locator('[data-test="row-line"]')).toBeFocused();
       await expect(removedRows(page)).toHaveCount(0);
+      // With no transaction in it, nothing is offered that cannot act: no
+      // selection, no caption, no Restore or Delete, no pinned bar (design
+      // c83261 point 1). The heading, Back, the lead and the table stay.
+      for (const hook of ['removed-select-all', 'removed-caption', 'removed-restore', 'removed-purge', 'removed-bar']) {
+        await expect(page.locator(`[data-test="${hook}"]`), hook).toHaveCount(0);
+      }
+      await expect(page.locator('[data-test="removed-back"]')).toBeVisible();
+      await expect(page.locator('[data-test="removed-view"] .removed__lead')).toBeVisible();
       await page.locator('[data-test="removed-back"]').click();
       await expect(page.locator('[data-test="removed-view"]')).toHaveCount(0);
       await expect(page.locator('[data-test="removed-show"]')).toHaveCount(0);

@@ -470,6 +470,7 @@
       <li v-if="row.line" class="payment-card payment-card--line" data-test="payment-line" :data-line-for="row.rowKey">
         <RowLine
           :text="row.line.text"
+          :amount="row.line.amount"
           :line-key="row.key"
           :restorable="row.line.restorable"
           :restore-name="`Restore ${row.who || row.what || row.transaction_id}`"
@@ -626,6 +627,7 @@
       <template #full-row="{ row }">
         <RowLine
           :text="row.line.text"
+          :amount="row.line.amount"
           :line-key="row.key"
           :restorable="row.line.restorable"
           :restore-name="`Restore ${row.who || row.what || row.transaction_id}`"
@@ -2465,7 +2467,7 @@
         const gone = rows.filter(Boolean);
         if (!gone.length) return;
         const keys = new Set(gone.map((r) => r.key));
-        const made = gone.map((r) => lineRow(r, { kind: 'removed', text: removedText(r), restorable: true }));
+        const made = gone.map((r) => lineRow(r, { kind: 'removed', text: removedText(r), amount: this.signedAmount(r), restorable: true }));
         this.lines = [...this.lines.filter((l) => !keys.has(l.rowKey)), ...made];
         this.focusLine(made[0].key);
       },

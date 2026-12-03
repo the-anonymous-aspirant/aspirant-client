@@ -185,6 +185,9 @@
       <template v-for="row in group.rows" :key="row.id">
       <!-- A deleted draft's line where it stood (system_3 #12301 ruling 4). -->
       <li v-if="row.line" class="invoice-cards__item invoice-cards__item--line" data-test="invoice-line" :data-invoice-id="row.rowId">
+        <!-- The same 44px gutter as every card, so the line starts on the
+             cards' edge, and a card of the list itself (ruling 8). -->
+        <span class="invoice-card__select" aria-hidden="true" />
         <RowLine :text="row.line.text" :line-key="row.id" />
       </li>
       <li v-else class="invoice-cards__item">
@@ -1160,6 +1163,15 @@
   .invoice-cards__item .invoice-card {
     flex: 1 1 auto;
     min-width: 0;
+  }
+
+  /* Below 640px a line is a card of the list (system_3 #12301 ruling 8). */
+  .invoice-cards__item--line > .row-line {
+    flex: 1 1 auto;
+    min-width: 0;
+    padding: var(--space-sm) var(--space-md);
+    border: 1px solid var(--border-subtle, currentColor);
+    border-radius: var(--radius-lg);
   }
 
   .invoice-card:hover {

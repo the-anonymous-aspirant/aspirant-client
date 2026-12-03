@@ -17,7 +17,10 @@ import { monthKey, monthLabel } from './listGroups.js';
 export const DELETED_FOR_GOOD = 'Deleted from your book; the change is kept in its history.';
 export const ALREADY_RESTORED = 'Already restored.';
 
-function signed(row) {
+// The amount with its sign, as the line prints it. RowLine keeps it one
+// unbreakable piece, so "-" never ends a line with "€45.99" starting the
+// next one (design c83261 on #12301).
+export function signedAmount(row) {
   const amount = formatMoney(row.amount_cents, row.currency);
   return row.direction === 'out' ? `-${amount}` : amount;
 }
@@ -27,7 +30,7 @@ function signed(row) {
 // (ruling 1).
 export function removedText(row) {
   const who = row.who || row.what || '—';
-  const head = `Removed: ${who}, ${signed(row)}`;
+  const head = `Removed: ${who}, ${signedAmount(row)}`;
   return row.payment && invoiceState(row.payment) === 'draft' ? `${head}. Taken off its draft.` : head;
 }
 

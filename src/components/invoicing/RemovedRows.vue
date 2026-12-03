@@ -17,8 +17,11 @@
          pinned to the bottom of the screen, there only while a transaction
          is ticked, as the live list's are (ruling 1, §3.159 Decision 4). It
          is teleported to <body> for the same reason as the live bar: a
-         contained ancestor would pin a fixed child to itself. -->
-    <div class="removed__toolbar">
+         contained ancestor would pin a fixed child to itself.
+         While the view holds only lines (no transaction), none of it is drawn:
+         a control that cannot act is not offered. It comes back when a reread
+         brings a transaction (design c83261 point 1, §3.173 Decision 13). -->
+    <div v-if="realRows.length" class="removed__toolbar">
       <AspCheckbox
         :model-value="allSelected"
         :indeterminate="someSelected"

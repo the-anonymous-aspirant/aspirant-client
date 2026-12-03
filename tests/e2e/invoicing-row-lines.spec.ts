@@ -180,6 +180,24 @@ test.describe('#12301 a removed transaction leaves a line where it stood', () =>
         return out;
       });
       expect(ink).toBe(muted);
+      // The focused line's ring stands off it by its offset, so it clears
+      // Restore and the text without padding inside the line (design c83261
+      // point 3).
+      const ring = await line.evaluate((el) => {
+        const cs = getComputedStyle(el);
+        return { style: cs.outlineStyle, offset: parseFloat(cs.outlineOffset), padStart: parseFloat(cs.paddingInlineStart), padEnd: parseFloat(cs.paddingInlineEnd) };
+      });
+      expect(ring.style).toBe('solid');
+      expect(ring.offset).toBeGreaterThanOrEqual(2);
+      expect([ring.padStart, ring.padEnd]).toEqual([0, 0]);
+      // Restore ends on the row's own end edge, where Edit does on the rows
+      // around it (design c83261 point 3).
+      const [restoreEnd, editEnd] = await Promise.all([
+        line.locator('[data-test="row-line-restore"]').evaluate((e) => e.getBoundingClientRect().right),
+        // The table's Edit button from 640px; the card's "Edit" door below.
+        rowOf(page, 'M-1').locator('[data-test="payment-edit"]:visible, [data-test="card-door"]:visible').first().evaluate((e) => e.getBoundingClientRect().right),
+      ]);
+      expect(Math.abs(restoreEnd - editEnd), `Restore ends at ${restoreEnd}, Edit at ${editEnd}`).toBeLessThanOrEqual(1);
       await page.keyboard.press('Tab');
       await expect(line.locator('[data-test="row-line-restore"]')).toBeFocused();
       if (size.width < 640) {
@@ -228,6 +246,24 @@ test.describe('#12301 a removed transaction leaves a line where it stood', () =>
       expect(await order(page)).toEqual(['line:p1', 'line:p2', 'line:e101', 'M-3', 'M-4']);
     });
   }
+
+  // Design c83261: "-" never ends a line with the amount starting the next.
+  // The payee wraps; the signed amount moves whole.
+  test('at 390 a removed expense whose payee wraps keeps -€45.99 on one line', async ({ page }) => {
+    const fake = newFake();
+    fake.expenses[0].payee = 'Farbenhaus Großhandel für Wandfarben, Lacke und Malerbedarf';
+    await open(page, fake, SIZES[0]);
+    await rowOf(page, 'M-E1').locator('[data-test="payment-select"]').getByRole('checkbox').check();
+    const remove = page.locator('[data-test="bulk-remove"]');
+    await remove.click();
+    await remove.click();
+    const text = lineFor(page, 'e101').locator('[data-test="row-line-text"]');
+    await expect(text).toHaveText('Removed: Farbenhaus Großhandel für Wandfarben, Lacke und Malerbedarf, -€45.99');
+    expect(await text.evaluate((e) => e.getClientRects().length > 1 || e.getBoundingClientRect().height > parseFloat(getComputedStyle(e).lineHeight) * 1.5), 'the payee wraps').toBe(true);
+    const amount = text.locator('[data-test="row-line-amount"]');
+    await expect(amount).toHaveText('-€45.99');
+    expect(await amount.evaluate((e) => e.getClientRects().length), 'the amount is on one line').toBe(1);
+  });
 
   test('leaving the tab and coming back shows no line', async ({ page }) => {
     await open(page, newFake(), SIZES[1]);
