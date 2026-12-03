@@ -67,8 +67,11 @@
     flex: none;
   }
 
+  /* The 44px touch target below 640px (ruling 8). Scoped under the line, so
+     it outranks the design system's own small-button minimum (24px), which
+     ties with a single class and loads after it. */
   @media (max-width: 640px) {
-    .row-line__restore {
+    .row-line .row-line__restore {
       min-height: 44px;
     }
   }

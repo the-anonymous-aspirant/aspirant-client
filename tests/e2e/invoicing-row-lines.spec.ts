@@ -166,13 +166,15 @@ test.describe('#12301 a removed transaction leaves a line where it stood', () =>
       // Where the row stood, between its neighbours.
       expect(await order(page)).toEqual(['M-1', 'line:p2', 'M-E1', 'M-3', 'M-4']);
       // A line is not a row: the month counts four, and Select all four.
-      await expect(page.locator('[data-test="ledger-group-summary"]').first()).toHaveText('October 2026 · 4');
+      await expect(page.locator('[data-test="ledger-group-summary"]').first()).toHaveText('October 2026 · 4 transactions');
       await expect(page.locator('[data-test="select-all-shown"]')).toContainText('Select all 4 shown');
       // Muted, never red.
       const [ink, muted] = await line.evaluate((el) => {
+        // The muted ink mixes with the ink it inherits, so the probe stands
+        // beside the line, under the same parent, not inside it.
         const probe = document.createElement('span');
         probe.style.color = 'var(--text-muted)';
-        el.appendChild(probe);
+        el.parentElement!.appendChild(probe);
         const out = [getComputedStyle(el).color, getComputedStyle(probe).color];
         probe.remove();
         return out;
@@ -281,8 +283,10 @@ test.describe('#12301 a removed transaction leaves a line where it stood', () =>
     await page.locator('[data-test="removed-show"]').click();
     const view = page.locator('[data-test="removed-view"]');
     await view.locator('[data-test="removed-select-all"]').getByRole('checkbox').check();
-    await view.locator('[data-test="removed-purge"]').click();
-    await view.locator('[data-test="removed-purge"]').click();
+    // Below 640px the actions are in the bar pinned to the bottom, outside
+    // the view (#12289 ruling 1).
+    await page.locator('[data-test="removed-purge"]').click();
+    await page.locator('[data-test="removed-purge"]').click();
     const line = view.locator('[data-test="removed-line"] [data-test="row-line"]');
     await expect(line).toHaveText('Deleted from your book; the change is kept in its history.');
     await expect(line).toBeFocused();
