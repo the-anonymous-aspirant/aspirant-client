@@ -16,7 +16,7 @@
         :data="chartData"
         :options="options"
         :height="180"
-        :plugins="[axisProbe]"
+        :plugins="[axisProbe, barProbe]"
         aria-label="In and out per month in euros"
       />
       <p class="stat__range muted" data-test="book-chart-range">{{ caption }}</p>
@@ -27,9 +27,11 @@
 <script>
   import { AspChart } from '@aspirant/design-system';
   import { MONTHS_SHORT as MONTHS, berlinMonthKey, formatMoney } from './api.js';
-  import { axisProbe, monthAxis, moneyTick } from './chartAxis.js';
+  import { axisProbe, barProbe, monthAxis, moneyTick } from './chartAxis.js';
 
   const Y_AXIS_WIDTH = 56;
+  // The height in pixels of the mark a month at zero draws (#12888).
+  const ZERO_MARK_PX = 2;
 
   const monthOf = (d) => {
     const m = String(d || '').slice(0, 7);
@@ -64,7 +66,7 @@
       now: { type: Date, default: null },
     },
     data() {
-      return { themeTick: 0, axisProbe };
+      return { themeTick: 0, axisProbe, barProbe };
     },
     computed: {
       income() {
@@ -130,13 +132,17 @@
           expense: resolveToken('--feedback-error-text', '#8b0f10'),
         };
       },
+      // A month at zero still draws a mark (system_3 #12888, §3.79): a bar
+      // at €0 has no height in Chart.js, so an all-zero Out read the same
+      // as a series that never loaded. `minBarLength` gives each zero bar a
+      // short mark on the baseline in its series' hue.
       chartData() {
         const c = this.seriesColors;
         return {
           labels: this.labels,
           datasets: [
-            { label: 'In', data: this.incomeEuros, backgroundColor: c.income, borderColor: c.income },
-            { label: 'Out', data: this.expenseEuros, backgroundColor: c.expense, borderColor: c.expense },
+            { label: 'In', data: this.incomeEuros, backgroundColor: c.income, borderColor: c.income, minBarLength: ZERO_MARK_PX },
+            { label: 'Out', data: this.expenseEuros, backgroundColor: c.expense, borderColor: c.expense, minBarLength: ZERO_MARK_PX },
           ],
         };
       },

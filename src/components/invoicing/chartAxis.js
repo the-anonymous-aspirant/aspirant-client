@@ -48,3 +48,19 @@ export const axisProbe = {
     if (y) el.dataset.yTicks = y.ticks.map(text).join(',');
   },
 };
+
+// Records, on the chart's wrapper, where each bar is drawn: per dataset, one
+// [x centre, top, base, width] per month, in CSS pixels. A test samples the
+// canvas there to see that a month at zero still draws its mark (system_3
+// #12888).
+export const barProbe = {
+  id: 'barProbe',
+  afterDatasetsDraw(chart) {
+    const el = chart.canvas && chart.canvas.parentElement;
+    if (!el) return;
+    const round = (n) => Math.round(n * 10) / 10;
+    el.dataset.bars = JSON.stringify(
+      chart.data.datasets.map((_, i) => chart.getDatasetMeta(i).data.map((b) => [b.x, b.y, b.base, b.width].map(round)))
+    );
+  },
+};
