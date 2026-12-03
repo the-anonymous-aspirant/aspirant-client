@@ -183,7 +183,7 @@
                    where the header row is not drawn; an empty field is left out. -->
               <td class="secondary-cell">
                 <span class="cell-label">Priority</span>
-                <span class="priority-badge" :class="task.priority">{{ task.priority }}</span>
+                <span class="cell-value"><span class="priority-badge" :class="task.priority">{{ task.priority }}</span></span>
               </td>
               <td class="secondary-cell" :class="{ 'is-empty': !task.label }">
                 <span class="cell-label">Label</span>
@@ -1649,8 +1649,8 @@ export default {
     grid-template-columns: auto minmax(0, 1fr) auto;
     column-gap: var(--space-sm);
     row-gap: var(--space-2xs);
-    padding: var(--space-sm) var(--space-xs);
-    border-bottom: 1px solid var(--surface-card-inner);
+    padding: var(--space-sm) var(--space-md);
+    border-bottom: 1px solid var(--border-divider);
   }
 
   .tasks-table .task-row > td {
@@ -1678,17 +1678,23 @@ export default {
   .tasks-table .task-row > td.secondary-cell {
     grid-column: 2 / -1;
     display: flex;
-    justify-content: space-between;
     align-items: baseline;
     gap: var(--space-sm);
   }
 
+  /* Label and value as the DS card draws them (.data-table__card-label /
+     __card-value), so this card and Recent Messages' read as one element
+     (design ack c83155). */
   .tasks-table .task-row > td.secondary-cell > .cell-label {
     display: inline;
+    flex: 0 0 auto;
     color: var(--text-muted);
     font-size: var(--text-xs);
-    text-transform: uppercase;
-    letter-spacing: 0.05em;
+  }
+
+  .tasks-table .task-row > td.secondary-cell > .cell-value {
+    flex: 1 1 auto;
+    min-width: 0;
   }
 
   .tasks-table .task-row > td.secondary-cell.is-empty {
