@@ -70,3 +70,10 @@ export function visiblePersonalApps(username, role) {
   if (!username) return [];
   return PERSONAL_APPS.filter((app) => app.owner === username);
 }
+
+// Whether this identity may open one personal app: the hub's own rule, so a
+// page and its card never disagree (system_3 #12886). Like the filter above it
+// is not access control; a page with a server surface is guarded there.
+export function ownsPersonalApp(route, username, role) {
+  return visiblePersonalApps(username, role).some((app) => app.route === route);
+}
