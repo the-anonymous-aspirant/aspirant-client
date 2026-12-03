@@ -4,7 +4,7 @@
       <h2 class="page-subtitle" data-test="application-subtitle">Alpha: a proof-of-concept tracker of emotion.</h2>
     </ApplicationHeader>
     <p>
-      <i>Your results are stored as json in your browsers storage and is never sent anywhere</i>
+      <i>Your results are stored as JSON in your browser's storage and are never sent anywhere.</i>
     </p>
     <!-- Each member switches a named panel below, so the strip declares
          as="tabs" (§3.89 Q1) and the panels carry role="tabpanel" + the ids

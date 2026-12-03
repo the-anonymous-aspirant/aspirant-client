@@ -21,7 +21,7 @@
         <AspTextarea
           id="qr-input"
           :model-value="inputText"
-          placeholder="https://example.com or any text..."
+          placeholder="A link or any text"
           :rows="3"
           :max-rows="10"
           maxlength="900"

@@ -26,8 +26,9 @@ test.beforeEach(async ({ page }) => {
  * port. Each holds for a recorded reason, and each guard exists so a later
  * reflexive port reds a test instead of silently degrading the surface:
  *
- *   H1  GameTimeline.vue `.history-tabs` (x2) — members carry <img> icons and a
- *       live count; `opt.icon` is text-only, so the image cannot ride. #4450.
+ *   H1  (ported by system_3 #12885, design ack c82681) GameTimeline.vue
+ *       `.history-tabs` (x2) are now AspSegmented as="tabs", text only: the
+ *       label names the mode, so the <img> it dropped only repeated it.
  *   H2  GameWordWeaver.vue `.language-selector` — members carry :title (the full
  *       language name) and :disabled; `disabled` rides, the title has no seam.
  *       Also #4450.
@@ -285,20 +286,22 @@ test.describe('#4446 /games/easter-hunt — tab strip', () => {
 // ------------------------------------------------------------------ held ----
 
 test.describe('#4446 strips held out of the port, and why', () => {
-  test('H1 GameTimeline history tabs stay native, with their <img> icons and live counts', async ({ page }) => {
+  test('H1 GameTimeline\'s two mode strips are the house tab, text only (#12885)', async ({ page }) => {
     await page.goto('/quizzes/timeline-tech');
     await dismissMobileSidebarIfPresent(page);
     await expect(page.locator('.mode-selector')).toBeVisible();
 
-    // Held for #4450: AspSegmented interpolates opt.icon as TEXT, so these
-    // <img> icons cannot ride an option. Porting would mean degrading them to
-    // emoji, which is a downgrade of the view, not a migration.
-    const strip = page.locator('.leaderboard-section .history-tabs');
-    await expect(strip, 'the leaderboard strip is still native').toBeVisible();
-    await expect(strip.locator('button.tab-btn')).toHaveCount(2);
-    await expect(strip.locator('.segmented__item'), 'not ported while #4450 is open').toHaveCount(0);
-    await expect(page.locator('.leaderboard-section .history-tabs button').first())
-      .toContainText('Sequencing');
+    // The Leaderboard strip always draws; Your Progress only once a game is
+    // saved, so it is not on this page.
+    const strip = page.locator('[data-test="timeline-leaderboard-tabs"]');
+    await expect(strip).toHaveAttribute('role', 'tablist');
+    await expect(strip.getByRole('tab')).toHaveText(['Sequencing', 'Precision']);
+    await expect(strip.locator('img')).toHaveCount(0);
+    await expect(page.locator('.leaderboard-section button.tab-btn')).toHaveCount(0);
+
+    // One choice of mode for the page: the strip switches it.
+    await strip.getByRole('tab', { name: 'Precision' }).click();
+    await expect(strip.getByRole('tab', { name: 'Precision' })).toHaveAttribute('aria-selected', 'true');
   });
 
   test('H2 the WordWeaver language selector stays native, keeping its per-member title', async ({ page }) => {

@@ -1,6 +1,9 @@
 <template>
   <div class="flappy-duo-container">
-    <ApplicationHeader title="Flappy Duo" back-to="/applications/games" back-label="Game Center" />
+    <ApplicationHeader title="Flappy Duo" back-to="/applications/games" back-label="Game Center">
+      <!-- The hub card's own description, written once (system_3 #12885, design ack c82681). -->
+      <h2 class="page-subtitle" data-test="application-subtitle">Control two birds in a cooperative challenge</h2>
+    </ApplicationHeader>
     <div class="game-instructions" v-if="!isPlaying && !gameOver">
       <!-- Each line names its bird by colour, with a swatch of it, so "which
            bird is mine?" is answered before the game starts (system_3
@@ -740,8 +743,10 @@
     text-align: center;
     width: 100%;
     max-width: 1300px;
-    margin: 0 auto;
-    padding: var(--space-lg);
+    /* No padding above or beside the page: the app's own gutter places the
+       header, as on every other application page (system_3 #12885). */
+    margin: 0;
+    padding: 0 0 var(--space-lg);
     box-sizing: border-box;
   }
 
@@ -1043,14 +1048,14 @@
   @media (max-width: 1300px) {
     .flappy-duo-container {
       max-width: 100%;
-      padding: var(--space-sm);
+      padding: 0 0 var(--space-sm);
     }
   }
 
   /* Mobile */
   @media (max-width: 768px) {
     .flappy-duo-container {
-      padding: var(--space-2xs);
+      padding: 0 0 var(--space-2xs);
       display: flex;
       flex-direction: column;
       align-items: center;
@@ -1128,9 +1133,6 @@
       height: 60vh;
     }
 
-    .flappy-duo-container {
-      padding-top: var(--space-2xs);
-    }
   }
 
   /* Very small screens */

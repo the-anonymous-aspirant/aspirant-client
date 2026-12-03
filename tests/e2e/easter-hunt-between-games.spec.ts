@@ -100,7 +100,7 @@ for (const width of [390, 1440]) {
         const loadsBefore = loads;
         await page.clock.fastForward(11_000);
         await expect(page.locator('[data-test="hunt-idle"]')).toHaveCount(0);
-        await expect(page.locator('.page-subtitle')).toContainText('remaining');
+        await expect(page.locator('[data-test="hunt-time-left"]')).toContainText('remaining');
         await page.getByRole('tab', { name: 'Game', exact: true }).click();
         await expect(page.locator('#eh-panel-game canvas')).toBeVisible();
         expect(loads, 'the board came without a reload').toBe(loadsBefore);
@@ -115,7 +115,7 @@ for (const width of [390, 1440]) {
         await expect(page.locator('[data-test="hunt-idle"]')).toHaveCount(0);
         await err.getByRole('button', { name: 'Try again' }).click();
         await expect(err).toHaveCount(0);
-        await expect(page.locator('.page-subtitle')).toContainText('remaining');
+        await expect(page.locator('[data-test="hunt-time-left"]')).toContainText('remaining');
         expect(await noSideways(page)).toBeLessThanOrEqual(0);
       });
 

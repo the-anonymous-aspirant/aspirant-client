@@ -19,14 +19,14 @@ const PAGES: Page_[] = [
   { path: '/applications/qr-generator', title: 'QR Generator', back: 'Applications', backTo: '/applications' },
   { path: '/applications/emotional-excellence', title: 'Emotional Excellence', back: 'Applications', backTo: '/applications', subtitle: 'Alpha: a proof-of-concept tracker of emotion.' },
   { path: '/applications/constellations', title: 'Constellations', back: 'Applications', backTo: '/applications' },
-  { path: '/quizzes/rbguesser', title: 'RGB Guesser', back: 'Quiz Center', backTo: '/applications/quizzes' },
-  { path: '/quizzes/sql', title: 'Personality Test: SQL', back: 'Quiz Center', backTo: '/applications/quizzes' },
+  { path: '/quizzes/rbguesser', title: 'RGB Guesser', back: 'Quiz Center', backTo: '/applications/quizzes', subtitle: 'Test your color perception skills' },
+  { path: '/quizzes/sql', title: 'Personality Test: SQL', back: 'Quiz Center', backTo: '/applications/quizzes', subtitle: 'Find out which SQL predicate you are' },
   { path: '/quizzes/timeline-tech', title: 'Innovation Quiz', back: 'Quiz Center', backTo: '/applications/quizzes', subtitle: 'Put inventions in order, or guess the year each was made.' },
   { path: '/quizzes/timeline-people', title: 'People Quiz', back: 'Quiz Center', backTo: '/applications/quizzes', subtitle: 'Put historical figures in order, or guess the year each one belongs to.' },
   { path: '/quizzes/timeline-conflicts', title: 'Conflict Quiz', back: 'Quiz Center', backTo: '/applications/quizzes', subtitle: 'Put historical conflicts in order, or guess the year each one began.' },
-  { path: '/games/wordweaver', title: 'WordWeaver', back: 'Game Center', backTo: '/applications/games' },
-  { path: '/games/flappyduo', title: 'Flappy Duo', back: 'Game Center', backTo: '/applications/games' },
-  { path: '/games/easter-hunt', title: 'Easter Egg Hunt', back: 'Game Center', backTo: '/applications/games', member: true },
+  { path: '/games/wordweaver', title: 'WordWeaver', back: 'Game Center', backTo: '/applications/games', subtitle: 'Weave words as tetris blocks fall' },
+  { path: '/games/flappyduo', title: 'Flappy Duo', back: 'Game Center', backTo: '/applications/games', subtitle: 'Control two birds in a cooperative challenge' },
+  { path: '/games/easter-hunt', title: 'Easter Egg Hunt', back: 'Game Center', backTo: '/applications/games', member: true, subtitle: 'Reveal squares to find hidden eggs' },
 ];
 
 async function open(page: Page, p: Page_, theme: 'light' | 'dark' = 'light') {

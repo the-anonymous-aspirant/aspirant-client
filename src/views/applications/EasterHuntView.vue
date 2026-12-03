@@ -1,6 +1,9 @@
 <template>
   <div class="easter-hunt">
-    <ApplicationHeader title="Easter Egg Hunt" back-to="/applications/games" back-label="Game Center" />
+    <ApplicationHeader title="Easter Egg Hunt" back-to="/applications/games" back-label="Game Center">
+      <!-- The hub card's own description, written once (system_3 #12885, design ack c82681). -->
+      <h2 class="page-subtitle" data-test="application-subtitle">Reveal squares to find hidden eggs</h2>
+    </ApplicationHeader>
     <!-- Tabs, directly under the title (system_3 #12881, UX walk AG-1): the
          page's own views head it, above the status line and any admin form.
          Both members switch a named panel below, so the strip declares
@@ -16,7 +19,7 @@
       />
     </div>
 
-    <h2 class="page-subtitle" v-if="gameState && !isLocked">
+    <h2 class="page-subtitle" data-test="hunt-time-left" v-if="gameState && !isLocked">
       {{ timeLeftText }}
     </h2>
     <h2 class="page-subtitle ended" v-else-if="gameState && isLocked">
@@ -727,13 +730,13 @@ export default {
 /* ================================================
    Layout — matches GameWordWeaver / GameFlappyDuo
    ================================================ */
+/* No margin above and no padding beside: the app's own gutter places the
+   header, as on every other application page (system_3 #12885). */
 .easter-hunt {
   text-align: center;
-  margin-top: var(--space-lg);
   display: flex;
   flex-direction: column;
   align-items: center;
-  padding: 0 var(--space-sm);
 }
 
 .page-subtitle {
