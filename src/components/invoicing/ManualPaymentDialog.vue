@@ -1,6 +1,8 @@
 <template>
   <!-- Every exit asks first when something is unsent (system_3 #11632). -->
-  <AspModal :open="open" :title="title" size="md" @update:open="onOpenChange">
+  <!-- "Enter payment by hand" opens in the date, its first field; "Edit
+       payment" opens on its panel, to read first (system_3 #12303 ruling 1). -->
+  <AspModal :open="open" :title="title" :initial-focus="editing ? null : '[data-test=manual-date]'" size="md" @update:open="onOpenChange">
     <form class="manual-form" data-test="manual-form" :inert="unsentAsking || undefined" @submit.prevent="save">
       <template v-if="!editing">
         <p class="manual-form__lead">

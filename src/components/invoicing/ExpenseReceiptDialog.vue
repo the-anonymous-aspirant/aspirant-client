@@ -35,6 +35,7 @@
             size="sm"
             type="button"
             :loading="attaching"
+            ref="attachButton"
             data-test="receipt-attach"
             @click="$refs.fileInput.click()"
           >
@@ -56,6 +57,7 @@
             size="sm"
             type="button"
             :loading="removing"
+            ref="removeButton"
             data-test="receipt-remove"
             @click="remove"
           >
@@ -78,6 +80,7 @@
   import { AspButton, AspModal } from '@aspirant/design-system';
   import ModalActions from './ModalActions.vue';
   import { unsentGuard } from './unsentGuard.js';
+  import { focusAfterRefusal, focusIfDropped } from './refusalFocus.js';
   import { deleteExpenseReceipt, downloadBlob, errorOf, expenseReceiptUrl, getExpenseReceiptBlob, uploadExpenseReceipt } from './api.js';
   import { refusalOf } from './refusals.js';
 
@@ -175,6 +178,11 @@
           this.errorMsg = refusalOf(errorOf(err), { form: 'receipt' }).text;
         } finally {
           this.attaching = false;
+          // An act inside the dialog keeps focus in it (system_3 #12303
+          // ruling 4): the reload unmounts the buttons, and the browser
+          // drops focus to the page. It goes to the same button, which now
+          // reads "Replace receipt" (or still "Attach receipt" on a refusal).
+          focusAfterRefusal(this, 'attachButton');
         }
       },
       async remove() {
@@ -189,8 +197,12 @@
           this.$emit('changed');
           this.state = 'none';
           this.clearPreview();
+          // "Remove" is gone with the receipt; focus goes to "Attach
+          // receipt" (system_3 #12303 ruling 4).
+          focusAfterRefusal(this, 'attachButton');
         } catch (err) {
           this.errorMsg = refusalOf(errorOf(err), { form: 'receipt' }).text;
+          focusIfDropped(this, ['removeButton', 'attachButton']);
         } finally {
           this.removing = false;
           this.confirmingRemove = false;

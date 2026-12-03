@@ -219,6 +219,7 @@
           :disabled="clients.length === 0"
           :loading="csvDownloading"
           aria-describedby="clients-csv-scope"
+          ref="csvButton"
           data-test="export-clients-csv"
           @click="downloadClientsCsv"
         >
@@ -231,7 +232,15 @@
 
     <!-- Every exit asks first when something is unsent (system_3 #11669,
          §3.166; A1's guard, unsentGuard.js). -->
-    <AspModal :open="editorOpen" :title="editing ? 'Edit client' : 'Add client'" size="md" @update:open="onEditorOpenChange">
+    <!-- Add client opens in Name, the field ze opened it to type in; Edit
+         client opens on its panel, to read first (system_3 #12303 ruling 1). -->
+    <AspModal
+      :open="editorOpen"
+      :title="editing ? 'Edit client' : 'Add client'"
+      :initial-focus="editing ? null : '[data-test=client-name-input]'"
+      size="md"
+      @update:open="onEditorOpenChange"
+    >
       <form class="client-form" data-test="client-form" :inert="unsentAsking || undefined" @submit.prevent="save">
         <!-- When ze added the client and when it was updated, as days in zir
              calendar (operator c61587, design_agent c62046). -->
@@ -364,7 +373,7 @@
   import { groupByLetter, letterKey } from './listGroups.js';
   import { nameContains } from './payerMatch.js';
   import { loadDismissed, pairKey, reviewOf, reviewSentences, saveDismissed } from './clientReview.js';
-  import { focusAfterRefusal } from './refusalFocus.js';
+  import { focusAfterRefusal, focusIfDropped } from './refusalFocus.js';
   import { refusalOf } from './refusals.js';
   import { clientsCsvUrl, createClient, downloadBlob, errorOf, formatBerlinDay, formatDay, formatMoney, groupIban, listInvoices, listPayerCandidates, mailtoHref, payersSavedLine, safeSocialUrl, socialHandle, updateClient, writtenDay } from './api.js';
 
@@ -751,6 +760,8 @@
           });
         } finally {
           this.csvDownloading = false;
+          // A download keeps focus on its button (system_3 #12303 ruling 6).
+          focusIfDropped(this, 'csvButton');
         }
       },
       startAdd() {

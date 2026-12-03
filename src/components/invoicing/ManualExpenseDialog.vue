@@ -1,5 +1,7 @@
 <template>
-  <AspModal :open="open" :title="title" size="md" @update:open="onOpenChange">
+  <!-- "Enter expense by hand" opens in the date, its first field; "Edit
+       expense" opens on its panel, to read first (system_3 #12303 ruling 1). -->
+  <AspModal :open="open" :title="title" :initial-focus="editing ? null : '[data-test=expense-date]'" size="md" @update:open="onOpenChange">
     <!-- While the footer asks before discarding (system_3 #11632), the form
          stays in view and cannot be changed. -->
     <form class="manual-form" data-test="expense-form" :inert="unsentAsking || undefined" @submit.prevent="save">
