@@ -1019,10 +1019,14 @@ test.describe('#10634 N26 import — removed and deleted rows are named and coun
     await expect(page.locator('[data-test="removed-view"] [data-test="removed-expense-row"]')).toHaveCount(1);
     await expect(page.locator('[data-test="n26-summary-expenses-deleted"]')).toHaveText('1 deleted earlier');
     await expectSummaryAddsUp(page);
-    // Restoring the last removed expense closes the view, whichever kind it
-    // was opened for (system_3 #12289 ruling 4).
+    // Restoring the last removed expense leaves its line, and the view stays
+    // until Back, whichever kind it was opened for (system_3 #12289 ruling 4,
+    // as #12301 amends it: design c83261 point 2).
     await page.locator('[data-test="removed-view"] [data-test="removed-select"]').click();
     await page.locator('[data-test="removed-restore"]').click();
+    await expect(page.locator('[data-test="removed-view"] [data-test="removed-line"]')).toHaveCount(1);
+    await expect(page.locator('[data-test="removed-view"] [data-test="removed-expense-row"]')).toHaveCount(0);
+    await page.locator('[data-test="removed-back"]').click();
     await expect(page.locator('[data-test="removed-view"]')).toHaveCount(0);
   });
 
