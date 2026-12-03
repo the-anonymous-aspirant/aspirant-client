@@ -733,7 +733,10 @@
   }
 
   .flappy-duo-container {
-    font-family: 'Press Start 2P', 'Courier New', monospace;
+    /* The design system's face, like the other games (system_3 #12883, UX walk
+       AG-3; D10). "Press Start 2P" was never loaded, so every word fell back to
+       the device's own monospace. */
+    font-family: var(--font-family-base);
     text-align: center;
     width: 100%;
     max-width: 1300px;
@@ -859,7 +862,7 @@
   .time-counter {
     color: var(--text-on-dark);
     text-shadow: 2px 2px 0 #000;
-    font-family: 'Press Start 2P', 'Courier New', monospace;
+    font-family: var(--font-family-base);
   }
 
   .high-scores-panel {
@@ -904,7 +907,7 @@
     display: flex;
     justify-content: space-between;
     margin-bottom: var(--space-2xs);
-    font-family: 'Press Start 2P', 'Courier New', monospace;
+    font-family: var(--font-family-base);
     font-size: var(--text-sm);
   }
 
@@ -962,7 +965,7 @@
     border: 1px solid var(--border-subtle);
     border-radius: 4px;
     padding: 2px 6px;
-    font-family: monospace;
+    font-family: var(--font-family-mono);
   }
 
   /* Layout only — visuals now come from AspButton (variant="primary"). */
