@@ -202,6 +202,61 @@ test('Retry re-reads every section, and the banner clears once they answer', asy
   await expect(page.getByText('COMMAND <op> <table>')).toBeVisible();
 });
 
+// system_3 #13104: the 390 case above draws no Tasks table, so a table wider
+// than its card went unseen. The page scrolled sideways (452px) and the row's
+// actions sat past the card's right edge. Here full task rows are drawn: a long
+// title, a label, a due date.
+const FULL_TASKS = {
+  items: [
+    {
+      id: 7, title: 'Call the plumber about the kitchen sink before the weekend', status: 'in_progress',
+      priority: 'medium', label: 'household', due_date: '2026-12-05T00:00:00Z', created_at: '2026-12-01T09:30:00Z',
+      description: 'The trap under the sink drips.',
+    },
+    { id: 8, title: 'buy milk', status: 'closed', priority: 'low', label: null, due_date: null, created_at: '2026-12-01T10:00:00Z' },
+  ],
+  total: 2,
+};
+
+for (const theme of ['light', 'dark'] as const) {
+  test(`task rows at 390: no sideways scroll, every row action inside the card (${theme})`, async ({ page }) => {
+    await page.addInitScript((t) => localStorage.setItem('theme', t), theme);
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.route(/\/api\//, (route) => route.fulfill({ status: 404, contentType: 'application/json', body: '{"error":{"code":"not_found","message":"not stubbed"}}' }));
+    await page.route(/\/api\/voice-messages$/, ok(MESSAGES));
+    await page.route(/\/api\/commander\/tasks/, ok(FULL_TASKS));
+    await page.route(/\/api\/commander\/notes/, ok(NOTES));
+    await page.route(/\/api\/commander\/vocabulary/, ok(VOCABULARY));
+    await seedAdminSession(page);
+    await page.goto('/admin/voice-commander');
+    await dismissMobileSidebarIfPresent(page);
+
+    const card = page.locator('[data-test="tasks-card"]');
+    const row = card.locator('.task-row').first();
+    await expect(row).toContainText('Call the plumber');
+    expect(await noSideways(page)).toBeLessThanOrEqual(0);
+
+    const cardBox = (await card.boundingBox())!;
+    const buttons = card.locator('.actions-cell').getByRole('button');
+    await expect(buttons).toHaveCount(4); // close + delete, reopen + delete
+    for (const button of await buttons.all()) {
+      const label = await button.getAttribute('aria-label');
+      const box = (await button.boundingBox())!;
+      expect(box.x, `${label}: left edge`).toBeGreaterThanOrEqual(cardBox.x);
+      expect(box.x + box.width, `${label}: right edge`).toBeLessThanOrEqual(cardBox.x + cardBox.width);
+    }
+
+    // The narrow layout keeps what the row says: status, priority, label and
+    // the due date are on screen, and the row still opens its detail.
+    for (const text of ['in progress', 'medium', 'household']) {
+      await expect(row.getByText(text, { exact: true }), text).toBeVisible();
+    }
+    await row.locator('.title-cell').click();
+    await expect(card.locator('.detail-row')).toContainText('The trap under the sink drips.');
+    expect(await noSideways(page)).toBeLessThanOrEqual(0);
+  });
+}
+
 test('every read answers: no banner, every card drawn, nothing held back', async ({ page }) => {
   await open(page, {});
   await expect(page.locator('[data-test="service-banner"]')).toHaveCount(0);
