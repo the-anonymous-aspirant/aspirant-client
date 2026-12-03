@@ -65,6 +65,12 @@ async function mock(page: Page, fake: Fake): Promise<void> {
     if (path === '/invoicing/payers' && method === 'POST') {
       if (fake.addFailure) return json(route, fake.addFailure.status, fake.addFailure.body);
       const rows: Json[] = JSON.parse(body).payers;
+      // The server's limit on a new client's name (aspirant-server
+      // maxManualSenderRunes), counted in characters (system_3 #12304).
+      const long = rows.findIndex((r) => [...String(r.new_client_name || '')].length > 200);
+      if (long >= 0) {
+        return json(route, 400, { error: { code: 'too_long', field: 'new_client_name', limit: 200, item: long + 1, message: `payers[${long}].new_client_name must be one line of at most 200 characters with at least one letter or digit` } });
+      }
       let added = 0;
       for (const r of rows) {
         if (r.new_client_name) fake.clients.push({ id: 100 + fake.clients.length, name: r.new_client_name, paypal_email: '' });
@@ -619,4 +625,27 @@ test.describe('#12287 the Add payers tick area on a phone', () => {
       expect(area.x + area.width).toBeLessThanOrEqual(body!.x);
     });
   }
+});
+
+// system_3 #12304 ruling 2: "Client name" takes no maxlength, so a paste
+// stays whole; the server's refusal is the limit, said above the buttons as
+// every refusal of this dialog is (#12298 ruling 2).
+test('#12304 a 255-character paste into Client name stays whole, and Save prints the limit', async ({ page }) => {
+  const fake = newFake();
+  await open(page, fake);
+  await openFromImport(page);
+  await check(page, 0).check();
+  const name0 = rows(page).nth(0).locator('[data-test="payers-row-name"]');
+  await expect(name0).not.toHaveAttribute('maxlength', /.*/);
+  await name0.fill('');
+  await name0.focus();
+  const long = 'Luca Beispiel Atelier für Bühnenbild und Ausstattung '.repeat(5).slice(0, 255);
+  await page.keyboard.insertText(long);
+  await expect(name0).toHaveValue(long);
+
+  await save(page).click();
+  await expect(page.locator('[data-test="payers-error"]')).toContainText('Keep the name to one line of at most 200 characters.');
+  await expect(name0).toHaveValue(long);
+  await expect(page.locator('[data-test="payers-dialog"]')).toBeVisible();
+  expect(fake.clients).toHaveLength(1);
 });

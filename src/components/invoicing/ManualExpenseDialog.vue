@@ -213,6 +213,7 @@
   } from './api.js';
   import { focusAfterRefusal } from './refusalFocus.js';
   import { ownEntry, refusalOf } from './refusals.js';
+  import { pickRefusal } from './pickedFile.js';
 
   const noFieldErrors = () => ({ paid_on: '', amount: '', payee: '', reference: '', note: '' });
 
@@ -228,25 +229,9 @@
   // A refusal at the server's category field is said there, whatever its code
   // (system_3 #12300: too_long and hidden_characters too).
 
-  // A receipt picked on a new entry is checked at the pick, from the file
-  // itself, so a refusal comes before the expense is created (system_3
-  // #11510). The limit and the three sentences are the server's
-  // (aspirant-server invoicing_expense_receipt.go), and like the server this
-  // goes by the first bytes, never by the name or the type the browser
-  // reports. The server still has the last word at upload.
-  const RECEIPT_MAX_BYTES = 5 * 1024 * 1024;
-  const RECEIPT_SIGNATURES = [
-    [0x25, 0x50, 0x44, 0x46, 0x2d], // %PDF-
-    [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a], // PNG
-    [0xff, 0xd8, 0xff], // JPEG
-  ];
-  async function receiptRefusal(file) {
-    if (file.size > RECEIPT_MAX_BYTES) return 'The receipt is larger than 5 MB.';
-    if (file.size === 0) return 'The receipt is empty.';
-    const head = new Uint8Array(await file.slice(0, 8).arrayBuffer());
-    const known = RECEIPT_SIGNATURES.some((sig) => sig.every((byte, i) => head[i] === byte));
-    return known ? '' : 'The receipt must be a PDF, JPEG or PNG file.';
-  }
+  // A receipt picked on a new entry is checked at the pick, so a refusal
+  // comes before the expense is created (system_3 #11510). The check is
+  // shared with the Receipt dialog and the issuer's logo (#12304).
 
   const blankForm = () => ({ paid_on: '', amount: '', payee: '', category: 'other', reference: '', note: '' });
 
@@ -617,7 +602,7 @@
         // Cleared so picking the same file again still fires `change`.
         event.target.value = '';
         if (!file) return;
-        const refusal = await receiptRefusal(file);
+        const refusal = await pickRefusal(file, 'receipt');
         // A refused pick leaves the form as it was, an earlier pick included.
         if (refusal) {
           this.receiptError = refusal;

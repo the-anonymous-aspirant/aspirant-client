@@ -140,10 +140,14 @@
               <LineDescriptionInput v-model="line.description" :label="captioned(i) ? 'Description' : ''" :label-hint="captioned(i) ? hints.description : null" :aria-label="`Description, line ${i + 1}`" />
               <p v-if="needed.lines[i].description" class="needed" data-test="draft-needed-description">Needed to issue: say what the work was.</p>
             </div>
+            <!-- Quantity and Unit price ask for the number keyboard, as the
+                 payment and expense dialogs' Amount does (system_3 #12304
+                 ruling 1). -->
             <div class="line__num" :data-needed="needed.lines[i].quantity ? '' : undefined">
               <AspInput
                 :ref="`line-${line.key}-quantity`"
                 v-model="line.quantity"
+                inputmode="decimal"
                 :label="captioned(i) ? 'Quantity' : ''"
                 :aria-label="`Quantity, line ${i + 1}`"
                 :error="lineRefused(line, 'quantity')"
@@ -154,6 +158,7 @@
               <AspInput
                 :ref="`line-${line.key}-price`"
                 v-model="line.price"
+                inputmode="decimal"
                 :label="captioned(i) ? priceLabel : ''"
                 :label-hint="captioned(i) ? priceHint : null"
                 :aria-label="`Unit price, line ${i + 1}`"

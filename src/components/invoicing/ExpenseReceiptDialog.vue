@@ -80,6 +80,7 @@
   import { unsentGuard } from './unsentGuard.js';
   import { deleteExpenseReceipt, downloadBlob, errorOf, expenseReceiptUrl, getExpenseReceiptBlob, uploadExpenseReceipt } from './api.js';
   import { refusalOf } from './refusals.js';
+  import { pickRefusal } from './pickedFile.js';
 
   // Only these exact types are ever previewed, and the blob is rebuilt with
   // that type (security review c65957 on #10623): a blob: document runs in
@@ -165,6 +166,14 @@
         const file = event.target.files && event.target.files[0];
         event.target.value = '';
         if (!file) return;
+        // Checked at the pick, as the expense dialog checks its receipt, so a
+        // wrong or oversized file is refused here with its own line, not sent
+        // (system_3 #12304 ruling 4). The receipt on file stays as it was.
+        const refusal = await pickRefusal(file, 'receipt');
+        if (refusal) {
+          this.errorMsg = refusal;
+          return;
+        }
         this.attaching = true;
         this.errorMsg = '';
         try {

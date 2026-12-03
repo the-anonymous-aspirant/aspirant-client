@@ -33,7 +33,6 @@
                 label="Client name"
                 placeholder="Choose or type a name"
                 :options="optionsFor(stateOf(row).name)"
-                maxlength="200"
                 data-test="payers-row-name"
                 @update:model-value="setState(row, { name: $event, resolvedAsNew: false, second: false })"
               >

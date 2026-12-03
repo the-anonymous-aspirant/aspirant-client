@@ -134,9 +134,18 @@ function closenessRank(typed, name) {
 // (§3.142 Decision 3): empty, the same as a client (nothing to ask), close to
 // one or more (at most 3, closest first), or new. `clients` is the book as
 // loaded ([{ id, name }, ...]).
+// The server's limit on a payer's or a new client's name (aspirant-server
+// maxManualSenderRunes). The fields no longer cut a paste at it (system_3
+// #12304 ruling 2), so the matcher keeps the bound the cut used to give
+// (security review on #10549, c65494): a name past it is new to every client
+// and is never compared, so a pasted multi-kilobyte string runs no edit
+// distance against the book on each keystroke. Save's refusal says why.
+export const PAYER_NAME_MAX = 200;
+
 export function matchPayer(typed, clients) {
   const name = (typed || '').trim();
   if (!name) return { state: 'empty' };
+  if ([...name].length > PAYER_NAME_MAX) return { state: 'new' };
   const same = clients.find((c) => namesAreSame(c.name, name));
   if (same) return { state: 'same', client: same };
   const close = clients

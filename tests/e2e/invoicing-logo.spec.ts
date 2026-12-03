@@ -225,15 +225,17 @@ test.describe('#9858 Invoices: the issuer logo in the profile editor', () => {
   });
 
   test("a refused logo saves nothing and keeps the dialog as it was", async ({ page }) => {
-    const fake = newFake({ refuseUpload: 'unsupported_type' });
+    const fake = newFake({ refuseUpload: 'unreadable_image' });
     await mockInvoicing(page, fake);
     await seedTrustedSessionAs(page, 'vinoly');
     await openEditor(page);
 
     await form(page).getByLabel(/^Steuernummer \(Tax number\)/).fill('98/765/43210');
-    await chooseLogo(page, Buffer.from('GIF89a not a png'), 'logo.png');
+    // A PNG by its first bytes that does not decode: it passes the check at
+    // the pick (#12304), so the server's refusal at Save is what speaks.
+    await chooseLogo(page, Buffer.concat([blackPng(4, 4).subarray(0, 8), Buffer.from('not the rest of a png')]), 'logo.png');
     await save(page);
-    await expect(page.locator('[data-test="profile-logo-error"]')).toHaveText('The logo must be a PNG or JPEG image.');
+    await expect(page.locator('[data-test="profile-logo-error"]')).toHaveText('The logo could not be read. Save it again as PNG or JPEG and choose that file.');
     await expect(form(page)).toBeVisible();
     await expect(form(page).getByLabel(/^Steuernummer \(Tax number\)/)).toHaveValue('98/765/43210');
     expect(fake.profilePuts).toBe(0);
@@ -320,5 +322,68 @@ test.describe('#9993 Invoices: the issuer phone in the profile editor', () => {
     await save(page);
     await expect(form(page)).toBeHidden();
     expect(fake.lastPut?.phone).toBe('');
+  });
+});
+
+// system_3 #12304 ruling 3: a logo is checked when it is picked, as a
+// receipt is, by its first bytes and its size, before it is staged. A refused
+// pick leaves the form as it was, an earlier pick included, and says why under
+// the logo's buttons. The server's own check at Save stays.
+test.describe('#12304 a logo is checked when it is picked', () => {
+  const MAX = 5 * 1024 * 1024;
+  const withPngHead = (size: number) => { const b = Buffer.alloc(size); blackPng(4, 4).copy(b, 0, 0, 8); return b; };
+  const logoError = (page: Page) => page.locator('[data-test="profile-logo-error"]');
+
+  test('each of the three wrong files is refused at the pick; the set logo, its preview and buttons stay', async ({ page }) => {
+    const fake = newFake({ hasLogo: true, logo: blackPng(60, 30) });
+    await mockInvoicing(page, fake);
+    await seedTrustedSessionAs(page, 'vinoly');
+    await openEditor(page);
+    await expectPreview(page, 60);
+
+    // By the bytes, not the name: a text file called logo.png.
+    await chooseLogo(page, Buffer.from('just some text'), 'logo.png');
+    await expect(logoError(page)).toHaveText('The logo must be a PNG or JPEG image.');
+    await expect(logoError(page)).toHaveAttribute('role', 'alert');
+    await expectPreview(page, 60);
+    await expect(page.locator('[data-test="profile-logo-upload"]')).toHaveText('Replace logo');
+    await expect(page.locator('[data-test="profile-logo-remove"]')).toBeVisible();
+
+    await chooseLogo(page, Buffer.alloc(0), 'leer.png');
+    await expect(logoError(page)).toHaveText('The logo is empty.');
+    await expectPreview(page, 60);
+
+    await chooseLogo(page, withPngHead(MAX + 1), 'gross.png');
+    await expect(logoError(page)).toHaveText('The logo is larger than 5 MB.');
+    await expectPreview(page, 60);
+
+    // Nothing was staged, so Save sends the profile alone.
+    await save(page);
+    await expect(form(page)).toBeHidden();
+    expect(logoRequests(fake, 'PUT')).toHaveLength(0);
+    expect(logoRequests(fake, 'DELETE')).toHaveLength(0);
+  });
+
+  test('a refused pick keeps an earlier pick, and Save sends that one', async ({ page }) => {
+    const fake = newFake();
+    await mockInvoicing(page, fake);
+    await seedTrustedSessionAs(page, 'vinoly');
+    await openEditor(page);
+
+    await chooseLogo(page, blackPng(400, 200), 'Logo novo.png');
+    await expectPreview(page, 400);
+    await chooseLogo(page, Buffer.from('GIF89a not a png'), 'falsch.png');
+    await expect(logoError(page)).toHaveText('The logo must be a PNG or JPEG image.');
+    await expectPreview(page, 400);
+    await expect(page.locator('[data-test="profile-logo-upload"]')).toHaveText('Replace logo');
+
+    // Exactly 5 MB is not refused at the pick; a good pick clears the line.
+    await chooseLogo(page, withPngHead(MAX), 'max.png');
+    await expect(logoError(page)).toHaveCount(0);
+    await chooseLogo(page, blackPng(400, 200), 'Logo novo.png');
+    await save(page);
+    await expect(form(page)).toBeHidden();
+    const [put] = logoRequests(fake, 'PUT');
+    expect(put.body!.toString('latin1')).toContain('filename="Logo novo.png"');
   });
 });

@@ -171,6 +171,7 @@
   import { deleteLogo, errorOf, getLogoBlob, getProfile, saveProfile, uploadLogo } from './api.js';
   import { focusAfterRefusal } from './refusalFocus.js';
   import { refusalOf } from './refusals.js';
+  import { pickRefusal } from './pickedFile.js';
 
   const PARTIAL_SAVE = 'The logo was saved; the profile was not.';
   // The two fields every invoice prints, checked before anything is sent.
@@ -370,10 +371,19 @@
         this.logoSet = set;
         this.$emit('logo-changed', set);
       },
-      onLogoSelected(event) {
+      async onLogoSelected(event) {
         const file = event.target.files && event.target.files[0];
         event.target.value = '';
         if (!file) return;
+        // Checked at the pick, by its first bytes and its size, as a receipt
+        // is (system_3 #12304 ruling 3). A refused pick leaves the preview,
+        // the buttons and any earlier pick as they were, and says why under
+        // the buttons. The server's own check at Save stays.
+        const refusal = await pickRefusal(file, 'logo');
+        if (refusal) {
+          this.logoError = refusal;
+          return;
+        }
         this.logoError = '';
         this.logoStaged = { action: 'upload', file };
         this.setLogoSrc(URL.createObjectURL(file));

@@ -315,12 +315,13 @@
     <AspModal :open="presetDialogOpen" size="sm" title="Save as preset" @update:open="onPresetOpenChange">
       <div :inert="unsentAsking || undefined">
         <!-- A refusal of the name is said at the field; any other above
-             the buttons (system_3 #12298 rulings 1 and 2). -->
+             the buttons (system_3 #12298 rulings 1 and 2). No maxlength: the
+             server's 60-character refusal is the limit, and a paste stays
+             whole (system_3 #12304 ruling 2). -->
         <AspInput
           ref="presetNameInput"
           v-model="presetName"
           label="Name"
-          maxlength="60"
           :error="presetNameError"
           data-test="book-preset-name"
           @keydown.enter.prevent="savePreset"
