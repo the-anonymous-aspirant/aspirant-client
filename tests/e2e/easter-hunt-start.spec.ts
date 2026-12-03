@@ -274,13 +274,17 @@ test.describe('#12811 "Ends at" is the shared date field', () => {
             };
           });
           if (edges.control === null || edges.button === null || Math.abs(edges.control - edges.button) > 1) found.push(`${where}: the button starts at ${edges.button}, the field at ${edges.control}`);
-          if (edges.heading !== 'center') found.push(`${where}: the heading is ${edges.heading}`);
+          // Between hunts the form has no heading of its own: the page's
+          // "Start one:" line leads it (system_3 #12881). A heading, where
+          // there is one, is centred.
+          if (edges.heading !== null && edges.heading !== 'center') found.push(`${where}: the heading is ${edges.heading}`);
           for (const a of edges.lines) if (a !== 'start') found.push(`${where}: a line is ${a}`);
         };
 
         const fake: Fake = { state: null, resets: [] };
         await open(page, fake);
         await read('between hunts', page.locator('[data-test="hunt-start-form"]'));
+        await expect(page.locator('[data-test="hunt-start-form"] h3')).toHaveCount(0);
 
         fake.state = runningUntil('2099-01-01T00:00:00Z');
         await page.reload();
