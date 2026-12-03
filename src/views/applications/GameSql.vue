@@ -436,7 +436,9 @@
       margin: var(--space-md) 0;
     }
 
-    h2 {
+    /* The question and the result, inside the panel; the header's tagline
+       keeps the page's left edge (system_3 #12885). */
+    .quiz-container h2 {
       font-size: var(--text-lg);
       margin-bottom: var(--space-lg);
       text-align: center;
