@@ -67,7 +67,7 @@ for (const theme of ['light', 'dark'] as const) {
       await open(page, { containers: 502, disk: 502 });
 
       const banner = page.locator('[data-test="status-banner-partial"]');
-      // The banner also carries Refresh now (system_3 #11007, beside the
+      // The banner also carries its button now (system_3 #11007, beside the
       // verdict); the wording lives in .status-label alone.
       await expect(banner.locator('.status-label')).toHaveText(
         'Server and database OK. Containers and disk could not be read.'
@@ -170,4 +170,34 @@ test('the database statistics read failed: the Database card says so', async ({ 
   await expect(page.locator('[data-test="status-banner-partial"] .status-label')).toHaveText(
     'Server and database OK. Database statistics could not be read.'
   );
+});
+
+// The partial banner's button re-reads after a failure, so it says "Try
+// again", as every admin card and banner does; "Refresh" is the verdict
+// banner's, where nothing failed (system_3 #12884, design ack c82621). It is
+// busy while the re-read runs (§3.188 Decision 1).
+test('the partial banner says Try again, reads "Trying again…" while it re-reads, and gives way to Refresh', async ({
+  page,
+}) => {
+  const state = await open(page, { containers: 502 });
+  const banner = page.locator('[data-test="status-banner-partial"]');
+  const retry = banner.locator('[data-test="status-banner-partial-retry"]');
+  await expect(retry).toHaveText('Try again');
+  await expect(banner.getByRole('button', { name: 'Refresh' })).toHaveCount(0);
+
+  let release!: () => void;
+  const gate = new Promise<void>((r) => {
+    release = r;
+  });
+  state.containers = 'ok';
+  await page.route(/\/api\/system\/containers$/, async (route) => {
+    await gate;
+    return json(route, 200, CONTAINERS);
+  });
+  await retry.click();
+  await expect(retry).toHaveText('Trying again…');
+  await expect(retry).toBeDisabled();
+  release();
+  await expect(banner).toHaveCount(0);
+  await expect(page.locator('.status-banner.ok').getByRole('button', { name: 'Refresh' })).toBeVisible();
 });

@@ -10,7 +10,7 @@
     <div v-if="serviceUnreachable" class="status-banner degraded" role="alert" data-test="service-banner">
       <span class="status-dot degraded"></span>
       <span class="status-label">{{ serviceBannerMessage }}</span>
-      <AspButton variant="secondary" size="sm" data-test="service-banner-retry" :disabled="retrying" @click="retryAll">{{ retrying ? 'Retrying…' : 'Retry' }}</AspButton>
+      <AspButton variant="secondary" size="sm" data-test="service-banner-retry" :disabled="retrying" @click="retryAll">{{ retrying ? 'Trying again…' : 'Try again' }}</AspButton>
     </div>
 
     <!-- Record Card -->
@@ -453,7 +453,7 @@ export default {
       vocabularyError: null,
       vocabularyUnreachable: false,
       vocabularyLoaded: false,
-      // The banner's Retry while its re-reads are in flight (§3.188 Decision 1).
+      // The banner's Try again while its re-reads are in flight (§3.188 Decision 1).
       retrying: false,
 
       // Timers
@@ -808,8 +808,8 @@ export default {
       this.vocabularyLoading = false;
     },
 
-    // The top banner's one Retry: every read that can be stuck gets another
-    // try (system_3 #11006, UX walk AA4). It reads "Retrying…" and is
+    // The top banner's one Try again: every read that can be stuck gets another
+    // try (system_3 #11006, UX walk AA4). It reads "Trying again…" and is
     // disabled until all four have answered or failed; the banner keeps the
     // name of any read that fails again (§3.188 Decision 1, #12878).
     async retryAll() {
@@ -926,12 +926,21 @@ export default {
 }
 
 .status-label {
-  flex: 1 1 auto;
+  /* A 12rem start, not `auto`: with `auto` the label starts as its whole
+     sentence, which at 390 is wider than the row, so the wrap put the words
+     on a new line and left the dot alone above them (system_3 #12884, UX
+     walk AA-5). The words now wrap beside the dot; the button drops under
+     them when the row is too narrow. */
+  flex: 1 1 12rem;
   min-width: 0;
+  /* The dot and the words share the first line's baseline, so the dot stays
+     on the first line when the words wrap to two or three. */
+  align-self: baseline;
 }
 
 .status-dot {
   flex-shrink: 0;
+  align-self: baseline;
   width: 12px;
   height: 12px;
   border-radius: var(--radius-full);

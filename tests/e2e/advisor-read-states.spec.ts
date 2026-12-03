@@ -10,7 +10,7 @@ import { dismissMobileSidebarIfPresent } from './helpers/mockBackend';
  *
  *  UX walk AA-2 (system_3 #12878): with the service not answering (no reply,
  *  or a 5xx) the question box, Send and the whole Upload form stayed live.
- *  That state is now one banner with Retry, no card that needs the service,
+ *  That state is now one banner with Try again, no card that needs the service,
  *  and every control held back with its reason. A 4xx is not "down" and keeps
  *  its card's own line, which the #11005 cases below now use. */
 
@@ -103,10 +103,10 @@ test.describe('#11005 a failed documents read is not an empty list', () => {
 test.describe('#12878 the advisor not answering holds back what needs it', () => {
   const banner = (page: Page) => page.locator('[data-test="advisor-service-banner"]');
 
-  test('both reads 502: one banner with Retry, no card that needs the service, every control held back', async ({ page }) => {
+  test('both reads 502: one banner with Try again, no card that needs the service, every control held back', async ({ page }) => {
     await open(page, [{ status: 502 }], { status: 502, body: {} });
     await expect(banner(page).locator('.status-label')).toHaveText('The advisor service is not responding.');
-    await expect(banner(page).getByRole('button', { name: 'Retry' })).toBeVisible();
+    await expect(banner(page).getByRole('button', { name: 'Try again' })).toBeVisible();
 
     await expect(page.locator('[data-test="advisor-sources-card"]')).toHaveCount(0);
     await expect(page.locator('[data-test="advisor-docs-section"]')).toHaveCount(0);
@@ -143,9 +143,9 @@ test.describe('#12878 the advisor not answering holds back what needs it', () =>
 
   // D13: nothing the operator entered is lost. The page is up, a refused
   // documents read shows its card's line, the operator fills both forms, then
-  // that card's Try again finds the service down, and the banner's Retry finds
+  // that card's Try again finds the service down, and the banner's Try again finds
   // it back.
-  test('a typed question, the chosen file, Domain and Access survive a down-and-Retry cycle', async ({ page }) => {
+  test('a typed question, the chosen file, Domain and Access survive a down-and-try-again cycle', async ({ page }) => {
     await open(page, [{ status: 403, body: { detail: 'not allowed' } }]);
     const box = page.locator('.chat-input textarea');
     const chosen = page.locator('[data-test="advisor-chosen-files"]');
@@ -178,7 +178,7 @@ test.describe('#12878 the advisor not answering holds back what needs it', () =>
 
     await page.unroute(/\/api\/advisor\/documents/);
     await page.route(/\/api\/advisor\/documents/, (r) => json(r, 200, []));
-    await banner(page).getByRole('button', { name: 'Retry' }).click();
+    await banner(page).getByRole('button', { name: 'Try again' }).click();
     await expect(banner(page)).toHaveCount(0);
     await expect(box).toBeEnabled();
     await expect(box).toHaveValue('what does the lease say about notice');
@@ -195,7 +195,7 @@ test.describe('#12878 the advisor not answering holds back what needs it', () =>
     await open(page, [{ status: 200, body: [{ id: 1, filename: 'contract.pdf', domain: 'legal', access_level: 'admin', chunk_count: 4 }] }, { status: 502 }], { status: 502, body: {} });
     await expect(banner(page).locator('.status-label')).toHaveText('Sources could not be read — the advisor service is not responding.');
     await expect(page.locator('.doc-row')).toContainText('contract.pdf');
-    await banner(page).getByRole('button', { name: 'Retry' }).click();
+    await banner(page).getByRole('button', { name: 'Try again' }).click();
     await expect(banner(page).locator('.status-label')).toHaveText('The advisor service is not responding.');
     await expect(page.locator('[data-test="advisor-docs-section"]')).toBeVisible();
     await expect(page.locator('[data-test="advisor-docs-stale"]')).toHaveText('Documents could not be refreshed.');
@@ -203,8 +203,8 @@ test.describe('#12878 the advisor not answering holds back what needs it', () =>
     await expect(failed(page)).toHaveCount(0);
   });
 
-  // §3.188 Decision 1: Retry is busy while it re-reads.
-  test('Retry reads "Retrying…" and is disabled until its re-reads answer', async ({ page }) => {
+  // §3.188 Decision 1: Try again is busy while it re-reads.
+  test('Try again reads "Trying again…" and is disabled until its re-reads answer', async ({ page }) => {
     await open(page, [{ status: 502 }]);
     let release!: () => void;
     const gate = new Promise<void>((r) => { release = r; });
@@ -212,7 +212,7 @@ test.describe('#12878 the advisor not answering holds back what needs it', () =>
     await page.route(/\/api\/advisor\/documents/, async (r) => { await gate; return json(r, 200, []); });
     const retry = page.locator('[data-test="advisor-service-retry"]');
     await retry.click();
-    await expect(retry).toHaveText('Retrying…');
+    await expect(retry).toHaveText('Trying again…');
     await expect(retry).toBeDisabled();
     await expect(banner(page)).toBeVisible();
     release();
@@ -220,12 +220,12 @@ test.describe('#12878 the advisor not answering holds back what needs it', () =>
     await expect(page.locator('.chat-input textarea')).toBeEnabled();
   });
 
-  test('Retry re-reads both, and the page comes back once they answer', async ({ page }) => {
+  test('Try again re-reads both, and the page comes back once they answer', async ({ page }) => {
     await open(page, [{ status: 502 }, { status: 200, body: [{ id: 1, filename: 'contract.pdf', domain: 'legal', access_level: 'admin', chunk_count: 4 }] }], { status: 502, body: {} });
     await expect(banner(page)).toBeVisible();
     await page.unroute(/\/api\/advisor\/sources/);
     await page.route(/\/api\/advisor\/sources/, (r) => json(r, 200, SOURCES));
-    await banner(page).getByRole('button', { name: 'Retry' }).click();
+    await banner(page).getByRole('button', { name: 'Try again' }).click();
     await expect(banner(page)).toHaveCount(0);
     await expect(page.locator('.sources-stats')).toContainText('1 documents');
     await expect(page.locator('.doc-row')).toContainText('contract.pdf');

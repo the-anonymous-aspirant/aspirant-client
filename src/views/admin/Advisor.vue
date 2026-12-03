@@ -3,7 +3,7 @@
     <h1>Advisor</h1>
     <h2 class="page-subtitle">Ask questions about your contracts, insurance, and legal documents</h2>
 
-    <!-- The service not answering is one fact, said once, with one Retry, as
+    <!-- The service not answering is one fact, said once, with one Try again, as
          on Voice Commander (UX walk AA-2, system_3 #12878; D1, S3, D2). A card
          whose read did not answer is not drawn, and every control that needs
          the service is held back with its reason. A 4xx is not "down": it
@@ -11,7 +11,7 @@
     <div v-if="serviceUnreachable" class="status-banner degraded" role="alert" data-test="advisor-service-banner">
       <span class="status-dot degraded"></span>
       <span class="status-label">{{ serviceBannerMessage }}</span>
-      <AspButton variant="secondary" size="sm" data-test="advisor-service-retry" :disabled="retrying" @click="retryAll">{{ retrying ? 'Retrying…' : 'Retry' }}</AspButton>
+      <AspButton variant="secondary" size="sm" data-test="advisor-service-retry" :disabled="retrying" @click="retryAll">{{ retrying ? 'Trying again…' : 'Try again' }}</AspButton>
     </div>
 
     <!-- Source Registry -->
@@ -274,7 +274,7 @@ export default {
       docsError: null,
       docsUnreachable: false,
       docsLoaded: false,
-      // The banner's Retry while its re-reads are in flight (§3.188 Decision 1).
+      // The banner's Try again while its re-reads are in flight (§3.188 Decision 1).
       retrying: false,
       uploading: false,
       uploadDomain: '',
@@ -397,8 +397,8 @@ export default {
       this.fetchDocuments();
     },
 
-    // The banner's one Retry: both reads get another try (#12878). It reads
-    // "Retrying…" and is disabled until both have answered or failed, and
+    // The banner's one Try again: both reads get another try (#12878). It reads
+    // "Trying again…" and is disabled until both have answered or failed, and
     // the banner keeps the name of a read that fails again (§3.188
     // Decision 1). The banner does not flicker away while they are in flight.
     async retryAll() {
@@ -604,12 +604,21 @@ export default {
 }
 
 .status-label {
-  flex: 1 1 auto;
+  /* A 12rem start, not `auto`: with `auto` the label starts as its whole
+     sentence, which at 390 is wider than the row, so the wrap put the words
+     on a new line and left the dot alone above them (system_3 #12884, UX
+     walk AA-5). The words now wrap beside the dot; the button drops under
+     them when the row is too narrow. */
+  flex: 1 1 12rem;
   min-width: 0;
+  /* The dot and the words share the first line's baseline, so the dot stays
+     on the first line when the words wrap to two or three. */
+  align-self: baseline;
 }
 
 .status-dot {
   flex-shrink: 0;
+  align-self: baseline;
   width: 12px;
   height: 12px;
   border-radius: var(--radius-full);
