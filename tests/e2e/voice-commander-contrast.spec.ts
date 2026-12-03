@@ -116,3 +116,68 @@ for (const theme of ['light', 'dark'] as const) {
     });
   });
 }
+
+/**
+ * system_3 #13254 (design_conventions §3.191): the priority word carries the level. Only
+ * `high` and `critical` get a chip (AspBadge `chip`, its own fill and ink);
+ * `medium` is plain text in the card's ink and `low` muted text. Before, all
+ * four were route-local white-ink fills, and `low` measured 1.23:1, `medium`
+ * 3.68:1 and `high` 2.80:1. Measured where they render: the Tasks card and the
+ * Command Vocabulary's Priorities list, in both themes, at a phone width
+ * (the Tasks card list of #13104) and at desktop.
+ */
+const LEVELS = ['low', 'medium', 'high', 'critical'] as const;
+
+async function mockAllLevels(page: Page): Promise<void> {
+  await page.route(/\/api\//, json({}));
+  await page.route(/\/api\/voice-messages/, json({ items: [] }));
+  await page.route(/\/api\/commander\/tasks/, json({
+    items: LEVELS.map((priority, i) => ({
+      id: i + 1, title: `seeded ${priority} task`, status: 'open', priority,
+      label: null, due_date: null, created_at: '2026-08-01T00:00:00Z',
+    })),
+    total: LEVELS.length,
+  }));
+  await page.route(/\/api\/commander\/notes/, json({ items: [], total_pages: 1 }));
+  await page.route(/\/api\/commander\/vocabulary/, json({
+    grammar: 'COMMAND <op> <table>', operations: ['create'], priorities: [...LEVELS],
+  }));
+}
+
+for (const theme of ['light', 'dark'] as const) {
+  for (const width of [390, 1440]) {
+    test(`#13254 priority words and chips clear AA (${theme}, ${width})`, async ({ page }) => {
+      await page.addInitScript((t) => {
+        localStorage.setItem('user_role', 'Admin');
+        localStorage.setItem('user_name', 'e2e-admin');
+        localStorage.setItem('theme', t as string);
+      }, theme);
+      await page.setViewportSize({ width, height: 900 });
+      await mockAllLevels(page);
+      await page.goto('/admin/voice-commander');
+      await dismissMobileSidebarIfPresent(page);
+
+      await expect(page.locator('.priority-badge'), 'no route-local priority fill is left').toHaveCount(0);
+      const places: Array<[string, Locator]> = [
+        ['tasks', page.locator('.tasks-table')],
+        ['priorities list', page.locator('.vocab-section', { hasText: 'Priorities' })],
+      ];
+      for (const [where, scope] of places) {
+        for (const level of LEVELS) {
+          const el = scope.locator(`[data-test="priority"][data-priority="${level}"]`);
+          await el.first().scrollIntoViewIfNeeded();
+          await expect(el.first(), `${where} ${level}: rendered`).toBeVisible();
+          const loud = level === 'high' || level === 'critical';
+          // A chip is the DS chip; a word has no fill of its own, so it is
+          // measured on the card behind it.
+          expect(
+            await el.first().evaluate((n) => n.classList.contains('badge--chip')),
+            `${where} ${level}: ${loud ? 'a chip' : 'a plain word'}`,
+          ).toBe(loud);
+          const ratio = await contrastRatio(el);
+          expect(ratio, `${where} ${level} @ ${theme} ${width}: ${ratio.toFixed(2)}:1`).toBeGreaterThanOrEqual(AA);
+        }
+      }
+    });
+  }
+}

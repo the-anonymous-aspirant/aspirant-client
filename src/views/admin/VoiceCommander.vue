@@ -183,7 +183,10 @@
                    where the header row is not drawn; an empty field is left out. -->
               <td class="secondary-cell">
                 <span class="cell-label">Priority</span>
-                <span class="cell-value"><span class="priority-badge" :class="task.priority">{{ task.priority }}</span></span>
+                <span class="cell-value">
+                  <AspBadge v-if="isLoudPriority(task.priority)" variant="chip" size="sm" data-test="priority" :data-priority="task.priority">{{ task.priority }}</AspBadge>
+                  <span v-else class="priority-word" :class="{ 'priority-word--low': task.priority === 'low' }" data-test="priority" :data-priority="task.priority">{{ task.priority }}</span>
+                </span>
               </td>
               <td class="secondary-cell" :class="{ 'is-empty': !task.label }">
                 <span class="cell-label">Label</span>
@@ -344,7 +347,10 @@
         <div class="vocab-section" v-if="vocabulary.priorities">
           <div class="vocab-section-header">Priorities</div>
           <div class="vocab-badges">
-            <span v-for="p in vocabulary.priorities" :key="p" class="priority-badge" :class="p">{{ p }}</span>
+            <template v-for="p in vocabulary.priorities" :key="p">
+              <AspBadge v-if="isLoudPriority(p)" variant="chip" size="sm" data-test="priority" :data-priority="p">{{ p }}</AspBadge>
+              <span v-else class="priority-word" :class="{ 'priority-word--low': p === 'low' }" data-test="priority" :data-priority="p">{{ p }}</span>
+            </template>
           </div>
         </div>
 
@@ -362,7 +368,7 @@
 </template>
 
 <script>
-import { AspInput, AspButton, AspSelect, AspTooltip, AspDataTable } from '@aspirant/design-system';
+import { AspInput, AspButton, AspSelect, AspTooltip, AspDataTable, AspBadge } from '@aspirant/design-system';
 import axios from 'axios';
 
 // The API's own error is `{code, message}` (the structured shape used across
@@ -387,7 +393,7 @@ const joinNames = (names) =>
   names.length <= 1 ? names.join('') : `${names.slice(0, -1).join(', ')} and ${names[names.length - 1]}`;
 
 export default {
-  components: { AspInput, AspButton, AspSelect, AspTooltip, AspDataTable },
+  components: { AspInput, AspButton, AspSelect, AspTooltip, AspDataTable, AspBadge },
   data() {
     return {
       // #4278-A2: the recent-messages table is a uniform read, so it rides the
@@ -516,6 +522,11 @@ export default {
     },
   },
   methods: {
+    // The loud end of the ordered priority scale gets a chip; the rest is a
+    // plain word (system_3 #13254, design_conventions §3.191).
+    isLoudPriority(priority) {
+      return priority === 'high' || priority === 'critical';
+    },
     // --- Recording methods ---
 
     async toggleRecording() {
@@ -1233,33 +1244,12 @@ export default {
 }
 
 /* Priority Badge */
-.priority-badge {
-  font-size: var(--text-xs);
-  padding: var(--space-2xs) var(--space-sm);
-  border-radius: var(--radius-sm);
-  font-weight: 600;
-  text-transform: uppercase;
-  white-space: nowrap;
-}
-
-.priority-badge.low {
-  background-color: var(--text-muted);
-  color: var(--text-on-dark);
-}
-
-.priority-badge.medium {
-  background-color: #3b82f6;
-  color: var(--text-on-dark);
-}
-
-.priority-badge.high {
-  background-color: #f97316;
-  color: var(--text-on-dark);
-}
-
-.priority-badge.critical {
-  background-color: var(--feedback-error);
-  color: var(--text-on-dark);
+/* Priority (system_3 #13254, design_conventions §3.191): the word carries the level.
+   Only `high` and `critical` get a chip (AspBadge `chip`, which owns its fill
+   and ink); `medium`, the default, is plain text in the card's ink, and `low`
+   sinks into muted ink. No route-local fill, so nothing here to fail AA. */
+.priority-word--low {
+  color: var(--text-muted);
 }
 
 /* Detail Row */
