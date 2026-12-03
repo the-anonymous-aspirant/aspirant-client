@@ -57,7 +57,7 @@
               :aria-describedby="fieldErrors.paid_on ? 'manual-date-error' : undefined"
               data-test="manual-date"
             />
-            <span v-if="fieldErrors.paid_on" id="manual-date-error" class="manual-form__error" role="alert" data-test="manual-date-error">{{ fieldErrors.paid_on }}</span>
+            <span v-if="fieldErrors.paid_on" id="manual-date-error" class="manual-form__error refusal" role="alert" data-test="manual-date-error">{{ fieldErrors.paid_on }}</span>
           </div>
           <AspInput ref="amount" v-model="form.amount" label="Amount (€)" inputmode="decimal" placeholder="350,00" :error="fieldErrors.amount" data-test="manual-amount" />
         </div>
@@ -95,7 +95,7 @@
                (server #10696). A refusal is said above the choice line,
                whose buttons are what it asks for (system_3 #12298 review
                point 1). -->
-          <p v-if="fieldErrors.sender_name" class="manual-form__error" role="alert" data-test="manual-payer-error">{{ fieldErrors.sender_name }}</p>
+          <p v-if="fieldErrors.sender_name" class="manual-form__error refusal" role="alert" data-test="manual-payer-error">{{ fieldErrors.sender_name }}</p>
           <PayerBookLine
             :match="payerMatch"
             :name="form.sender_name"
@@ -162,7 +162,7 @@
         :label-hint="hints.whatFor"
         data-test="manual-note"
       />
-      <p v-if="fieldErrors.note && !issued" class="manual-form__error" role="alert" data-test="manual-note-error">{{ fieldErrors.note }}</p>
+      <p v-if="fieldErrors.note && !issued" class="manual-form__error refusal" role="alert" data-test="manual-note-error">{{ fieldErrors.note }}</p>
 
       <!-- §3.143 Decision 5: the correction is one tap away and never in the
            way (S4). Events come newest first. -->
@@ -812,7 +812,6 @@
 
   .manual-form__error {
     margin: 0;
-    color: var(--feedback-error);
   }
 
   /* The look-alike question: a line and its door, wrapping before the door

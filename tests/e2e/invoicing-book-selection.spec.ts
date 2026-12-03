@@ -1,5 +1,6 @@
 import { test, expect, type Locator, type Page, type Route } from '@playwright/test';
 import { seedTrustedSessionAs, dismissMobileSidebarIfPresent } from './helpers/mockBackend';
+import { expectInkReads, expectRefusalReads } from './helpers/refusalInk';
 
 /** What the Book counts (design §3.143 Decisions 7 and 8, system_3
  *  #10555-D1 / #10635): the Book counts the categories in zir selection,
@@ -226,6 +227,9 @@ test.describe('#10635 the Book counts what ze chose', () => {
     await showBook(page);
 
     await expect(page.locator('[data-test="book-uncategorised"]')).toHaveText('1 payment is still Uncategorised and not counted.');
+    // system_3 #12299 ruling 5: the ghost button in the muted line keeps its
+    // own ink (it took the line's alpha, 4.06:1 on the light page).
+    await expectInkReads(page.locator('[data-test="book-review-uncategorised"]'), '"Review them" in the counting line');
     await page.locator('[data-test="book-review-uncategorised"]').click();
 
     await expect(page.getByRole('tab', { name: 'Transactions' })).toHaveAttribute('aria-selected', 'true');
@@ -292,6 +296,28 @@ test.describe('#10635 the Book counts what ze chose', () => {
     await expect(page.locator('[data-test="book-preset"]')).toContainText('Jobcenter');
     await expect(bookRows(page)).toHaveCount(3);
     await expect(page.locator('[data-test="month-head"]')).toContainText('In €400.00');
+  });
+
+  // system_3 #12299: a refusal that is not about the name stands in the
+  // preset dialog's panel, in the on-dark ink.
+  test('a refused preset save says why in the dialog, readable in both themes', async ({ page }) => {
+    const fake = newFake({
+      payments: [payment(1), payment(2, { category: 'gift', note: 'Birthday', sender_name: 'Aunt Ada', gross_cents: 5000 })],
+      expenses: [expense(101)],
+    });
+    await load(page, fake);
+    await page.route(/\/api\/invoicing\/book\/presets$/, (route) =>
+      route.request().method() === 'POST'
+        ? json(route, 500, { error: { code: 'internal', message: 'internal error' } })
+        : route.fallback());
+    await showBook(page);
+    const change = await openChange(page);
+    await change.locator('[data-test="book-tick-in-gift"]').click();
+    await change.locator('[data-test="book-save-preset"]').click();
+    const dialog = page.getByRole('dialog', { name: 'Save as preset' });
+    await dialog.locator('[data-test="book-preset-name"]').fill('Jobcenter');
+    await dialog.locator('[data-test="book-preset-confirm"]').click();
+    await expectRefusalReads(dialog.locator('[data-test="book-preset-error"]'), 'BookPanel: the preset dialog');
   });
 
   test('Work only cannot be updated or deleted, and Private is never offered', async ({ page }) => {

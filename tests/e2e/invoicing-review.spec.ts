@@ -1,5 +1,6 @@
 import { test, expect, type Page, type Route } from '@playwright/test';
 import { seedTrustedSessionAs, dismissMobileSidebarIfPresent } from './helpers/mockBackend';
+import { expectRefusalReads } from './helpers/refusalInk';
 
 // Below 640px Status and the issue dates sit behind "More filters" (system_3
 // #12279 ruling 1); open it where it is drawn.
@@ -136,6 +137,7 @@ test.describe('#8367 Invoices app — review list, detail, validated exports', (
     await page.locator('[data-test="export-all-csv"]').click();
     await expect(page.locator('[data-test="validation-blocked"]')).toBeVisible();
     await expect(page.locator('[data-test="validation-violations"]')).toContainText('jump from 1 to 3');
+    await expectRefusalReads(page.locator('[data-test="validation-violations"]'), 'ValidationScreen: what blocks issuing');  // system_3 #12299
     await expect(page.locator('[data-test="validation-download-anyway"]')).toHaveCount(0);
     expect(fake.requests.some((r) => r.startsWith('/invoicing/export/invoices.csv'))).toBe(false);
   });

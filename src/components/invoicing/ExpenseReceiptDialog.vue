@@ -65,7 +65,7 @@
           </AspButton>
         </div>
         <p class="receipt-dialog__hint">PDF, PNG or JPEG, up to 5 MB.</p>
-        <p v-if="errorMsg" class="receipt-dialog__error" role="alert" data-test="receipt-error">{{ errorMsg }}</p>
+        <p v-if="errorMsg" class="receipt-dialog__error refusal" role="alert" data-test="receipt-error">{{ errorMsg }}</p>
       </template>
     </div>
     <template #footer>
@@ -291,6 +291,5 @@
 
   .receipt-dialog__error {
     margin: 0;
-    color: var(--feedback-error);
   }
 </style>

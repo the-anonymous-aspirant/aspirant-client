@@ -1,6 +1,7 @@
 import { test, expect, type Page, type Route } from '@playwright/test';
 import { seedTrustedSessionAs, dismissMobileSidebarIfPresent } from './helpers/mockBackend';
 import { candidateMonths, invoiceCandidates, openingMonth, uninvoicedCandidates } from '../../src/components/invoicing/listGroups.js';
+import { expectRefusalReads } from './helpers/refusalInk';
 
 // Below 640px Status and the issue dates sit behind "More filters" (system_3
 // #12279 ruling 1); open it where it is drawn.
@@ -373,6 +374,7 @@ test.describe('#12278 the month says which month, and nothing waiting is hidden'
     await open(page, fake);
     await expect(monthPicker(page)).toContainText('October 2026');
     await expect(page.locator('[data-test="invoices-error"]')).toBeVisible();
+    await expectRefusalReads(page.locator('[data-test="invoices-error"]'), 'InvoicesPanel: the page');  // system_3 #12299
     // A search reads the list again; the count stays unread, so no line.
     await page.getByLabel('Search by client name').fill('galerie');
     await expect(page.locator('[data-test="invoices-filtered-elsewhere"]')).toBeVisible();

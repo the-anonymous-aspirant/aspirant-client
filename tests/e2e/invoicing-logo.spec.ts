@@ -1,6 +1,7 @@
 import { test, expect, type Page, type Route } from '@playwright/test';
 import { deflateSync } from 'node:zlib';
 import { seedTrustedSessionAs, dismissMobileSidebarIfPresent } from './helpers/mockBackend';
+import { expectRefusalReads } from './helpers/refusalInk';
 
 /** The issuer's logo in the invoicing Profile editor (system_3 #9858-B1, server
  *  #9859). The logo is staged and sent by the dialog's Save, like every other
@@ -236,6 +237,7 @@ test.describe('#9858 Invoices: the issuer logo in the profile editor', () => {
     await chooseLogo(page, Buffer.concat([blackPng(4, 4).subarray(0, 8), Buffer.from('not the rest of a png')]), 'logo.png');
     await save(page);
     await expect(page.locator('[data-test="profile-logo-error"]')).toHaveText('The logo could not be read. Save it again as PNG or JPEG and choose that file.');
+    await expectRefusalReads(page.locator('[data-test="profile-logo-error"]'), 'ProfileEditor');  // system_3 #12299
     await expect(form(page)).toBeVisible();
     await expect(form(page).getByLabel(/^Steuernummer \(Tax number\)/)).toHaveValue('98/765/43210');
     expect(fake.profilePuts).toBe(0);

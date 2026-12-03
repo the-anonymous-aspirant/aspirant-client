@@ -4,7 +4,7 @@
 
     <!-- What the last generation or review did, above the toolbar (§3.159
          Decision 1: ways in, status, toolbar). -->
-    <p v-if="generateError" class="error" role="alert" data-test="generate-error">{{ generateError }}</p>
+    <p v-if="generateError" class="error refusal" role="alert" data-test="generate-error">{{ generateError }}</p>
     <p v-else-if="reviewSummary" class="status-line" role="status" data-test="review-summary">{{ reviewSummary }}</p>
 
     <!-- §3.159 Decision 5: the period comes first in the filters, and what it
@@ -92,7 +92,7 @@
       <AspButton variant="link" data-test="show-all-months" @click="showAllMonths">Show all months</AspButton>
     </p>
 
-    <p v-if="loadError" class="error" role="alert" data-test="invoices-error">{{ loadError }}</p>
+    <p v-if="loadError" class="error refusal" role="alert" data-test="invoices-error">{{ loadError }}</p>
     <!-- Until the opening month is chosen (once the invoices are read), the
          list is not drawn, so it never shows one month and then another. -->
     <div v-else-if="!monthReady" data-test="invoices-settling" />
@@ -320,7 +320,7 @@
           <p id="export-merged-scope" class="export__scope muted" data-test="export-merged-scope">{{ mergeScope }}</p>
         </div>
       </div>
-      <p v-if="mergeError" class="error" role="alert" data-test="merge-error">{{ mergeError }}</p>
+      <p v-if="mergeError" class="error refusal" role="alert" data-test="merge-error">{{ mergeError }}</p>
     </section>
 
     <ValidationScreen
@@ -1224,7 +1224,6 @@
   }
 
   .error {
-    color: var(--feedback-error);
     margin: 0;
   }
 

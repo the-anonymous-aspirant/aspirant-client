@@ -388,10 +388,6 @@
     white-space: nowrap;
   }
 
-  .payers__error {
-    margin: 0;
-    color: var(--feedback-error);
-  }
 
   .payers-footer {
     display: flex;

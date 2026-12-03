@@ -1,5 +1,6 @@
 import { test, expect, type Locator, type Page, type Route } from '@playwright/test';
 import { seedTrustedSessionAs, dismissMobileSidebarIfPresent } from './helpers/mockBackend';
+import { expectRefusalReads } from './helpers/refusalInk';
 
 /** A refused Save shows its reason where ze is looking (system_3 #12298).
  *  A refusal about one field prints at that field and focus moves there
@@ -297,6 +298,7 @@ for (const size of [
       await page.locator('[data-test="create-invoice"]').click();
       const line = page.locator('[data-test="create-error"]:visible');
       await expect(line).toHaveText('A payment is already on an invoice.');
+      await expectRefusalReads(line, 'PaymentsPanel: the selection bar at 390, the page at 1440');  // system_3 #12299
       await page.getByRole('checkbox', { name: 'Select TX2' }).uncheck();
       await expect(page.locator('[data-test="create-error"]')).toHaveCount(0);
     });

@@ -2,7 +2,7 @@
   <AspModal :open="open" title="Check before export" size="md" @update:open="$emit('update:open', $event)">
     <div class="validation" data-test="validation-screen">
       <p v-if="state === 'checking'" role="status">Checking the invoices…</p>
-      <p v-else-if="state === 'failed'" class="error" role="alert">{{ error }}</p>
+      <p v-else-if="state === 'failed'" class="error refusal" role="alert">{{ error }}</p>
 
       <template v-else-if="report">
         <template v-if="report.violations.length">
@@ -10,7 +10,7 @@
             The export is blocked: {{ report.violations.length }}
             problem{{ report.violations.length === 1 ? '' : 's' }} found. Fix them first.
           </p>
-          <ul class="findings findings--violations" data-test="validation-violations">
+          <ul class="findings findings--violations refusal" data-test="validation-violations">
             <li v-for="(v, i) in report.violations" :key="'v' + i">{{ v.message }}</li>
           </ul>
         </template>
@@ -163,10 +163,5 @@
   .findings {
     margin: 0;
     padding-left: var(--space-lg);
-  }
-
-  .findings--violations,
-  .error {
-    color: var(--feedback-error);
   }
 </style>

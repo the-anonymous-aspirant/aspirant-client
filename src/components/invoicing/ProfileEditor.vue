@@ -147,7 +147,7 @@
         <p class="profile-logo__hint">
           PNG or JPEG, up to 5 MB. Used on invoices issued after you save.
         </p>
-        <p v-if="logoError" class="profile-form__error" role="alert" data-test="profile-logo-error">{{ logoError }}</p>
+        <p v-if="logoError" class="profile-form__error refusal" role="alert" data-test="profile-logo-error">{{ logoError }}</p>
       </div>
     </form>
     <template #footer>
@@ -556,7 +556,6 @@
   }
 
   .profile-form__error {
-    color: var(--feedback-error);
     margin: 0;
   }
 

@@ -123,7 +123,7 @@
           @update:category="setExpenseCategory"
         />
       </section>
-      <p v-if="error" class="n26__error" role="alert" data-test="n26-error">{{ error }}</p>
+      <p v-if="error" class="n26__error refusal" role="alert" data-test="n26-error">{{ error }}</p>
     </div>
     <template #footer>
       <div class="n26-footer">
@@ -607,7 +607,6 @@
   .n26-file__error,
   .n26__error {
     margin: 0;
-    color: var(--feedback-error);
   }
 
   .n26-rows {

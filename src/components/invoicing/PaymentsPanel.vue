@@ -98,7 +98,7 @@
       </div>
     </div>
 
-    <p v-if="importError" class="error" role="alert" data-test="import-error">{{ importError }}</p>
+    <p v-if="importError" class="error refusal" role="alert" data-test="import-error">{{ importError }}</p>
 
     <AspCard v-if="summary" class="summary" padding="sm" data-test="import-summary">
       <p class="summary__line">
@@ -298,9 +298,9 @@
         <!-- §3.129 Decision 5's failure line leads the bar: the rows that
              failed stay ticked, so the bar and the line stay together. -->
         <template v-if="narrow">
-          <p v-if="bulkError" class="error selection-bar__error" role="alert" data-test="bulk-error">{{ bulkError }}</p>
-          <p v-if="createError" class="error selection-bar__error" role="alert" data-test="create-error">{{ createError }}</p>
-          <p v-if="generateError" class="error selection-bar__error" role="alert" data-test="generate-error">{{ generateError }}</p>
+          <p v-if="bulkError" class="error selection-bar__error refusal" role="alert" data-test="bulk-error">{{ bulkError }}</p>
+          <p v-if="createError" class="error selection-bar__error refusal" role="alert" data-test="create-error">{{ createError }}</p>
+          <p v-if="generateError" class="error selection-bar__error refusal" role="alert" data-test="generate-error">{{ generateError }}</p>
         </template>
         <div class="create__actions">
           <!-- In the phone's bar an armed Remove takes the first row alone
@@ -417,9 +417,9 @@
     <!-- On a phone these lead the bar while it shows (above); with nothing
          ticked there is no bar, so a failure is said here. -->
     <template v-if="!barShown">
-      <p v-if="bulkError" class="error" role="alert" data-test="bulk-error">{{ bulkError }}</p>
-      <p v-if="createError" class="error" role="alert" data-test="create-error">{{ createError }}</p>
-      <p v-if="generateError" class="error" role="alert" data-test="generate-error">{{ generateError }}</p>
+      <p v-if="bulkError" class="error refusal" role="alert" data-test="bulk-error">{{ bulkError }}</p>
+      <p v-if="createError" class="error refusal" role="alert" data-test="create-error">{{ createError }}</p>
+      <p v-if="generateError" class="error refusal" role="alert" data-test="generate-error">{{ generateError }}</p>
     </template>
 
     <AspEmptyState
@@ -739,7 +739,7 @@
       Show {{ removedCount }} removed transaction{{ removedCount === 1 ? '' : 's' }}
     </AspButton>
     </template>
-    <p v-if="rowError" class="error" role="alert" data-test="payment-error">{{ rowError }}</p>
+    <p v-if="rowError" class="error refusal" role="alert" data-test="payment-error">{{ rowError }}</p>
 
     <ManualPaymentDialog
       v-model:open="manualOpen"
@@ -3190,7 +3190,6 @@
   }
 
   .error {
-    color: var(--feedback-error);
     margin: 0 0 var(--space-sm);
   }
 

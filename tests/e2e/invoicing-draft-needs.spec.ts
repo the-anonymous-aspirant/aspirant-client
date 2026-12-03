@@ -1,5 +1,6 @@
 import { test, expect, type Page, type Route } from '@playwright/test';
 import { seedTrustedSessionAs, dismissMobileSidebarIfPresent } from './helpers/mockBackend';
+import { expectRefusalReads } from './helpers/refusalInk';
 
 /** A draft says what issuing needs, shows its total and what it covers, and
  *  stops on a difference before it is issued (system_3 #12274). Every call is
@@ -346,6 +347,7 @@ test.describe('#12274 each refusal in the app\'s words', () => {
       fake.issueRefusal = { error: { code, message: `server words for ${code}`, details } };
       await accept(page).click();
       await expect(page.locator('[data-test="invoice-error"]')).toHaveText(sentence);
+      await expectRefusalReads(page.locator('[data-test="invoice-error"]'), 'InvoiceEditor: the draft dialog');  // system_3 #12299
       await expect(page.locator('[data-test="invoice-error"]')).not.toContainText('server words');
     }
   });

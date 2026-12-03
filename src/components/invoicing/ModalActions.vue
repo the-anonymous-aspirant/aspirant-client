@@ -3,7 +3,7 @@
     <!-- A refusal about no single field (system_3 #12298 ruling 2): one
          full-width line above the buttons, which never scroll away. It
          wraps and is never clamped; it is announced when it appears. -->
-    <p v-if="refusal" class="modal-footer__refusal" role="alert" :data-test="refusalTest">{{ refusal }}</p>
+    <p v-if="refusal" class="modal-footer__refusal refusal" role="alert" :data-test="refusalTest">{{ refusal }}</p>
     <!-- `notice`: a question the Save press asks rather than a refusal
          (system_3 #12295). It explains the armed primary, so it sits in
          that button's consequence line's place: after the refusal line,
@@ -48,7 +48,6 @@
 
   .modal-footer__refusal {
     margin: 0;
-    color: var(--feedback-error);
     overflow-wrap: anywhere;
   }
 

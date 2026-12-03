@@ -38,7 +38,7 @@
           <!-- In the bar its lines lead it, so they stay with the buttons
                (amendment 4; the live bar's failure line does the same). -->
           <template v-if="narrow">
-            <p v-if="line" class="removed__error" role="alert" data-test="removed-error">{{ line }}</p>
+            <p v-if="line" class="removed__error refusal" role="alert" data-test="removed-error">{{ line }}</p>
             <p v-if="armed" class="removed__hint" data-test="removed-purge-note">Deleted from your book; the change is kept in its history.</p>
           </template>
           <p v-else-if="!selected.length" class="removed__caption" data-test="removed-caption">Select a transaction to restore it or delete it for good.</p>
@@ -64,7 +64,7 @@
     </div>
     <template v-if="!narrow">
       <p v-if="armed" class="removed__hint" data-test="removed-purge-note">Deleted from your book; the change is kept in its history.</p>
-      <p v-if="line" class="removed__error" role="alert" data-test="removed-error">{{ line }}</p>
+      <p v-if="line" class="removed__error refusal" role="alert" data-test="removed-error">{{ line }}</p>
     </template>
 
     <!-- Below 640px a removed transaction is a card, as on the live list. -->
@@ -348,7 +348,6 @@
 
   .removed__error {
     margin: 0;
-    color: var(--feedback-error);
   }
 
   /* The live list's toolbar: the selection left, the actions right. */
