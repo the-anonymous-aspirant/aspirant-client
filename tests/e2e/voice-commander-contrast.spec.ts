@@ -99,7 +99,13 @@ for (const theme of ['light', 'dark'] as const) {
           'messages header (Transcription)',
           page.locator('th:visible, .data-table__card-label:visible', { hasText: 'Transcription' }),
         ],
-        ['tasks header (Title)', page.locator('.tasks-table th', { hasText: 'Title' })],
+        // The Tasks table is a card list below 640px of card width too
+        // (system_3 #13104): no header row, each field named by .cell-label.
+        // "Created" is a header on desktop and a label in the card.
+        [
+          'tasks header (Created)',
+          page.locator('.tasks-table th:visible, .tasks-table .cell-label:visible', { hasText: 'Created' }),
+        ],
         ['note date', page.locator('.note-date')],
       ];
       for (const [name, loc] of targets) {

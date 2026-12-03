@@ -176,15 +176,27 @@
             <tr class="task-row" :class="{ expanded: expandedTaskId === task.id }" @click="toggleExpand(task.id)">
               <td class="id-cell">{{ taskVoiceId(index) }}</td>
               <td class="title-cell">{{ task.title }}</td>
-              <td>
+              <td class="status-cell">
                 <span class="status-badge" :class="task.status">{{ formatStatus(task.status) }}</span>
               </td>
-              <td>
-                <span class="priority-badge" :class="task.priority">{{ task.priority }}</span>
+              <!-- .cell-label names the field in the narrow card (system_3 #13104),
+                   where the header row is not drawn; an empty field is left out. -->
+              <td class="secondary-cell">
+                <span class="cell-label">Priority</span>
+                <span class="cell-value"><span class="priority-badge" :class="task.priority">{{ task.priority }}</span></span>
               </td>
-              <td>{{ task.label || '—' }}</td>
-              <td>{{ formatDate(task.due_date) }}</td>
-              <td>{{ formatDate(task.created_at) }}</td>
+              <td class="secondary-cell" :class="{ 'is-empty': !task.label }">
+                <span class="cell-label">Label</span>
+                <span class="cell-value">{{ task.label || '—' }}</span>
+              </td>
+              <td class="secondary-cell" :class="{ 'is-empty': !task.due_date }">
+                <span class="cell-label">Due</span>
+                <span class="cell-value">{{ formatDate(task.due_date) }}</span>
+              </td>
+              <td class="secondary-cell">
+                <span class="cell-label">Created</span>
+                <span class="cell-value">{{ formatDate(task.created_at) }}</span>
+              </td>
               <td class="actions-cell" @click.stop>
                 <AspTooltip v-if="task.status !== 'closed'" content="Close task">
                   <AspButton
@@ -1149,6 +1161,8 @@ export default {
   padding: var(--space-xl);
   width: 100%;
   margin-bottom: var(--space-lg);
+  /* The table's card list below reads the card's own width (system_3 #13104). */
+  container: tasks-card / inline-size;
 }
 
 .tasks-card h3 {
@@ -1274,6 +1288,11 @@ export default {
   gap: var(--space-xl);
   flex-wrap: wrap;
   margin-top: var(--space-sm);
+}
+
+/* A field's name in the narrow card only; the table has its header row. */
+.cell-label {
+  display: none;
 }
 
 /* Action Buttons */
@@ -1603,6 +1622,93 @@ export default {
   .detail-timestamps {
     flex-direction: column;
     gap: var(--space-sm);
+  }
+}
+
+/* The Tasks table as a card list (system_3 #13104, §3.114 D6 as §3.119 extends
+   it). Below 640px of card width a row of eight columns does not fit: at 390
+   the page scrolled sideways and the row's actions sat past the card's edge.
+   Each row becomes a card, as AspDataTable's phone list draws one: the id and
+   title top-left, the status top-right, the other fields stacked as
+   label-value pairs (an empty one left out), the actions on their own line
+   inside the card. Not AspDataTable itself: it has no detail row, and a click
+   here opens the task's detail under its row. 640 is the DS's own card
+   breakpoint (AspDataTable CARD_BREAKPOINT). */
+@container tasks-card (width < 640px) {
+  .tasks-table,
+  .tasks-table tbody {
+    display: block;
+  }
+
+  .tasks-table thead {
+    display: none;
+  }
+
+  .tasks-table .task-row {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr) auto;
+    column-gap: var(--space-sm);
+    row-gap: var(--space-2xs);
+    padding: var(--space-sm) var(--space-md);
+    border-bottom: 1px solid var(--border-divider);
+  }
+
+  .tasks-table .task-row > td {
+    padding: 0;
+    border-bottom: none;
+  }
+
+  .tasks-table .task-row > .id-cell {
+    grid-column: 1;
+    text-align: left;
+  }
+
+  .tasks-table .task-row > .title-cell {
+    grid-column: 2;
+    max-width: none;
+    overflow-wrap: anywhere;
+  }
+
+  .tasks-table .task-row > .status-cell {
+    grid-column: 3;
+  }
+
+  /* Wins over the 768px rule above that hides Priority and Label columns:
+     in the card they are lines, not columns, so they fit. */
+  .tasks-table .task-row > td.secondary-cell {
+    grid-column: 2 / -1;
+    display: flex;
+    align-items: baseline;
+    gap: var(--space-sm);
+  }
+
+  /* Label and value as the DS card draws them (.data-table__card-label /
+     __card-value), so this card and Recent Messages' read as one element
+     (design ack c83155). */
+  .tasks-table .task-row > td.secondary-cell > .cell-label {
+    display: inline;
+    flex: 0 0 auto;
+    color: var(--text-muted);
+    font-size: var(--text-xs);
+  }
+
+  .tasks-table .task-row > td.secondary-cell > .cell-value {
+    flex: 1 1 auto;
+    min-width: 0;
+  }
+
+  .tasks-table .task-row > td.secondary-cell.is-empty {
+    display: none;
+  }
+
+  .tasks-table .task-row > .actions-cell {
+    grid-column: 1 / -1;
+    justify-self: end;
+  }
+
+  .tasks-table .detail-row,
+  .tasks-table .detail-row > td {
+    display: block;
   }
 }
 </style>
