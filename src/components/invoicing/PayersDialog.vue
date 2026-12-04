@@ -29,6 +29,7 @@
             <span v-if="notAClient(row)" class="payer-row__muted" data-test="payers-row-not-client">Looks like a card payment or an online service, not a client.</span>
             <div v-if="stateOf(row).checked" class="payer-row__name">
               <SuggestField
+                :ref="`name-${row.key}`"
                 :model-value="stateOf(row).name"
                 label="Client name"
                 placeholder="Choose or type a name"
@@ -36,7 +37,12 @@
                 data-test="payers-row-name"
                 @update:model-value="setState(row, { name: $event, resolvedAsNew: false, second: false })"
               >
+                <!-- A refusal of this row's name is said here, at its field
+                     (system_3 #13288 ruling 2), and the book line is not drawn
+                     beside it (ruling 1). Both return at the next edit. -->
+                <p v-if="rowErrors[row.key]" class="payer-row__error refusal" role="alert" data-test="payers-row-error">{{ rowErrors[row.key] }}</p>
                 <PayerBookLine
+                  v-else
                   :match="matchOf(row)"
                   :name="stateOf(row).name"
                   new-line="Not in your client book yet: it will be added."
@@ -111,7 +117,8 @@
     },
     emits: ['update:open', 'saved'],
     data() {
-      return { rowState: {}, saving: false, error: '' };
+      // rowErrors: row key -> the refusal of that row's name (system_3 #13288).
+      return { rowState: {}, rowErrors: {}, saving: false, error: '' };
     },
     computed: {
       // While Save runs, no exit closes and none asks.
@@ -214,7 +221,10 @@
           rowState[row.key] = keepTyped && this.rowState[row.key] ? this.rowState[row.key] : defaults[row.key];
         }
         this.rowState = rowState;
-        if (!keepTyped) this.error = '';
+        if (!keepTyped) {
+          this.error = '';
+          this.rowErrors = {};
+        }
         // The baseline is every row at its defaults, prefilled names
         // included, so a row kept as typed still counts as unsent.
         this.unsentBaseline = JSON.stringify(this.payersValue(defaults));
@@ -244,6 +254,12 @@
       },
       setState(row, change) {
         this.rowState = { ...this.rowState, [row.key]: { ...this.stateOf(row), ...change } };
+        // A row's refusal ends at an edit of its name, or when it is unticked
+        // (system_3 #12298 ruling 4).
+        if (this.rowErrors[row.key] && ('name' in change || change.checked === false)) {
+          const { [row.key]: _gone, ...rest } = this.rowErrors;
+          this.rowErrors = rest;
+        }
       },
       notAClient(row) {
         return looksLikeCardPaymentOrService(row.payer);
@@ -299,8 +315,12 @@
           if (this.plan.repeat[row.key] === 'second') payer.second_client = true;
           return payer;
         });
+        // The rows in the order they are posted: a refusal's `item` is a
+        // 1-based position in this list (aspirant-server invoicing_payers.go).
+        const posted = this.tickedRows.slice();
         this.saving = true;
         this.error = '';
+        this.rowErrors = {};
         try {
           const result = await addPayers(payers);
           this.saving = false;
@@ -310,9 +330,20 @@
           // Every tick and name stays as ze left it (D13).
           // The add is all or nothing on the server (system_3 #12300 review
           // point 3: the second sentence only where nothing was written).
-          this.error = `Nothing was saved. ${refusalOf(errorOf(err), { form: 'payers' }).text}`;
+          const d = errorOf(err);
+          const text = `Nothing was saved. ${refusalOf(d, { form: 'payers' }).text}`;
           this.saving = false;
-          focusAfterRefusal(this, 'saveButton');
+          // A refusal of one row's name is said at that row's "Client name",
+          // with focus there (system_3 #13288 ruling 2); any other above the
+          // buttons, as before (#12298 ruling 2).
+          const row = d.field === 'new_client_name' && d.item >= 1 ? posted[d.item - 1] : null;
+          if (row && this.stateOf(row).checked) {
+            this.rowErrors = { [row.key]: text };
+            focusAfterRefusal(this, `name-${row.key}`);
+          } else {
+            this.error = text;
+            focusAfterRefusal(this, 'saveButton');
+          }
         }
       },
     },
@@ -382,6 +413,12 @@
 
   .payer-row__name {
     margin-top: var(--space-xs);
+  }
+
+  .payer-row__error {
+    margin: var(--space-2xs) 0 0;
+    font-size: var(--text-sm);
+    overflow-wrap: anywhere;
   }
 
   .nowrap {

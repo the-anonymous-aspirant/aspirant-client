@@ -734,3 +734,56 @@ test('#12304 the payer matcher never compares a name longer than the server allo
   expect(matchPayer('Mara Esempio '.repeat(400), many).state).toBe('new');
   expect(Date.now() - t0).toBeLessThan(200);
 });
+
+// system_3 #13288 rulings 1 and 3: beside a refusal of the name itself, no
+// book line is drawn (Save will neither add nor match a name it refuses); it
+// is back at the next edit. The choice refusal keeps its line, since the
+// line's buttons are the choice it asks for.
+for (const size of [
+  { width: 390, height: 844 },
+  { width: 1440, height: 900 },
+]) {
+  test(`#13288 at ${size.width}: a refused Paid by shows no book line, and cutting it to 200 brings the line back`, async ({ page }) => {
+    await page.setViewportSize(size);
+    const fake = newFake({ clients: [] });
+    await open(page, fake);
+    await openWaysIn(page);
+    await page.locator('[data-test="manual-new"]').click();
+    await page.locator('[data-test="manual-date"]').fill('2026-07-14');
+    await page.locator('[data-test="manual-amount"]').fill('350,00');
+
+    const long = 'Galerie Nord für zeitgenössische Wandmalerei '.repeat(6).slice(0, 255);
+    const payer = page.locator('[data-test="manual-payer"]');
+    const line = page.locator('[data-test="manual-payer-line"]');
+    await payer.focus();
+    await page.keyboard.insertText(long);
+    await expect(line).toHaveText('Not in your client book yet: Save adds it.');
+
+    await page.locator('[data-test="manual-save"]').click();
+    await expect(page.locator('[data-test="manual-payer-error"]')).toHaveText('Keep the name to one line of at most 200 characters.');
+    await expect(line).toHaveCount(0);
+    await expect(payer).toBeFocused();
+
+    await payer.fill([...long].slice(0, 200).join(''));
+    await expect(page.locator('[data-test="manual-payer-error"]')).toHaveCount(0);
+    await expect(line).toHaveText('Not in your client book yet: Save adds it.');
+  });
+
+  test(`#13288 at ${size.width}: the choice refusal keeps its book line and its buttons`, async ({ page }) => {
+    await page.setViewportSize(size);
+    const fake = newFake({ clients: [{ id: 1, name: 'Mara Esempio' }] });
+    await open(page, fake);
+    await openWaysIn(page);
+    await page.locator('[data-test="manual-new"]').click();
+    await page.locator('[data-test="manual-date"]').fill('2026-07-14');
+    await page.locator('[data-test="manual-amount"]').fill('90');
+    await page.locator('[data-test="manual-payer"]').fill('Mara E.');
+
+    await page.locator('[data-test="manual-save"]').click();
+    await expect(page.locator('[data-test="manual-payer-error"]')).toHaveText('Choose a client from your book, or add “Mara E.” as a new client.');
+    await expect(page.locator('[data-test="manual-payer-line"]')).toHaveText('Close to a client in your book:');
+    await expect(page.locator('[data-test="manual-payer-use-1"]')).toBeVisible();
+    await expect(page.locator('[data-test="manual-payer-add-new"]')).toBeVisible();
+    expect(fake.requests.some((r) => r.method === 'POST')).toBe(false);
+  });
+}
