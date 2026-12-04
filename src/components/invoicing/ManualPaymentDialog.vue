@@ -90,7 +90,12 @@
                whose buttons are what it asks for (system_3 #12298 review
                point 1). -->
           <p v-if="fieldErrors.sender_name" class="manual-form__error refusal" role="alert" data-test="manual-payer-error">{{ fieldErrors.sender_name }}</p>
+          <!-- Not drawn beside a refusal of the name itself: Save will not
+               add or match a name it refuses (system_3 #13288 ruling 1). The
+               choice refusal keeps it, since its buttons are the choice the
+               refusal asks for (ruling 3). Back at the next edit of the name. -->
           <PayerBookLine
+            v-if="payerBookLineShown"
             :match="payerMatch"
             :name="form.sender_name"
             test-prefix="manual-payer"
@@ -299,6 +304,9 @@
         error: '',
         // A refusal about one field, said at that field (system_3 #12298).
         fieldErrors: noFieldErrors(),
+        // The refusal standing at "Paid by" is the choice between a close
+        // client and a new one, not a refusal of the name (system_3 #13288).
+        payerRefusalIsChoice: false,
         hints: FIELD_HINTS,
         resolvedAsNew: false,
         // The address and email typed for a client this save will add.
@@ -317,6 +325,10 @@
       };
     },
     computed: {
+      // The book line under "Paid by" (system_3 #13288 rulings 1 and 3).
+      payerBookLineShown() {
+        return !this.fieldErrors.sender_name || this.payerRefusalIsChoice;
+      },
       // What the look-alike question is about: the day, the amount and the
       // payer as Save would send them.
       twinKey() {
@@ -559,7 +571,7 @@
         if (!cents) return { field: 'amount', text: 'Enter the amount received, for example 350,00.' };
         if (this.payerMatch.state === 'close' && !this.resolvedAsNew && (!this.editing || this.form.sender_name.trim() !== this.payment.sender_name)) {
           const typed = this.form.sender_name.trim();
-          return { field: 'sender_name', text: `Choose a client from your book, or add “${typed}” as a new client.` };
+          return { field: 'sender_name', choice: true, text: `Choose a client from your book, or add “${typed}” as a new client.` };
         }
         return null;
       },
@@ -572,6 +584,7 @@
       },
       refuse(refusal, button = 'saveButton') {
         if (refusal.field) {
+          if (refusal.field === 'sender_name') this.payerRefusalIsChoice = !!refusal.choice;
           this.fieldErrors[refusal.field] = refusal.text;
           focusAfterRefusal(this, refusal.field);
         } else {

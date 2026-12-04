@@ -630,8 +630,8 @@ test.describe('#12287 the Add payers tick area on a phone', () => {
 });
 
 // system_3 #12304 ruling 2: "Client name" takes no maxlength, so a paste
-// stays whole; the server's refusal is the limit, said above the buttons as
-// every refusal of this dialog is (#12298 ruling 2).
+// stays whole; the server's refusal is the limit, said at that row's name
+// (#13288 ruling 2).
 test('#12304 a 255-character paste into Client name stays whole, and Save prints the limit', async ({ page }) => {
   const fake = newFake();
   await open(page, fake);
@@ -646,8 +646,49 @@ test('#12304 a 255-character paste into Client name stays whole, and Save prints
   await expect(name0).toHaveValue(long);
 
   await save(page).click();
-  await expect(page.locator('[data-test="payers-error"]')).toContainText('Keep the name to one line of at most 200 characters.');
+  await expect(rows(page).nth(0).locator('[data-test="payers-row-error"]')).toContainText('Keep the name to one line of at most 200 characters.');
+  await expect(page.locator('[data-test="payers-error"]')).toHaveCount(0);
   await expect(name0).toHaveValue(long);
   await expect(page.locator('[data-test="payers-dialog"]')).toBeVisible();
   expect(fake.clients).toHaveLength(1);
 });
+
+// system_3 #13288 rulings 1 and 2: with several rows ticked, a refusal of one
+// row's name is said at that row's "Client name", with focus there and no
+// book line beside it; the footer says nothing. An edit brings the line back.
+for (const size of [
+  { width: 390, height: 844 },
+  { width: 1440, height: 900 },
+]) {
+  test(`#13288 at ${size.width}: a refused name is said at its row, not in the footer`, async ({ page }) => {
+    await page.setViewportSize(size);
+    const fake = newFake();
+    await open(page, fake);
+    await openFromImport(page);
+    for (let i = 0; i < 3; i++) await check(page, i).check();
+    // "Mara E." is close to "Mara Esempio": add it as new, so Save can run.
+    await rows(page).nth(1).locator('[data-test="payers-row-book-add-new"]').click();
+
+    const third = rows(page).nth(2);
+    const name2 = third.locator('[data-test="payers-row-name"]');
+    const long = 'Galerie Nord für zeitgenössische Wandmalerei '.repeat(6).slice(0, 255);
+    await name2.fill(long);
+    await expect(third.locator('[data-test="payers-row-book-line"]')).toBeVisible();
+
+    await save(page).click();
+    await expect(third.locator('[data-test="payers-row-error"]')).toHaveText('Nothing was saved. Keep the name to one line of at most 200 characters.');
+    await expectRefusalReads(third.locator('[data-test="payers-row-error"]'), 'the refused Add payers row');
+    await expect(third.locator('[data-test="payers-row-book-line"]')).toHaveCount(0);
+    await expect(name2).toBeFocused();
+    await expect(page.locator('[data-test="payers-error"]')).toHaveCount(0);
+    for (const i of [0, 1]) {
+      await expect(rows(page).nth(i).locator('[data-test="payers-row-error"]')).toHaveCount(0);
+      await expect(rows(page).nth(i).locator('[data-test="payers-row-book-line"]')).toBeVisible();
+    }
+    expect(fake.clients).toHaveLength(1);
+
+    await name2.fill([...long].slice(0, 200).join(''));
+    await expect(third.locator('[data-test="payers-row-error"]')).toHaveCount(0);
+    await expect(third.locator('[data-test="payers-row-book-line"]')).toHaveText('Not in your client book yet: it will be added.');
+  });
+}
