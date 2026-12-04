@@ -1,5 +1,6 @@
 import { defineConfig, devices } from '@playwright/test';
 import path from 'node:path';
+import { previewPortForName } from './tests/e2e/helpers/previewPort';
 
 /**
  * Per-worktree preview port (#4335). Concurrent aspirant-client e2e runs come
@@ -21,11 +22,9 @@ function previewPort(): number {
   if (override) return Number(override);
   const name = path.basename(process.cwd());
   if (name === 'aspirant-client') return 4173;
-  // Stable hash of the worktree name into 4174–5173 (1000 slots, disjoint from
-  // main's 4173).
-  let h = 0;
-  for (let i = 0; i < name.length; i++) h = (h * 31 + name.charCodeAt(i)) >>> 0;
-  return 4174 + (h % 1000);
+  // Stable hash of the worktree name into 4174–5173, past the ports Chromium
+  // refuses (system_3 #13315; see the helper).
+  return previewPortForName(name);
 }
 
 const PREVIEW_PORT = previewPort();
