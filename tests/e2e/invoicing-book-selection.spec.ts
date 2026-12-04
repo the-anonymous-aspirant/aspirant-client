@@ -582,3 +582,128 @@ test('#12304 a 75-character paste into the preset name stays whole, and Save pri
   await expect(name).toBeFocused();
   await expect(dialog).toBeVisible();
 });
+
+// system_3 #12324: a change of what counts after a row's save opens no
+// month and scrolls nothing, and "Save as preset" saves and selects as one
+// outcome.
+test.describe('#12324 the Book stays where ze is, and a half-saved preset is said', () => {
+  // Eight months of counted work, newest open, and two Gift payments in
+  // months far down the page (as the review's walk had October and August).
+  const months = ['2026-11', '2026-10', '2026-09', '2026-08', '2026-07', '2026-06', '2026-05', '2026-04'];
+  const work = months.flatMap((m, i) => [0, 1, 2].map((j) => payment(100 + i * 3 + j, { paid_on: `${m}-1${j}T00:00:00Z`, note: `Work ${m}/${j}` })));
+  const gifts = [
+    payment(200, { paid_on: '2026-08-05T00:00:00Z', category: 'gift', note: 'Gift August', sender_name: 'Aunt Ada', gross_cents: 5000 }),
+    payment(201, { paid_on: '2026-04-05T00:00:00Z', category: 'gift', note: 'Gift April', sender_name: 'Aunt Ada', gross_cents: 5000 }),
+  ];
+  const openMonths = (page: Page) =>
+    page.locator('details[data-test="book-month"]').evaluateAll((ds) => ds.filter((d) => (d as HTMLDetailsElement).open).map((d) => d.getAttribute('data-group')));
+
+  test('after a row is edited and saved, ticking Gift opens no month and leaves the page where it was', async ({ page }) => {
+    const fake = newFake({ payments: [...work, ...gifts], expenses: [] });
+    await load(page, fake);
+    await showBook(page);
+    await expect(openMonths(page)).resolves.toEqual(['2026-11']);
+
+    // Edit a row of the open month and save it: the reload reveals it.
+    const row = bookRows(page).first();
+    const narrow = await page.evaluate(() => window.matchMedia('(max-width: 640px)').matches);
+    if (narrow) await row.locator('[data-test="book-card-who"]').click();
+    else await row.locator('[data-test="book-row-edit"]').click();
+    const dialog = page.getByRole('dialog', { name: 'Edit payment' });
+    await dialog.getByRole('textbox', { name: 'Amount (€)' }).fill('351,00');
+    await dialog.getByRole('button', { name: 'Save changes' }).click();
+    await expect(dialog).toBeHidden();
+    await expect(page.locator('[data-test="book-panel"]')).toContainText('€351.00');
+
+    const change = await openChange(page);
+    const gift = change.locator('[data-test="book-tick-in-gift"]');
+    await gift.scrollIntoViewIfNeeded();
+    const before = { y: await page.evaluate(() => window.scrollY), open: await openMonths(page) };
+    const rowsBefore = await page.locator('[data-test="book-row"]').count();
+    await gift.click();
+
+    // The two Gift rows are counted now, in their closed months.
+    await expect(page.locator('[data-test="book-row"]')).toHaveCount(rowsBefore + 2);
+    expect(lastPut(fake).income).toEqual(['paid_work', 'gift']);
+    await expect.poll(() => page.evaluate(() => window.scrollY)).toBe(before.y);
+    expect(await openMonths(page)).toEqual(before.open);
+    await expect(gift).toBeInViewport();
+  });
+
+  async function savePresetNamed(page: Page, name: string): Promise<Locator> {
+    const change = await openChange(page);
+    await change.locator('[data-test="book-tick-in-gift"]').click();
+    await expect(page.locator('[data-test="book-preset"]')).toContainText('Work only (changed)');
+    await change.locator('[data-test="book-save-preset"]').click();
+    const dialog = page.getByRole('dialog', { name: 'Save as preset' });
+    await dialog.locator('[data-test="book-preset-name"]').fill(name);
+    await dialog.locator('[data-test="book-preset-confirm"]').click();
+    return dialog;
+  }
+
+  const halfSaved = (page: Page) => page.locator('[data-test="book-preset-half-saved"]');
+  const HALF = 'The preset “Jobcenter” was saved, but the Book is not counting by it yet. Choose it in the Preset list.';
+
+  test('the preset is made but selecting it fails: it is in the list, the dialog closes, and the line says so', async ({ page }) => {
+    const fake = newFake({ payments: [payment(1), gifts[0]], expenses: [] });
+    await load(page, fake);
+    let failOnce = true;
+    await page.route(/\/api\/invoicing\/book\/selection$/, (route) => {
+      const body = route.request().postData() || '';
+      if (route.request().method() === 'PUT' && failOnce && JSON.parse(body).preset === '7') {
+        failOnce = false;
+        return json(route, 500, { error: { code: 'internal', message: "Error saving the Book's selection" } });
+      }
+      return route.fallback();
+    });
+    await showBook(page);
+    const dialog = await savePresetNamed(page, 'Jobcenter');
+
+    await expect(dialog).toBeHidden();
+    await expect(halfSaved(page)).toHaveText(HALF);
+    await expect(halfSaved(page)).toHaveAttribute('role', 'status');
+    // In the list, and the Book still counts the ticks, not the preset.
+    await expect(page.locator('[data-test="book-preset"]')).toContainText('Work only (changed)');
+    await page.locator('[data-test="book-preset"]').click();
+    await expect(page.getByRole('option', { name: 'Jobcenter' })).toBeVisible();
+    await page.getByRole('option', { name: 'Jobcenter' }).click();
+
+    // Choosing it counts by it, and the line goes.
+    await expect(page.locator('[data-test="book-preset"]')).toContainText('Jobcenter');
+    expect(lastPut(fake).preset).toBe('7');
+    await expect(halfSaved(page)).toHaveCount(0);
+  });
+
+  test('the create is stored but answers 500: the Book is re-read and the preset is taken as saved', async ({ page }) => {
+    const fake = newFake({ payments: [payment(1), gifts[0]], expenses: [] });
+    await load(page, fake);
+    await page.route(/\/api\/invoicing\/book\/presets$/, (route) => {
+      if (route.request().method() !== 'POST') return route.fallback();
+      const b = JSON.parse(route.request().postData() || '{}');
+      fake.presets.push({ id: String(fake.nextPresetId), name: b.name, builtin: false, income: b.income, expense_all: false, expense: b.expense });
+      fake.nextPresetId += 1;
+      return json(route, 500, { error: { code: 'internal', message: "Error reading the Book's selection" } });
+    });
+    await showBook(page);
+    const dialog = await savePresetNamed(page, 'Jobcenter');
+
+    await expect(dialog).toBeHidden();
+    await expect(halfSaved(page)).toHaveText(HALF);
+    expect(fake.requests.some((r) => r.method === 'GET' && r.path === '/invoicing/book/selection')).toBe(true);
+    await page.locator('[data-test="book-preset"]').click();
+    await expect(page.getByRole('option', { name: 'Jobcenter' })).toBeVisible();
+  });
+
+  test('a name already in the list is still refused at the name, never taken as this save', async ({ page }) => {
+    const jobcenter: Preset = { id: '7', name: 'Jobcenter', builtin: false, income: ['paid_work'], expense_all: false, expense: COUNTABLE };
+    const fake = newFake({ payments: [payment(1), gifts[0]], expenses: [], presets: [jobcenter], nextPresetId: 8 });
+    await load(page, fake);
+    await showBook(page);
+    const dialog = await savePresetNamed(page, 'Jobcenter');
+
+    await expect(dialog).toBeVisible();
+    await expect(dialog).toContainText('A preset named “Jobcenter” already exists. Choose another name.');
+    await expect(halfSaved(page)).toHaveCount(0);
+    expect(fake.presets).toHaveLength(1);
+  });
+});

@@ -115,6 +115,9 @@
             </AspButton>
           </div>
           <p v-if="selectionError" class="error refusal" role="alert" data-test="book-selection-write-error">{{ selectionError }}</p>
+          <p v-if="presetHalfSaved" class="muted" role="status" data-test="book-preset-half-saved">
+            The preset “{{ presetHalfSaved }}” was saved, but the Book is not counting by it yet. Choose it in the Preset list.
+          </p>
         </div>
       </details>
     </section>
@@ -391,6 +394,7 @@
     formatDay,
     writtenDay,
     formatMoney,
+    getBookSelection,
     listExpenseCategories,
     putBookSelection,
     updateBookPreset,
@@ -537,6 +541,10 @@
         presetName: '',
         presetError: '',
         presetNameError: '',
+        // The name of a preset Save made but could not count by (system_3
+        // #12324): said under "Change what counts" until ze changes what
+        // counts or opens the dialog again.
+        presetHalfSaved: '',
         // Every column but the description has a width and the layout is
         // fixed, so the columns line up from one month's table to the next
         // (§3.145 Decision 6). "Out" is wider: it carries the Receipt button.
@@ -856,6 +864,15 @@
         this.revealCount = 0;
         this.$emit('changed');
       },
+      // A change of what counts ends the note `changed()` took: the reload
+      // after a row's save has used it by then, and the rows this change
+      // brings in open no month and scroll nothing (system_3 #12324, review
+      // point 1). It also ends a half-saved preset's line.
+      endReveal() {
+        this.revealFrom = null;
+        this.revealCount = 0;
+        this.presetHalfSaved = '';
+      },
       formatSignedMoney(cents, currency) {
         const sign = cents < 0 ? '-' : '';
         return `${sign}${formatMoney(Math.abs(cents), currency)}`;
@@ -1011,6 +1028,7 @@
         if (this.saving) return false;
         this.saving = true;
         this.selectionError = '';
+        this.endReveal();
         try {
           const book = await call();
           this.$emit('book-changed', { selection: book.selection, presets: book.presets });
@@ -1027,6 +1045,7 @@
         return this.write(() => putBookSelection(body));
       },
       openSavePreset() {
+        this.presetHalfSaved = '';
         this.presetName = '';
         this.presetError = '';
         this.presetNameError = '';
@@ -1045,21 +1064,32 @@
       unsentValue() {
         return { name: this.presetName.trim() };
       },
-      // Save the ticks under zir name, then count by that preset.
+      // Save the ticks under zir name, then count by that preset. The two
+      // are one outcome (system_3 #12324, review point 2): when the preset
+      // is made but the Book cannot be set to it, the preset goes into the
+      // list, the dialog closes, and a line under "Change what counts" says
+      // so. Saving that name again is then a duplicate, rightly.
       async savePreset() {
         const name = this.presetName.trim();
         if (!name || this.saving) return;
         const counting = { income: [...this.selection.income], expense_all: false, expense: this.expenseList(this.selection) };
+        const namesBefore = new Set(this.presets.map((p) => p.name));
         this.saving = true;
         this.presetSaving = true;
         this.presetError = '';
         this.presetNameError = '';
+        this.endReveal();
+        let created = null;
         try {
-          const created = await createBookPreset({ name, ...counting });
+          created = await createBookPreset({ name, ...counting });
           const book = await putBookSelection({ ...counting, preset: created.preset.id });
           this.$emit('book-changed', { selection: book.selection, presets: book.presets });
           this.presetDialogOpen = false;
         } catch (err) {
+          if (created) {
+            this.halfSaved(name, created);
+            return;
+          }
           // At the name when it is about the name, in zir words (system_3
           // #12300).
           const answer = errorOf(err);
@@ -1067,14 +1097,27 @@
           if (field === 'name' || answer.code === 'duplicate_preset') {
             this.presetNameError = text;
             focusAfterRefusal(this, 'presetNameInput');
-          } else {
-            this.presetError = text;
-            focusAfterRefusal(this, 'presetSaveButton');
+            return;
           }
+          // The create may have been stored before its answer was lost: a
+          // preset of this name that was not in the list before is this
+          // Save's.
+          const book = await getBookSelection().catch(() => null);
+          if (book && book.presets.some((p) => p.name === name && !namesBefore.has(p.name))) {
+            this.halfSaved(name, book);
+            return;
+          }
+          this.presetError = text;
+          focusAfterRefusal(this, 'presetSaveButton');
         } finally {
           this.saving = false;
           this.presetSaving = false;
         }
+      },
+      halfSaved(name, book) {
+        this.$emit('book-changed', { selection: book.selection, presets: book.presets });
+        this.presetDialogOpen = false;
+        this.presetHalfSaved = name;
       },
       updatePreset() {
         const p = this.ownPreset;
