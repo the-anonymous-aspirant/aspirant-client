@@ -395,7 +395,9 @@
       // `reviewed` instead of closing; the page opens the next draft.
       review: { type: Object, default: null },
     },
-    emits: ['update:open', 'changed', 'reviewed'],
+    // `deleted` names a draft "Delete draft" removed, and how many payments
+    // it covered, so the list can leave a line where it stood (#12301).
+    emits: ['update:open', 'changed', 'reviewed', 'deleted'],
     data() {
       return {
         detail: null,
@@ -1024,6 +1026,7 @@
       remove() {
         return this.run(async () => {
           await deleteDraft(this.invoice.id);
+          this.$emit('deleted', { id: this.invoice.id, payments: this.detail.payments.length });
           this.close(false);
         }, 'deleteButton');
       },

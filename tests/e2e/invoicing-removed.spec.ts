@@ -149,7 +149,13 @@ test.describe('#10633 Removed rows on Transactions', () => {
       { path: '/invoicing/payments/purge', body: { ids: [2] } },
       { path: '/invoicing/expenses/purge', body: { ids: [2, 3] } },
     ]);
-    // Nothing removed is left: the view closes and the ghost is gone.
+    // Nothing removed is left. Each row left its line, so the view stays
+    // until Back (system_3 #12301 ruling 3, review point 5); then the
+    // ghost is gone.
+    await expect(view.locator('[data-test="removed-payment-row"], [data-test="removed-expense-row"]')).toHaveCount(0);
+    await expect(view.locator('[data-test="removed-line"]')).toHaveCount(3);
+    await expect(view.locator('[data-test="removed-line"]').first()).toHaveText('Deleted from your book; the change is kept in its history.');
+    await view.locator('[data-test="removed-back"]').click();
     await expect(view).toHaveCount(0);
     await expect(page.locator('[data-test="removed-show"]')).toHaveCount(0);
   });
@@ -257,14 +263,29 @@ test.describe('#12289 the removed view works like the list it came from', () => 
       await expect(page.locator('[data-test="ways-in-fold"]')).toHaveCount(1);
     });
 
-    test(`at ${width} the view closes when the last transaction is restored, and focus goes to the list's first row`, async ({ page }) => {
+    // The view closes when it holds no transaction and no line (amendment
+    // 1). A restore leaves a line in each restored transaction's place
+    // (system_3 #12301 ruling 3), so the view holds it, and focus, until
+    // Back, which no longer offers a way into an empty view.
+    test(`at ${width} restoring the last transaction leaves its lines, and the view stays until Back`, async ({ page }) => {
       await openView(page, newFake(), width);
       await page.locator('[data-test="removed-select-all"]').getByRole('checkbox').check();
       await page.locator('[data-test="removed-restore"]').click();
+      const lines = page.locator('[data-test="removed-view"] [data-test="removed-line"]');
+      await expect(lines).toHaveCount(3);
+      await expect(lines.first().locator('[data-test="row-line"]')).toBeFocused();
+      await expect(removedRows(page)).toHaveCount(0);
+      // With no transaction in it, nothing is offered that cannot act: no
+      // selection, no caption, no Restore or Delete, no pinned bar (design
+      // c83261 point 1). The heading, Back, the lead and the table stay.
+      for (const hook of ['removed-select-all', 'removed-caption', 'removed-restore', 'removed-purge', 'removed-bar']) {
+        await expect(page.locator(`[data-test="${hook}"]`), hook).toHaveCount(0);
+      }
+      await expect(page.locator('[data-test="removed-back"]')).toBeVisible();
+      await expect(page.locator('[data-test="removed-view"] .removed__lead')).toBeVisible();
+      await page.locator('[data-test="removed-back"]').click();
       await expect(page.locator('[data-test="removed-view"]')).toHaveCount(0);
       await expect(page.locator('[data-test="removed-show"]')).toHaveCount(0);
-      const firstRow = page.locator('[data-row-key]').first();
-      await expect.poll(() => firstRow.evaluate((row) => row.contains(document.activeElement))).toBe(true);
     });
 
     test(`at ${width} a half-done restore says which half, and keeps the other ticked`, async ({ page }) => {

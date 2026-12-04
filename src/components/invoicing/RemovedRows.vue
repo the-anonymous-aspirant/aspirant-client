@@ -17,12 +17,15 @@
          pinned to the bottom of the screen, there only while a transaction
          is ticked, as the live list's are (ruling 1, §3.159 Decision 4). It
          is teleported to <body> for the same reason as the live bar: a
-         contained ancestor would pin a fixed child to itself. -->
-    <div class="removed__toolbar">
+         contained ancestor would pin a fixed child to itself.
+         While the view holds only lines (no transaction), none of it is drawn:
+         a control that cannot act is not offered. It comes back when a reread
+         brings a transaction (design c83261 point 1, §3.173 Decision 13). -->
+    <div v-if="realRows.length" class="removed__toolbar">
       <AspCheckbox
         :model-value="allSelected"
         :indeterminate="someSelected"
-        :label="`Select all ${rows.length} shown`"
+        :label="`Select all ${realRows.length} shown`"
         data-test="removed-select-all"
         @update:model-value="selectAll"
       />
@@ -69,9 +72,14 @@
 
     <!-- Below 640px a removed transaction is a card, as on the live list. -->
     <ul v-if="narrow" class="removed__list" aria-label="Removed transactions">
+      <template v-for="row in rows" :key="row.key">
+      <!-- A restored or deleted transaction leaves its line here (system_3
+           #12301 ruling 3, review point 5), with no button. -->
+      <li v-if="row.line" class="removed__row removed__row--line" data-test="removed-line" :data-line-for="row.rowKey">
+        <RowLine :text="row.line.text" :line-key="row.key" />
+      </li>
       <li
-        v-for="row in rows"
-        :key="row.key"
+        v-else
         class="removed__row"
         :data-test="row.direction === 'in' ? 'removed-payment-row' : 'removed-expense-row'"
         :data-txn="row.transaction_id"
@@ -91,6 +99,7 @@
           <span v-if="row.who && row.what" class="muted">{{ row.what }}</span>
         </div>
       </li>
+      </template>
     </ul>
     <!-- From 640px the live list's table, less its per-row controls
          (ruling 2, amendment 2): flat, newest first, category and source as
@@ -102,8 +111,15 @@
       row-key="key"
       density="compact"
       :caption="title"
-      :row-attrs="(row) => ({ 'data-test': row.direction === 'in' ? 'removed-payment-row' : 'removed-expense-row', 'data-txn': row.transaction_id })"
+      :full-row="isLine"
+      :row-attrs="(row) => (row.line
+        ? { 'data-test': 'removed-line', 'data-line-for': row.rowKey }
+        : { 'data-test': row.direction === 'in' ? 'removed-payment-row' : 'removed-expense-row', 'data-txn': row.transaction_id })"
     >
+      <!-- From 640px a line is one row across every column (ruling 8). -->
+      <template #full-row="{ row }">
+        <RowLine :text="row.line.text" :line-key="row.key" />
+      </template>
       <template #cell-select="{ row }">
         <AspCheckbox
           :model-value="selected.includes(row.key)"
@@ -138,6 +154,8 @@
   import { errorOf, formatMoney, rowAction, writtenDay } from './api.js';
   import { rowName, transactionRows } from './ledgerRows.js';
   import { refusalOf } from './refusals.js';
+  import RowLine from './RowLine.vue';
+  import { DELETED_FOR_GOOD, isLine, lineRow, restoredText, withLines } from './rowLines.js';
 
   const plural = (n, word) => `${n} ${word}${n === 1 ? '' : 's'}`;
 
@@ -148,7 +166,7 @@
   // (security, c66333).
   export default {
     name: 'RemovedRows',
-    components: { AspButton, AspCard, AspCheckbox, AspDataTable },
+    components: { AspButton, AspCard, AspCheckbox, AspDataTable, RowLine },
     props: {
       payments: { type: Array, default: () => [] },
       expenses: { type: Array, default: () => [] },
@@ -162,7 +180,8 @@
     },
     // `settled`: the keys the server accepted, which leave the view at once,
     // whether or not the reread that follows goes through. `empty`: the view
-    // holds no transaction and no line, so it closes (amendment 1).
+    // holds no transaction and no line, so it closes (amendment 1). A line
+    // an act left here (#12301) keeps it open until Back.
     emits: ['back', 'changed', 'settled', 'empty'],
     data() {
       return {
@@ -171,6 +190,9 @@
         busy: '',
         // The outcome of a refused action (ruling 5, amendment 5).
         line: '',
+        // The lines a restore or a delete left in their rows' places
+        // (#12301 ruling 3), until the view is left.
+        lines: [],
         barHeight: 0,
         barObserver: null,
         columns: [
@@ -185,30 +207,35 @@
     },
     computed: {
       // Newest first (transactionRows), flat.
-      rows() {
+      realRows() {
         const rows = transactionRows(this.payments, this.expenses, this.categories);
         return this.direction === 'all' ? rows : rows.filter((r) => r.direction === this.direction);
+      },
+      // The transactions with the lines acts left, each in its row's place.
+      // A line is never counted or ticked (#12301 review point 2).
+      rows() {
+        return withLines(this.realRows, this.lines);
       },
       title() {
         return { in: 'Removed payments', out: 'Removed expenses' }[this.direction] || 'Removed transactions';
       },
       allSelected() {
-        return this.rows.length > 0 && this.rows.every((r) => this.selected.includes(r.key));
+        return this.realRows.length > 0 && this.realRows.every((r) => this.selected.includes(r.key));
       },
       someSelected() {
-        return !this.allSelected && this.rows.some((r) => this.selected.includes(r.key));
+        return !this.allSelected && this.realRows.some((r) => this.selected.includes(r.key));
       },
       barShown() {
         return this.narrow && this.selected.length > 0;
       },
       // Nothing left to show: no transaction of this view's kind, no line.
       isEmpty() {
-        return !this.rows.length && !this.line;
+        return !this.realRows.length && !this.line && !this.lines.length;
       },
     },
     watch: {
       // A row that left the view (restored, deleted, refetched) leaves the selection.
-      rows(rows) {
+      realRows(rows) {
         const keys = new Set(rows.map((r) => r.key));
         const kept = this.selected.filter((k) => keys.has(k));
         if (kept.length !== this.selected.length) this.selected = kept;
@@ -233,6 +260,7 @@
     methods: {
       writtenDay,
       rowName,
+      isLine,
       signedAmount(row) {
         const amount = formatMoney(row.amount_cents, row.currency);
         return row.direction === 'out' ? `-${amount}` : amount;
@@ -241,13 +269,13 @@
         this.selected = on ? [...new Set([...this.selected, key])] : this.selected.filter((k) => k !== key);
       },
       selectAll(on) {
-        this.selected = on ? this.rows.map((r) => r.key) : [];
+        this.selected = on ? this.realRows.map((r) => r.key) : [];
       },
       // One call per kind, payments first, each all or nothing on the
       // server. A refusal says which half went through, in the live list's
       // form (ruling 5, amendment 5); the transactions it kept stay ticked.
       async act(action) {
-        const picked = (dir) => this.rows.filter((r) => r.direction === dir && this.selected.includes(r.key));
+        const picked = (dir) => this.realRows.filter((r) => r.direction === dir && this.selected.includes(r.key));
         const payments = picked('in');
         const expenses = picked('out');
         const done = action === 'restore' ? 'restored' : 'deleted for good';
@@ -276,9 +304,26 @@
         } finally {
           this.busy = '';
           this.armed = false;
-          if (accepted.length) this.$emit('settled', accepted);
+          if (accepted.length) {
+            this.leaveLines([...payments, ...expenses].filter((r) => accepted.includes(r.key)), action);
+            this.$emit('settled', accepted);
+          }
           this.$emit('changed');
         }
+      },
+      // Each transaction an act went through for leaves its line, and focus
+      // goes to the first (#12301 ruling 3, review points 1 and 5). After a
+      // partial refusal the refusal line still says what was kept.
+      leaveLines(rows, action) {
+        const kind = action === 'restore' ? 'restored' : 'deleted';
+        const made = rows.map((r) => lineRow(r, { kind, text: kind === 'restored' ? restoredText(r) : DELETED_FOR_GOOD }));
+        const keys = new Set(rows.map((r) => r.key));
+        this.lines = [...this.lines.filter((l) => !keys.has(l.rowKey)), ...made];
+        const first = made[0].key;
+        this.$nextTick(() => {
+          const el = this.$el.querySelector(`[data-line-key="${first}"]`);
+          if (el) el.focus();
+        });
       },
       restore() {
         return this.act('restore');

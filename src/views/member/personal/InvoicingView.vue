@@ -77,6 +77,7 @@
         :generating="generating && reviewOrigin === 'invoices'"
         :generate-error="reviewOrigin === 'invoices' ? generateError : ''"
         :review-summary="reviewOrigin === 'invoices' ? reviewSummary : ''"
+        :deleted-draft="deletedDraft"
         @open="openInvoice"
         @generate="generate({ month: $event })"
         @status-seen="reviewSummary = ''"
@@ -124,6 +125,7 @@
         :review="review ? { index: review.index + 1, total: review.ids.length } : null"
         @changed="fetchAll"
         @reviewed="onReviewed"
+        @deleted="deletedDraft = { ...$event, n: (deletedDraft ? deletedDraft.n : 0) + 1 }"
       />
 
       <ProfileEditor
@@ -173,6 +175,9 @@
     },
     data() {
       return {
+        // The draft "Delete draft" last removed, for the Invoices list's line
+        // (system_3 #12301).
+        deletedDraft: null,
         loading: true,
         loadError: false,
         forbidden: false,
