@@ -132,7 +132,7 @@
                   </td>
                   <td>
                     <div class="row-actions">
-                      <AspTooltip :content="row.flow.enabled ? 'trigger this flow' : 'flow disabled'">
+                      <AspTooltip :content="startTip(row.flow)">
                         <AspButton
                           variant="secondary"
                           size="sm"
@@ -146,7 +146,7 @@
                       </AspTooltip>
                       <AspTooltip
                         v-if="row.latestRun && row.latestRun.status === 'running'"
-                        content="signal the driver to stop"
+                        :content="cancelTip"
                       >
                         <AspButton
                           variant="destructive"
@@ -262,6 +262,13 @@
         }
         return 'The browser flows service is not responding.';
       },
+      // A held button's tooltip gives its reason, as "flow disabled" does,
+      // and never the "go" text (design c83768 on #13101; §3.127 Decision 7).
+      cancelTip() {
+        return this.writesHeld
+          ? `Cancel is held back until ${SERVICE} responds.`
+          : 'signal the driver to stop';
+      },
       staleNote() {
         if (this.serviceDown) {
           return `Could not be refreshed. Start and Cancel are held back until ${SERVICE} responds.`;
@@ -293,6 +300,11 @@
       },
     },
     methods: {
+      startTip(flow) {
+        if (!flow.enabled) return 'flow disabled';
+        if (this.writesHeld) return `Start is held back until ${SERVICE} responds.`;
+        return 'trigger this flow';
+      },
       cellStatus(status) {
         return KNOWN_STATUSES.has(status) ? status : 'unknown';
       },

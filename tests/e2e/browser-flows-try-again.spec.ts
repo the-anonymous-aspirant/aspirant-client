@@ -238,6 +238,15 @@ test.describe('/admin/browser-flows — Try again and errors at their place (#13
     await expect(page.locator('.meta')).toBeVisible();
     await expect(page.locator('[data-test="browser-flows-legend"]')).toBeVisible();
 
+    // A held button's tooltip gives its reason, not its "go" text (design
+    // c83768 on system_3 #13101).
+    const tip = page.locator('.asp-tooltip');
+    await page.locator('[data-test="trigger-flow-a"]').locator('xpath=..').hover();
+    await expect(tip).toHaveText('Start is held back until the browser flows service responds.');
+    await page.locator('[data-test="cancel-flow-a"]').locator('xpath=..').hover();
+    await expect(tip).toHaveText('Cancel is held back until the browser flows service responds.');
+    await page.mouse.move(0, 0);
+
     flows.set('up');
     await tryAgain(page).click();
     await expect(banner(page)).toHaveCount(0);
