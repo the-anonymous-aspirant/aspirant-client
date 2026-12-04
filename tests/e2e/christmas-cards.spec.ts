@@ -395,9 +395,11 @@ test.describe('/admin/christmas/control', () => {
 test.describe('#12780 the cards open one at a time', () => {
   test('a card before its time shows when it opens and counts down on the server\'s clock, then opens', async ({ page }) => {
     // The browser's clock is a day off: the countdown must run on the server's.
-    await page.clock.install({ time: new Date('2026-12-18T09:00:00Z') });
-    // Paused: the page's time moves only when the test moves it, however
-    // slow the host is.
+    // Installed a minute early, then paused: the page's time moves only when
+    // the test moves it, however slow the host is. Installed at the pause
+    // instant itself, the fake clock ran on past it on a loaded host and
+    // pauseAt failed with "Cannot fast-forward to the past" (system_3 #13184).
+    await page.clock.install({ time: new Date('2026-12-18T08:59:00Z') });
     await page.clock.pauseAt(new Date('2026-12-18T09:00:00Z'));
     await seedAdminSession(page);
     const f = newFake(1);
