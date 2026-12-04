@@ -195,7 +195,12 @@ test.describe('/admin/browser-flows — native matrix', () => {
     await page.goto('/admin/browser-flows');
     await dismissMobileSidebarIfPresent(page);
 
-    await expect(page.locator('[data-test="browser-flows-error"]')).toContainText('Browser service unavailable');
+    // Since #13101 (§3.188 Decision 1) the error is the house banner, in the
+    // operator's nouns, with Try again; the System Health line stays under it.
+    await expect(page.locator('[data-test="browser-flows-error"]')).toContainText(
+      'The browser flows service is not responding.',
+    );
+    await expect(page.locator('[data-test="browser-flows-try-again"]')).toBeVisible();
     const next = page.locator('[data-test="browser-flows-error-next"]');
     await expect(next).toBeVisible();
     await expect(next).toHaveAttribute('href', '/admin/system-health');
