@@ -346,11 +346,12 @@
       </div>
       <template #footer>
         <UnsentAsk v-if="unsentAsking" @keep="keepEditing" @discard="discardUnsent" />
-        <template v-else>
-          <p v-if="presetError" class="error preset-footer__refusal refusal" role="alert" data-test="book-preset-error">{{ presetError }}</p>
+        <!-- The shared footer, as every dialog of the app (system_3 #12305
+             ruling 1, §3.114): on a phone Save stacks first, full width. -->
+        <ModalActions v-else :refusal="presetError" refusal-test="book-preset-error">
           <AspButton variant="secondary" type="button" :disabled="presetSaving" data-test="book-preset-cancel" @click="onPresetOpenChange(false)">Cancel</AspButton>
           <AspButton ref="presetSaveButton" variant="primary" type="button" :loading="presetSaving" :disabled="!presetName.trim()" data-test="book-preset-confirm" @click="savePreset">Save</AspButton>
-        </template>
+        </ModalActions>
       </template>
     </AspModal>
 
@@ -381,6 +382,7 @@
   import ExpenseReceiptDialog from './ExpenseReceiptDialog.vue';
   import ManualExpenseDialog from './ManualExpenseDialog.vue';
   import ManualPaymentDialog from './ManualPaymentDialog.vue';
+  import ModalActions from './ModalActions.vue';
   import UnsentAsk from './UnsentAsk.vue';
   import { unsentGuard } from './unsentGuard.js';
   import {
@@ -486,7 +488,7 @@
 
   export default {
     name: 'BookPanel',
-    components: { AspButton, AspCheckbox, AspDataTable, AspEmptyState, AspInput, AspModal, AspSelect, BookChart, ExpenseReceiptDialog, ManualExpenseDialog, ManualPaymentDialog, UnsentAsk },
+    components: { AspButton, AspCheckbox, AspDataTable, AspEmptyState, AspInput, AspModal, AspSelect, BookChart, ExpenseReceiptDialog, ManualExpenseDialog, ManualPaymentDialog, ModalActions, UnsentAsk },
     mixins: [unsentGuard],
     props: {
       payments: { type: Array, required: true },
@@ -1199,12 +1201,6 @@
   }
 
   /* The footer wraps: the line takes its own row above the buttons. */
-  .preset-footer__refusal {
-    flex-basis: 100%;
-    margin: 0;
-    overflow-wrap: anywhere;
-  }
-
   /* The Export group, with the same rules as InvoicesPanel's: a heading,
      then the button and its caption as one column. */
   .export-group {

@@ -707,3 +707,28 @@ test.describe('#12324 the Book stays where ze is, and a half-saved preset is sai
     expect(fake.presets).toHaveLength(1);
   });
 });
+
+// system_3 #12305 ruling 1: "Save as preset" uses the shared footer, so on a
+// phone its buttons stack full width, Save first (§3.114).
+test('#12305 at 390: the preset dialog stacks Save above Cancel, both full width', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  const fake = newFake({
+    payments: [payment(1), payment(2, { category: 'gift', note: 'Birthday', sender_name: 'Aunt Ada', gross_cents: 5000 })],
+    expenses: [expense(101)],
+  });
+  await load(page, fake);
+  await showBook(page);
+  const change = await openChange(page);
+  await change.locator('[data-test="book-tick-in-gift"]').click();
+  await change.locator('[data-test="book-save-preset"]').click();
+  const dialog = page.getByRole('dialog', { name: 'Save as preset' });
+  await dialog.locator('[data-test="book-preset-name"]').fill('Jobcenter');
+  const save = await dialog.locator('[data-test="book-preset-confirm"]').boundingBox();
+  const cancel = await dialog.locator('[data-test="book-preset-cancel"]').boundingBox();
+  const name = await dialog.locator('[data-test="book-preset-name"]').boundingBox();
+  if (!save || !cancel || !name) throw new Error('no box');
+  expect(save.y + save.height).toBeLessThanOrEqual(cancel.y);
+  expect(Math.abs(save.width - cancel.width)).toBeLessThan(1);
+  // Full width: as wide as the Name field above them.
+  expect(save.width).toBeGreaterThanOrEqual(name.width - 1);
+});

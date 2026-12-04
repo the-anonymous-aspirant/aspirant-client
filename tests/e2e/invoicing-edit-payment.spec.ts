@@ -297,3 +297,78 @@ test.describe('#10694 Edit a payment', () => {
     await expect(dialog.locator('[data-test="edit-history"], [data-test="edit-remove"], [data-test="edit-category"]')).toHaveCount(0);
   });
 });
+
+// system_3 #12305 ruling 2 (and its review): what the armed Remove also
+// does is one line. From 641px it is full width above the footer's buttons,
+// which keep one row; on a phone it is under the armed button. A refusal
+// stands above it.
+async function boxOf(locator: import('@playwright/test').Locator) {
+  const b = await locator.boundingBox();
+  if (!b) throw new Error('no box');
+  return b;
+}
+
+for (const size of [
+  { width: 1440, height: 900 },
+  { width: 768, height: 900 },
+]) {
+  test(`#12305 at ${size.width}: the armed Remove's line is above the buttons, and Cancel and Save changes share a row`, async ({ page }) => {
+    await page.setViewportSize(size);
+    const fake = newFake();
+    await open(page, fake);
+    const dialog = await openEdit(page, 'PP-draft');
+    const remove = dialog.locator('[data-test="edit-remove"]');
+    await remove.click();
+    const line = dialog.locator('[data-test="edit-remove-effect"]');
+    await expect(line).toHaveText('It is also taken off draft D-12.');
+    await expect(line).toHaveCount(1);
+    const lineBox = await boxOf(line);
+    const cancel = await boxOf(dialog.locator('[data-test="manual-cancel"]'));
+    const save = await boxOf(dialog.locator('[data-test="manual-save"]'));
+    const armed = await boxOf(remove);
+    expect(Math.abs(cancel.y - save.y)).toBeLessThan(1);
+    expect(Math.abs(armed.y - save.y)).toBeLessThan(1);
+    for (const b of [cancel, save, armed]) expect(lineBox.y + lineBox.height).toBeLessThanOrEqual(b.y);
+    // Full width: the line's box spans the footer, from the armed button's
+    // left edge to the Save button's right edge.
+    expect(lineBox.x).toBeLessThanOrEqual(armed.x + 1);
+    expect(lineBox.x + lineBox.width).toBeGreaterThanOrEqual(save.x + save.width - 1);
+  });
+}
+
+test('#12305 at 390: the armed Remove\'s line is under the armed button', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  const fake = newFake();
+  await open(page, fake);
+  const dialog = await openEdit(page, 'PP-draft');
+  const remove = dialog.locator('[data-test="edit-remove"]');
+  await remove.click();
+  const line = dialog.locator('[data-test="edit-remove-effect"]');
+  await expect(line).toBeVisible();
+  const lineBox = await boxOf(line);
+  const armed = await boxOf(remove);
+  const save = await boxOf(dialog.locator('[data-test="manual-save"]'));
+  expect(lineBox.y).toBeGreaterThanOrEqual(armed.y + armed.height);
+  expect(lineBox.y - (armed.y + armed.height)).toBeLessThan(16);
+  expect(save.y).toBeLessThan(armed.y);
+});
+
+test('#12305 at 1440: a refusal stands above the armed Remove\'s line', async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  const fake = newFake();
+  fake.removeFailure = { status: 500, body: { error: { code: 'internal_error', message: 'boom' } } };
+  await open(page, fake);
+  const dialog = await openEdit(page, 'PP-draft');
+  const remove = dialog.locator('[data-test="edit-remove"]');
+  await remove.click();
+  await remove.click();
+  const refusal = dialog.locator('[data-test="manual-error"]');
+  await expect(refusal).toBeVisible();
+  await remove.click();
+  const line = dialog.locator('[data-test="edit-remove-effect"]');
+  await expect(line).toBeVisible();
+  await expect(refusal).toBeVisible();
+  const r = await boxOf(refusal);
+  const l = await boxOf(line);
+  expect(r.y + r.height).toBeLessThanOrEqual(l.y);
+});
