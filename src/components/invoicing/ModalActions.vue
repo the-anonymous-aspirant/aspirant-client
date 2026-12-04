@@ -9,6 +9,13 @@
          that button's consequence line's place: after the refusal line,
          directly above the buttons (§3.173 Decision 1). -->
     <slot name="notice" />
+    <!-- `note`: what an armed button also does ("It is also taken off draft
+         D-6."), one element (system_3 #12305 ruling 2, review finding 2).
+         From 641px it is a full-width line of its own directly above the
+         buttons, after the refusal and the notice, so it never wraps around
+         a button. On a phone `order` puts it last, under the stacked
+         buttons: directly under the armed destructive one, the last of them. -->
+    <div v-if="$slots.note" class="modal-footer__note"><slot name="note" /></div>
     <div class="modal-actions">
       <div v-if="$slots.destructive" class="modal-actions__destructive"><slot name="destructive" /></div>
       <div class="modal-actions__main"><slot /></div>
@@ -51,6 +58,12 @@
     overflow-wrap: anywhere;
   }
 
+  .modal-footer__note {
+    width: 100%;
+    text-align: left;
+    overflow-wrap: anywhere;
+  }
+
   .modal-actions {
     display: flex;
     align-items: center;
@@ -68,6 +81,11 @@
   }
 
   @media (max-width: 640px) {
+    .modal-footer__note {
+      order: 1;
+      margin-top: calc(-1 * var(--space-sm) + var(--space-2xs));
+    }
+
     .modal-actions,
     .modal-actions__main {
       flex-direction: column-reverse;
