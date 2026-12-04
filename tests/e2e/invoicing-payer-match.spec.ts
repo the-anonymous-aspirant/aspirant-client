@@ -1,4 +1,7 @@
 import { test, expect } from '@playwright/test';
+import { readFileSync } from 'node:fs';
+import { dirname, join } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { namesAreClose, namesAreSame, matchPayer, tidyName, looksLikeCardPaymentOrService, lookAlikePairs } from '../../src/components/invoicing/payerMatch.js';
 
 /** §3.142 Decision 4 (design_agent c65348 on #10539): "the same" and "close"
@@ -85,6 +88,22 @@ test.describe('§3.142 Decision 6 — tidying a new payer name', () => {
 
   test('trims and collapses spaces either way', () => {
     expect(tidyName('  MARA   ESEMPIO  ')).toBe('Mara Esempio');
+  });
+
+  // system_3 #12314: hand entry and "Add payers" tidy a name by one rule. A
+  // hyphen starts a word; an apostrophe does only when it is the one in its
+  // word and more than one letter follows it. aspirant-server's
+  // tidyPayerName runs a copy of this table
+  // (server/handlers/testdata/payer_tidy_cases.json).
+  const tidyTable: { cases: { typed: string; want: string; why: string }[] } = JSON.parse(
+    readFileSync(join(dirname(fileURLToPath(import.meta.url)), 'fixtures', 'payer_tidy_cases.json'), 'utf8'),
+  );
+
+  test('every case of the table shared with the server', () => {
+    expect(tidyTable.cases.length).toBe(19);
+    for (const c of tidyTable.cases) {
+      expect(tidyName(c.typed), `${JSON.stringify(c.typed)}: ${c.why}`).toBe(c.want);
+    }
   });
 });
 

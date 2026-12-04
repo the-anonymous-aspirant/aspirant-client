@@ -165,15 +165,63 @@ export function matchPayer(typed, clients) {
 // spaces. A name written all in capitals or all in lower case is capitalised
 // word by word ("MARA ESEMPIO" becomes "Mara Esempio"). A name in mixed case
 // is kept as written, because someone wrote it that way.
+//
+// Where a word starts (system_3 #12314, design c83830, amending Decision 6):
+// after a space and after a hyphen ("Anna-Lena"). After an apostrophe only
+// when it is the one apostrophe in its word and more than one letter follows
+// it before the word ends ("O'Brien", "D'Angelo"; not "Max's", not
+// "Rock'n'roll": a word with two is a contraction, not a name prefix).
+//
+// aspirant-server's tidyPayerName is the same rule, for "Add payers". Both
+// are run against one table of cases, tests/e2e/fixtures/payer_tidy_cases.json
+// here and a copy beside the server's test. So each character is cased on its
+// own, as Go does: a letter whose upper case is two letters ("ß", "SS") keeps
+// its own, and "STRAßE GMBH" counts as written in capitals.
+const APOSTROPHES = new Set(["'", '’']);
+const isLetter = (ch) => /\p{L}/u.test(ch);
+const isWordEnd = (ch) => ch === ' ' || ch === '-';
+
+function upperOne(ch) {
+  const up = ch.toUpperCase();
+  return [...up].length === 1 ? up : ch;
+}
+
+function lowerOne(ch) {
+  return [...ch.toLowerCase()][0] ?? ch;
+}
+
+// Whether the apostrophe at `chars[at]` starts a new word.
+function apostropheStartsWord(chars, at) {
+  let from = at;
+  while (from > 0 && !isWordEnd(chars[from - 1])) from -= 1;
+  let to = at + 1;
+  while (to < chars.length && !isWordEnd(chars[to])) to += 1;
+  const word = chars.slice(from, to);
+  if (word.filter((ch) => APOSTROPHES.has(ch)).length !== 1) return false;
+  return chars.slice(at + 1, to).filter(isLetter).length > 1;
+}
+
 export function tidyName(raw) {
   const trimmed = (raw || '').trim().replace(/\s+/g, ' ');
-  if (trimmed === trimmed.toUpperCase() || trimmed === trimmed.toLowerCase()) {
-    return trimmed
-      .split(' ')
-      .map((w) => (w ? w.charAt(0).toUpperCase() + w.slice(1).toLowerCase() : w))
-      .join(' ');
-  }
-  return trimmed;
+  const chars = [...trimmed];
+  const allUpper = chars.every((ch) => upperOne(ch) === ch);
+  const allLower = chars.every((ch) => lowerOne(ch) === ch);
+  if (!trimmed || (!allUpper && !allLower)) return trimmed;
+  const lower = chars.map(lowerOne);
+  let out = '';
+  let start = true;
+  lower.forEach((ch, i) => {
+    if (start && isLetter(ch)) {
+      out += upperOne(ch);
+      start = false;
+      return;
+    }
+    out += ch;
+    if (isWordEnd(ch)) start = true;
+    else if (APOSTROPHES.has(ch)) start = apostropheStartsWord(lower, i);
+    else start = false;
+  });
+  return out;
 }
 
 // The endings a web domain in a payer's name carries. A fixed list, not "any
