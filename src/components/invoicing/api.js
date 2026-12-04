@@ -26,6 +26,8 @@ export const deleteLogo = () => axios.delete(logoUrl());
 export const listClients = () => axios.get(`${base}/clients`).then((r) => r.data.clients || []);
 export const createClient = (client) => axios.post(`${base}/clients`, client).then((r) => r.data.client);
 export const updateClient = (id, client) => axios.put(`${base}/clients/${id}`, client).then((r) => r.data.client);
+// Refused with 409 client_in_use while anything names the client (system_3 #12307).
+export const deleteClient = (id) => axios.delete(`${base}/clients/${id}`).then((r) => r.data);
 
 // The server reads a CSV or an .xlsx by its bytes (system_3 #9862-A1). It
 // stores the payments, and returns the file's outgoing payments unstored as

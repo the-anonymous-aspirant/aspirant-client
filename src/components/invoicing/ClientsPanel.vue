@@ -69,14 +69,20 @@
       v-bind="flat ? { 'data-test': 'client-list' } : { open: isOpen(group.key), 'data-test': 'client-group', 'data-letter': group.key }"
       @toggle="!flat && onToggle(group.key, $event)"
     >
-    <summary v-if="!flat" class="fold-summary client-group__summary" data-test="client-group-summary" @click.prevent="setOpen(group.key, !isOpen(group.key))">{{ group.key }} · {{ clientCount(group.rows.length) }}</summary>
+    <summary v-if="!flat" class="fold-summary client-group__summary" data-test="client-group-summary" @click.prevent="setOpen(group.key, !isOpen(group.key))">{{ group.key }} · {{ clientCount(group.rows.filter((r) => !r.line).length) }}</summary>
     <!-- Below 640px each client is a card (§3.114 decision 6): the name,
          then the address and emails at the card's edge. A tap on the card's
          body opens Edit client, as a card opens on the other three tabs, so
          the card has no Edit button; its links and the review flags' buttons
          keep their own job (§3.159 Decision 3, system_3 #11501). -->
     <ul v-if="narrow" class="client-cards" :aria-label="flat ? 'Clients' : `Clients: ${group.key}`">
-      <li v-for="row in group.rows" :key="row.id" class="client-card client-card--tap" data-test="client-row" :data-client-id="row.id" @click="onCardTap(row, $event)">
+      <template v-for="row in group.rows" :key="row.id">
+      <!-- A deleted client's line where its card stood (system_3 #12307,
+           #12301's line): no button, a card of the list itself. -->
+      <li v-if="row.line" class="client-card client-card--line" data-test="client-line" :data-client-id="row.rowId">
+        <RowLine :text="row.line.text" :line-key="row.id" />
+      </li>
+      <li v-else class="client-card client-card--tap" data-test="client-row" :data-client-id="row.id" @click="onCardTap(row, $event)">
         <!-- The card says at rest that it opens (system_3 #11022, UX walk AM5;
              design ack c72063): the tab's own door word, muted, at the end
              of a line the card already has, so no card grows. It is part of
@@ -137,6 +143,7 @@
         <span v-if="row.paypal_email" class="muted" data-test="client-paypal">PayPal: {{ row.paypal_email }}</span>
         <span v-if="row.notes" class="client-notes" :title="row.notes" data-test="client-notes">{{ row.notes }}</span>
       </li>
+      </template>
     </ul>
     <AspDataTable
       v-else
@@ -145,8 +152,12 @@
       row-key="id"
       density="compact"
       :caption="flat ? 'Clients' : `Clients: ${group.key}`"
-      :row-attrs="(row) => ({ 'data-test': 'client-row', 'data-client-id': row.id })"
+      :full-row="isLine"
+      :row-attrs="(row) => (row.line ? { 'data-test': 'client-line', 'data-client-id': row.rowId } : { 'data-test': 'client-row', 'data-client-id': row.id })"
     >
+      <template #full-row="{ row }">
+        <RowLine :text="row.line.text" :line-key="row.id" />
+      </template>
       <!-- Zir notes read as one muted line under the name, cut with an
            ellipsis so a cut shows (design ack c61704 on system_3 #9987); the
            full text is in the editor. A client with no notes shows nothing. -->
@@ -349,8 +360,31 @@
         <!-- A refusal that names no field is said above the buttons
              (system_3 #12298 ruling 2); one about a field, at the field. -->
         <ModalActions v-else :refusal="error" refusal-test="client-error">
-          <AspButton variant="secondary" :disabled="saving" data-test="client-cancel" @click="onEditorOpenChange(false)">Cancel</AspButton>
-          <AspButton ref="saveButton" :loading="saving" class="client-save" data-test="client-save" @click="save">{{ saveLabel }}</AspButton>
+          <!-- Delete client (system_3 #12307), §3.114's destructive action:
+               at the footer's left, last and set apart below 640px. The first
+               press arms it (armedPress.js). A client that anything names has
+               no button; the line below says why. -->
+          <template v-if="editing && !editingInUse" #destructive>
+            <AspButton
+              ref="deleteButton"
+              :variant="confirmingDelete ? 'destructive' : 'ghost'"
+              :loading="deleting"
+              :disabled="saving"
+              data-test="client-delete"
+              @click="removeClient"
+            >
+              {{ confirmingDelete ? `Delete ${editing.name}` : 'Delete client' }}
+            </AspButton>
+          </template>
+          <!-- The armed Delete's line, or why this client cannot be deleted:
+               in the note slot, above the buttons from 641px and in the
+               destructive action's place, last, on a phone (#12305). -->
+          <template v-if="editing && (editingInUse || confirmingDelete)" #note>
+            <p v-if="editingInUse" ref="inUseLine" class="client-form__hint" tabindex="-1" data-test="client-in-use">{{ inUseLine }}</p>
+            <p v-else class="client-form__hint" data-test="client-delete-effect">{{ deleteEffect }}</p>
+          </template>
+          <AspButton variant="secondary" :disabled="saving || deleting" data-test="client-cancel" @click="onEditorOpenChange(false)">Cancel</AspButton>
+          <AspButton ref="saveButton" :loading="saving" :disabled="deleting" class="client-save" data-test="client-save" @click="save">{{ saveLabel }}</AspButton>
         </ModalActions>
       </template>
     </AspModal>
@@ -367,6 +401,10 @@
 <script>
   import { AspButton, AspDataTable, AspEmptyState, AspInput, AspModal, AspTextarea } from '@aspirant/design-system';
   import ModalActions from './ModalActions.vue';
+  import RowLine from './RowLine.vue';
+  import { armedNow, pressTooSoon } from './armedPress.js';
+  import { DELETE_EFFECT, deletedText, inUse, inUseText, referencesOf } from './clientDelete.js';
+  import { isLine } from './rowLines.js';
   import UnsentAsk from './UnsentAsk.vue';
   import { unsentGuard } from './unsentGuard.js';
   import PayersDialog from './PayersDialog.vue';
@@ -375,7 +413,7 @@
   import { loadDismissed, pairKey, reviewOf, reviewSentences, saveDismissed } from './clientReview.js';
   import { focusAfterRefusal, focusIfDropped } from './refusalFocus.js';
   import { refusalOf } from './refusals.js';
-  import { clientsCsvUrl, createClient, downloadBlob, errorOf, formatBerlinDay, formatDay, formatMoney, groupIban, listInvoices, listPayerCandidates, mailtoHref, payersSavedLine, safeSocialUrl, socialHandle, updateClient, writtenDay } from './api.js';
+  import { clientsCsvUrl, createClient, deleteClient, downloadBlob, errorOf, formatBerlinDay, formatDay, formatMoney, groupIban, listInvoices, listPayerCandidates, mailtoHref, payersSavedLine, safeSocialUrl, socialHandle, updateClient, writtenDay } from './api.js';
 
   // The longest book shown flat (§3.145 Decision 3, amended 2026-11-14).
   const FLAT_MAX = 10;
@@ -415,7 +453,7 @@
   // that without it (system_3 #9835). The server is still the gate.
   export default {
     name: 'ClientsPanel',
-    components: { AspButton, AspDataTable, AspEmptyState, AspInput, AspModal, AspTextarea, ModalActions, PayersDialog, UnsentAsk },
+    components: { AspButton, AspDataTable, AspEmptyState, AspInput, AspModal, AspTextarea, ModalActions, PayersDialog, RowLine, UnsentAsk },
     mixins: [unsentGuard],
     props: {
       clients: { type: Array, required: true },
@@ -441,6 +479,15 @@
         askKeyHeld: false,
         // The namesake "Open" goes to once the editor has closed.
         pendingOpen: null,
+        // Delete client (#12307): armed by the first press, and when; the
+        // counts a refused delete answered with, for the client being edited.
+        confirmingDelete: false,
+        deleteArmedAt: null,
+        deleting: false,
+        refusedRefs: null,
+        // The lines deleted clients leave in their rows' places (#12301's
+        // line), until the tab is left.
+        lines: [],
         stats: null,
         // loading | ready | none | failed (#10006)
         statsState: 'loading',
@@ -500,10 +547,37 @@
       },
       // "Show them" narrows the list to the clients the review line is
       // about; otherwise it is the whole book.
+      // A deleted client's line stands where its row did: it sorts by the
+      // name and follows the search as the row would. It stays while the
+      // review narrows the list, since the row was shown there.
       rows() {
+        const gone = new Set(this.lines.map((l) => l.rowId));
         let shown = this.reviewOnly ? this.clients.filter((c) => this.review.ids.has(c.id)) : this.clients;
-        if (this.query) shown = shown.filter((c) => searchHit(c, this.query));
-        return shown.map((c) => ({ ...c, actions: '' }));
+        shown = shown.filter((c) => !gone.has(c.id));
+        let lines = this.lines;
+        if (this.query) {
+          shown = shown.filter((c) => searchHit(c, this.query));
+          lines = lines.filter((l) => searchHit(l, this.query));
+        }
+        return [...shown.map((c) => ({ ...c, actions: '' })), ...lines];
+      },
+      // The rows that are clients, not lines: what counts and folds.
+      clientRows() {
+        return this.rows.filter((r) => !r.line);
+      },
+      // What names the client being edited: the list's counts, or a refused
+      // delete's, which are newer.
+      editingRefs() {
+        return this.refusedRefs || referencesOf(this.editing);
+      },
+      editingInUse() {
+        return !!this.editing && inUse(this.editingRefs);
+      },
+      inUseLine() {
+        return inUseText(this.editingRefs);
+      },
+      deleteEffect() {
+        return DELETE_EFFECT;
       },
       // The search shows from 11 clients in the book, where letters begin.
       searchable() {
@@ -530,7 +604,7 @@
       // Ten rows fit within about one phone screen below the tab's controls,
       // so a fold saves scrolling only above that (§3.145 Decision 3).
       flat() {
-        return this.rows.length <= FLAT_MAX;
+        return this.clientRows.length <= FLAT_MAX;
       },
       groups() {
         const byLetter = groupByLetter(this.rows, (r) => r.name);
@@ -590,6 +664,7 @@
         deep: true,
         handler() {
           this.disarmNameAsk();
+          this.confirmingDelete = false;
           // Any change also clears the footer's line (system_3 #12298 ruling 4).
           this.error = '';
         },
@@ -666,7 +741,7 @@
       isOpen(key) {
         if (this.query) return key in this.searchLetters ? this.searchLetters[key] : true;
         if (key in this.openLetters) return this.openLetters[key];
-        return this.groups.length === 1 || this.rows.length <= OPEN_MAX;
+        return this.groups.length === 1 || this.clientRows.length <= OPEN_MAX;
       },
       // A press on a letter's head (a click, or Enter or Space on it) is
       // recorded at once, so it lands in the state it was made in. "toggle"
@@ -771,6 +846,8 @@
         this.error = '';
         this.fieldErrors = noErrors();
         this.disarmNameAsk();
+        this.confirmingDelete = false;
+        this.refusedRefs = null;
         this.editorOpen = true;
         this.takeUnsentBaseline();
       },
@@ -820,6 +897,8 @@
         this.error = '';
         this.fieldErrors = noErrors();
         this.disarmNameAsk();
+        this.confirmingDelete = false;
+        this.refusedRefs = null;
         this.editorOpen = true;
         // An edit's baseline is the row as copied (system_3 #11669).
         this.takeUnsentBaseline();
@@ -835,13 +914,16 @@
         const next = this.pendingOpen;
         this.pendingOpen = null;
         this.disarmNameAsk();
+        this.confirmingDelete = false;
         this.editorOpen = false;
         // "Open" on the namesake: the editor shows that client instead.
         if (next) this.startEdit(next);
       },
-      // "Keep editing" after "Open" asked: stay on this form.
+      // "Keep editing" after "Open" asked: stay on this form. It disarms
+      // Delete too (§3.166).
       unsentKeptEditing() {
         this.pendingOpen = null;
+        this.confirmingDelete = false;
       },
       openNamesake() {
         const ask = this.nameAsk;
@@ -881,6 +963,58 @@
       unsentValue() {
         const f = this.form;
         return Object.fromEntries(Object.keys(f).map((k) => [k, (asStored[k] || ((v) => v.trim()))(String(f[k] ?? ''))]));
+      },
+      isLine,
+      // Two presses: the first arms, and a press that begins too soon after
+      // it is not answered (armedPress.js, #12313 ruling 1). A refusal with
+      // counts (a payment named the client in between) swaps the button for
+      // the line that says why, and the list is read again.
+      async removeClient() {
+        const client = this.editing;
+        if (!client || this.deleting) return;
+        if (!this.confirmingDelete) {
+          this.confirmingDelete = true;
+          this.deleteArmedAt = armedNow();
+          return;
+        }
+        if (pressTooSoon(this.deleteArmedAt)) return;
+        this.deleting = true;
+        this.error = '';
+        try {
+          await deleteClient(client.id);
+          this.confirmingDelete = false;
+          this.editorOpen = false;
+          this.leaveLine(client);
+          this.$emit('changed');
+        } catch (err) {
+          this.confirmingDelete = false;
+          const answer = errorOf(err);
+          const counts = answer.code === 'client_in_use' && err.response && err.response.data && err.response.data.error && err.response.data.error.details;
+          if (counts) {
+            this.refusedRefs = referencesOf({ references: counts });
+            this.$emit('changed');
+            this.$nextTick(() => this.$refs.inUseLine && this.$refs.inUseLine.focus());
+            return;
+          }
+          this.error = refusalOf(answer, { form: 'client' }).text;
+          focusAfterRefusal(this, 'deleteButton');
+        } finally {
+          this.deleting = false;
+        }
+      },
+      // The client's row, as it stood, becomes its line, and focus goes to
+      // the line once the dialog has handed it back (#12301 review point 1).
+      leaveLine(client) {
+        const key = `line:${client.id}`;
+        this.lines = [...this.lines.filter((l) => l.rowId !== client.id), { ...client, id: key, rowId: client.id, line: { kind: 'deleted', text: deletedText(client.name) } }];
+        const go = () => {
+          const el = this.$el && this.$el.querySelector(`[data-line-key="${key}"]`);
+          if (el && document.activeElement !== el) el.focus();
+        };
+        this.$nextTick(() => {
+          go();
+          setTimeout(go, 0);
+        });
       },
       async save(event) {
         // A click from a key has no pointer detail; a submit is Enter in a field.
@@ -1237,6 +1371,14 @@
   .client-form__stamp {
     margin: 0;
     font-size: var(--text-sm);
+  }
+
+  /* The armed Delete's line and the line saying why a client cannot be
+     deleted: the footer's muted hint, as the armed Remove's (#12305). */
+  .client-form__hint {
+    margin: 0;
+    font-size: var(--text-sm);
+    color: var(--text-muted);
   }
 
   /* The review line sits where the payers line does, in the tab's status
