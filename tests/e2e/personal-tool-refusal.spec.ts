@@ -89,6 +89,12 @@ for (const width of [390, 1440]) {
 
         await expect(tiles(page)).toHaveCount(9);
         await expect(refused(page)).toHaveCount(0);
+        // The page is Swedish, and so is a tile's alt: "Bit 3", not "Piece 3"
+        // (system_3 #13186).
+        const alts = await page.locator('.puzzle-tile img').evaluateAll((els) =>
+          els.map((el) => el.getAttribute('alt'))
+        );
+        expect([...alts].sort()).toEqual(Array.from({ length: 9 }, (_, i) => `Bit ${i + 1}`));
       });
     }
 

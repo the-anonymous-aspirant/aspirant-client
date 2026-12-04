@@ -45,7 +45,7 @@
         @touchmove="onTouchMove($event)"
         @touchend="onTouchEnd($event)"
       >
-        <img :src="tile.image" :alt="'Piece ' + tile.label" class="tile-image" />
+        <img :src="tile.image" :alt="'Bit ' + tile.label" class="tile-image" />
       </div>
     </div>
 
