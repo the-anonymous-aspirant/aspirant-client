@@ -675,6 +675,26 @@ test.describe('#8367 Invoices app — draft, issue, Storno', () => {
 // its download is a copy marked "STORNIERT am …", the button says so, and
 // when the server cannot make the copy the dialog says that instead of a new
 // tab showing an error. The Storno's day is the Berlin day.
+// "Download PDF" on an issued invoice is as tall as the dialog's buttons at
+// every width, over §3.122 P8's 24px floor (system_3 #12308 row 7, review
+// point 7). It was 165x23.6 at 390.
+test.describe('#12308 the PDF link is a button\'s height', () => {
+  for (const size of [{ width: 390, height: 844 }, { width: 1440, height: 900 }]) {
+    test(`at ${size.width}`, async ({ page }) => {
+      await page.setViewportSize(size);
+      await open(page, newFake());
+      await createFromTwo(page);
+      await page.locator('[data-test="draft-issue"]').click();
+      await page.locator('[data-test="issue-confirm-button"]').click();
+      await expect(page.locator('[data-test="invoice-number"]')).toHaveText('2026-001');
+      const link = await page.locator('[data-test="invoice-pdf"]').boundingBox();
+      const button = await page.locator('[data-test="invoice-cancel"]').boundingBox();
+      expect(link!.height).toBeGreaterThanOrEqual(24);
+      expect(Math.abs(link!.height - button!.height)).toBeLessThanOrEqual(1);
+    });
+  }
+});
+
 test.describe('#12267 a cancelled invoice downloads marked', () => {
   // The dialog's preview is an iframe of a blob: PDF, and headless Chromium,
   // which has no PDF viewer, saves it as "<uuid>.pdf" instead of showing it.

@@ -311,7 +311,7 @@ const CASES: Case[] = [
     },
   },
   {
-    name: 'the N26 review', dialog: 'Import N26 payments', focus: 'panel',
+    name: 'the N26 review', dialog: 'Import N26 files', focus: 'panel',
     open: async (page) => {
       await openWaysIn(page);
       await page.locator('[data-test="n26-file-input"]').setInputFiles([{ name: 'conferma.pdf', mimeType: 'application/pdf', buffer: Buffer.from('%PDF-1.4\n') }]);

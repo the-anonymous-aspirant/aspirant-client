@@ -454,6 +454,24 @@ test.describe('#8367 Invoices app — profile, clients, import, categorisation',
     expect(JSON.parse(post2.body)).toMatchObject({ name: 'Bert Example', address: 'Weg 1\n10115 Berlin' });
   });
 
+  // Each noun takes its count, as the N26 line's do (system_3 #12308 row 1,
+  // review point 6).
+  for (const c of [
+    { rows: 1, withdrawals: 1, line: 'PayPal CSV: read 1 row: 1 imported (including 1 bank withdrawal), 0 already imported, 0 skipped.' },
+    { rows: 3, withdrawals: 2, line: 'PayPal CSV: read 3 rows: 3 imported (including 2 bank withdrawals), 0 already imported, 0 skipped.' },
+  ]) {
+    test(`#12308 the PayPal line counts ${c.rows} row(s) and ${c.withdrawals} withdrawal(s) in their own number`, async ({ page }) => {
+      const fake = newFake({
+        importResponses: [{ status: 200, body: { summary: { rows_read: c.rows, imported: c.rows, duplicates: 0, skipped: 0, withdrawals: c.withdrawals, skipped_reasons: {} } } }],
+      });
+      await mockInvoicing(page, fake);
+      await seedTrustedSessionAs(page, 'vinoly');
+      await openInvoicing(page);
+      await page.locator('[data-test="payments-file"]').setInputFiles(csvFile);
+      await expect(page.locator('[data-test="import-summary"] .summary__line')).toHaveText(c.line);
+    });
+  }
+
   test('importing a CSV uploads it as multipart "file" and shows the summary', async ({ page }) => {
     const fake = newFake({
       importResponses: [{ status: 200, body: { summary: { rows_read: 9, imported: 3, duplicates: 0, skipped: 6, withdrawals: 1, skipped_reasons: { fee: 1, currency_conversion: 2, bank_topup: 1, not_completed: 1, outgoing: 1 } } } }],
@@ -468,7 +486,7 @@ test.describe('#8367 Invoices app — profile, clients, import, categorisation',
     await expect(summary).toContainText('PayPal CSV: read 9 rows');
     await expect(summary).toContainText('3 imported');
     // The whole line, punctuation included (system_3 #10040).
-    await expect(summary.locator('.summary__line')).toHaveText('PayPal CSV: read 9 rows: 3 imported (including 1 bank withdrawals), 0 already imported, 6 skipped.');
+    await expect(summary.locator('.summary__line')).toHaveText('PayPal CSV: read 9 rows: 3 imported (including 1 bank withdrawal), 0 already imported, 6 skipped.');
     await expect(summary).toContainText('2 × currency conversion');
     const upload = fake.requests.find((r) => r.path === '/invoicing/payments/import')!;
     expect(upload.contentType).toContain('multipart/form-data');

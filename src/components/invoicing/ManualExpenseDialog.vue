@@ -17,7 +17,7 @@
         <dl class="facts" data-test="edit-facts">
           <div><dt>Date paid</dt><dd>{{ writtenDay(expense.paid_on) }}</dd></div>
           <div><dt>Amount</dt><dd>{{ formatMoney(expense.amount_cents, expense.currency) }}</dd></div>
-          <div v-if="bankPayee"><dt>Paid to (from the bank)</dt><dd>{{ bankPayee }}</dd></div>
+          <div v-if="bankPayee"><dt>Paid to ({{ payeeFrom }})</dt><dd>{{ bankPayee }}</dd></div>
           <div><dt>Source</dt><dd>{{ sourceName }}</dd></div>
         </dl>
       </template>
@@ -344,6 +344,11 @@
       // (ledgerRows.js expenseParts; design_agent c66842 on system_3 #10695).
       bankPayee() {
         return this.imported ? this.expense.reference || '' : '';
+      },
+      // Where the payee's name came from: PayPal's file, or the bank's
+      // (system_3 #12308 row 4).
+      payeeFrom() {
+        return this.editing && this.expense.source === 'paypal' ? 'from PayPal' : 'from the bank';
       },
       // The category the expense is saved with; '' on a new expense.
       savedCategory() {
