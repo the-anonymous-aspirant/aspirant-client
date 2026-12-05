@@ -5,8 +5,10 @@
 
 // What the armed Delete also does (design spec S1). The copy never promises
 // erasure: the client's earlier history rows stay (security c84083, (A)).
+// Only the IBAN is cleared on delete; the PayPal email stays in those rows,
+// so the line names the IBAN alone (system_3 #13379, design c84379).
 export const DELETE_EFFECT =
-  'It cannot be restored. Its PayPal email and IBAN go with it; the change is kept in its history.';
+  'It cannot be restored. Its IBAN goes with it; its other details stay in its history.';
 
 // The line a deleted client leaves where its row stood, in #12301's place.
 export const deletedText = (name) =>
