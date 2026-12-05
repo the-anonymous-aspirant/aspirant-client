@@ -71,6 +71,15 @@
           >Forgot your password?</RouterLink
         >
       </p>
+      <!-- The only other door to the resend page was a broken confirmation
+           link (UX walk AP-1, system_3 #12889; design ack c82867). Same
+           style and condition as the line above, so it shows in the rail
+           too, where it may wrap. -->
+      <p v-if="!admin" class="forgot-prompt">
+        <RouterLink to="/resend-verification" data-testid="resend-link"
+          >Didn't get your confirmation email?</RouterLink
+        >
+      </p>
       <p v-if="error" class="error-message">{{ error }}</p>
       <p v-if="success" class="success-message">{{ success }}</p>
     </div>
