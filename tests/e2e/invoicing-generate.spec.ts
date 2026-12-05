@@ -442,8 +442,12 @@ test.describe('#12278 the month says which month, and nothing waiting is hidden'
 
   test('the empty states say where paid work comes from, and what Generate makes', async ({ page }) => {
     await open(page, newFake());
+    // The line names the button by its own words (#12308 row 2, §3.173
+    // Decision 51): the quote is the button's label, read here.
+    const label = ((await page.locator('[data-test="generate-invoices"]').textContent()) || '').trim();
+    expect(label).toMatch(/^Generate invoices for /);
     await expect(page.locator('[data-test="invoices-month-empty"]')).toContainText(
-      'Generate makes one draft for each paid-work payment of the month. You review each one before it is issued.',
+      `“${label}” makes one draft for each paid-work payment of the month. You review each one before it is issued.`,
     );
     const empty = newFake();
     empty.payments = [];

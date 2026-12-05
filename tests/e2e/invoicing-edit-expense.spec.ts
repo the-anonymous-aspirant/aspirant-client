@@ -191,6 +191,18 @@ test.describe('#10695 Edit an expense, and name who was paid', () => {
     expect(writes(fake, 'PATCH')).toEqual([{ path: '/invoicing/expenses/21', body: { payee: '' } }]);
   });
 
+  // A PayPal expense's payee came from PayPal, not the bank (system_3 #12308
+  // row 4); an N26 row keeps "from the bank" (the test below).
+  test('#12308 a PayPal expense says its payee is from PayPal', async ({ page }) => {
+    const fake = newFake();
+    fake.expenses.push(exp({ id: 23, transaction_id: 'PP-imp-e', source: 'paypal', entry: 'import', paid_on: '2026-10-17T00:00:00Z', reference: 'Druckerei Esempio', note: '', category: 'other', amount_cents: 1990 }));
+    await open(page, fake);
+    const dialog = await openEdit(page, 'PP-imp-e');
+    const facts = dialog.locator('[data-test="edit-facts"]');
+    await expect(facts.locator('dt', { hasText: 'Paid to' })).toHaveText('Paid to (from PayPal)');
+    await expect(facts).toContainText('Druckerei Esempio');
+  });
+
   test("an imported expense shows the bank's facts as text; only category and what it was for change", async ({ page }) => {
     const fake = newFake();
     await open(page, fake);

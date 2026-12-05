@@ -1499,14 +1499,16 @@
   }
 
   /* AspButton renders only a <button>; the PDF stays a real link (its href is
-     the download), styled as AspButton secondary sm. */
+     the download), styled as AspButton secondary md, so it is as tall as the
+     dialog's other buttons at every width (34px), well over §3.122 P8's 24px
+     floor (system_3 #12308 row 7). */
   .link-button {
     display: inline-flex;
     align-items: center;
     justify-content: center;
-    padding: var(--space-2xs) var(--space-sm);
+    padding: var(--space-xs) var(--space-md);
     font-family: var(--font-family-base);
-    font-size: var(--text-sm);
+    font-size: var(--text-base);
     font-weight: var(--font-weight-medium);
     line-height: 1;
     text-decoration: none;

@@ -105,7 +105,7 @@
         <!-- The clause hangs on "imported" with no line break between, so the
              comma follows directly (system_3 #10040: a break here rendered
              "3 imported , 0 already imported"). -->
-        PayPal {{ paypalNoun }}: read {{ summary.rows_read }} rows: <strong>{{ summary.imported }}</strong> imported<template v-if="summary.withdrawals"> (including {{ summary.withdrawals }} bank withdrawals)</template>,
+        PayPal {{ paypalNoun }}: read {{ summary.rows_read }} {{ summary.rows_read === 1 ? 'row' : 'rows' }}: <strong>{{ summary.imported }}</strong> imported<template v-if="summary.withdrawals"> (including {{ summary.withdrawals }} {{ summary.withdrawals === 1 ? 'bank withdrawal' : 'bank withdrawals' }})</template>,
         <template v-if="summary.refunds">{{ summary.refunds }} set to Refund, </template><template v-if="summary.refunds_or_reversals"><span data-test="paypal-summary-rows">{{ rowsAddedClause }}</span>, </template>{{ paypalPrior.already }} already imported, {{ summary.skipped }} skipped<template v-if="paypalPrior.removed"> ·&nbsp;<span data-test="paypal-summary-removed">{{ paypalPrior.removed }} removed earlier: <button type="button" class="summary__link" data-test="removed-link-in" @click="openRemoved('in')">restore it on Transactions</button></span></template><template v-if="paypalPrior.deleted"> ·&nbsp;<span data-test="paypal-summary-deleted">{{ deletedClause(paypalPrior.deleted) }}</span></template>.<template v-if="paypalDifferingLine">
           {{ ' ' }}<span data-test="paypal-summary-differing">{{ paypalDifferingLine }}</span></template><template v-if="expenseParts(paypalExpenses).length">
           {{ ' ' }}<span data-test="paypal-summary-expenses">Money out: <template v-for="(part, i) in expenseParts(paypalExpenses)" :key="part.key"><template v-if="i"> ·&nbsp;</template><span :data-test="`paypal-summary-expenses-${part.key}`"><template v-if="part.key === 'removed'">{{ part.count }} removed earlier: <button type="button" class="summary__link" data-test="removed-link-out" @click="openRemoved('out')">restore it on Transactions</button></template><template v-else>{{ part.text }}</template></span></template>.</span></template><template v-if="paypalCopyKept">
@@ -530,7 +530,7 @@
              name (#11661). -->
         <span class="card-line">
           <span class="muted" data-test="row-date-line"><span class="nowrap">{{ writtenDay(row.paid_on) }}</span> · <span data-test="row-source">{{ row.source }}</span></span>
-          <span v-if="row.payment || row.expense" class="muted card-door" aria-hidden="true" data-test="card-door">Edit</span>
+          <span v-if="row.payment || row.expense" class="muted card-door" aria-hidden="true" data-test="card-door">{{ doorWord(row) }}</span>
         </span>
         <span v-if="row.who && row.what" class="note" data-test="row-what">{{ row.what }}</span>
         <template v-if="row.payment">
@@ -750,7 +750,7 @@
       <template #cell-actions="{ row }">
         <span class="row-actions">
           <template v-if="row.payment">
-            <AspButton variant="secondary" size="sm" data-test="payment-edit" @click="openEdit(row.payment)">Edit</AspButton>
+            <AspButton variant="secondary" size="sm" data-test="payment-edit" @click="openEdit(row.payment)">{{ doorWord(row) }}</AspButton>
           </template>
           <template v-else-if="row.expense">
             <AspButton variant="secondary" size="sm" data-test="expense-receipt" @click="openReceipt(row)">{{ receiptLabel(row) }}</AspButton>
@@ -2204,7 +2204,18 @@
       // opens, and its press opens it. The card's own tap handler below
       // skips buttons, so a press opens the dialog once.
       cardBodyName(row) {
-        return `${row.payment ? 'Edit payment' : 'Edit expense'} for ${this.rowRef(row)}`;
+        const what = row.payment ? 'payment' : 'expense';
+        return `${this.doorWord(row)} ${what} for ${this.rowRef(row)}`;
+      },
+      // A row's door says what it does (D2, system_3 #12308 row 3): "Open"
+      // for a payment on an issued invoice, which cannot be edited there, as
+      // the payment dialog's own `issued` reads it; "Edit" for every other row.
+      doorWord(row) {
+        const p = row.payment;
+        if (!p) return 'Edit';
+        const inv = p.invoice;
+        const issued = (inv && inv.status === 'issued') || (!inv && !!p.on_issued_invoice);
+        return issued ? 'Open' : 'Edit';
       },
       openCard(row) {
         if (row.payment) this.openEdit(row.payment);

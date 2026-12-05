@@ -114,7 +114,7 @@
     <AspEmptyState
       v-else-if="monthRows.length === 0 && onlyMonthFilter"
       :heading="`No invoices for work done in ${monthName} yet.`"
-      :message="generateCount ? 'Generate makes one draft for each paid-work payment of the month. You review each one before it is issued.' : ''"
+      :message="generateCount ? `“${generateLabel}” makes one draft for each paid-work payment of the month. You review each one before it is issued.` : ''"
       data-test="invoices-month-empty"
     />
     <!-- A search or filter with nothing in the chosen month says what the

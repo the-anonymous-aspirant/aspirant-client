@@ -2,7 +2,7 @@
   <!-- Every exit asks first when a tick or a category was changed (system_3
        #11671, §3.166; A1's guard). The summary is emitted on every close, a
        discard included. -->
-  <AspModal :open="open" title="Import N26 payments" size="md" @update:open="onOpenChange">
+  <AspModal :open="open" title="Import N26 files" size="md" @update:open="onOpenChange">
     <div class="n26" data-test="n26-review">
       <p class="n26__lead">
         Only selected payments are imported. They arrive without a category.

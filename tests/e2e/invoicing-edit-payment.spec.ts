@@ -86,11 +86,11 @@ async function open(page: Page, fake: Fake): Promise<void> {
 const narrowOf = (page: Page) => page.evaluate(() => window.matchMedia('(max-width: 640px)').matches);
 
 // Desktop opens through the row's Edit; a phone through the card's body.
-async function openEdit(page: Page, txn: string) {
+async function openEdit(page: Page, txn: string, title = 'Edit payment') {
   const row = page.locator(`[data-test="payment-row"][data-txn="${txn}"]`);
   if (await narrowOf(page)) await row.locator('[data-test="row-who"]').click();
   else await row.locator('[data-test="payment-edit"]').click();
-  const dialog = page.getByRole('dialog', { name: 'Edit payment' });
+  const dialog = page.getByRole('dialog', { name: title, exact: true });
   await expect(dialog).toBeVisible();
   return dialog;
 }
@@ -236,7 +236,22 @@ test.describe('#10694 Edit a payment', () => {
   test('a payment on an issued invoice only reads, with only Close', async ({ page }) => {
     const fake = newFake();
     await open(page, fake);
-    const dialog = await openEdit(page, 'PP-issued');
+    // Its door says it opens, not edits; a draft's payment keeps "Edit", and
+    // the dialog is "Payment" (system_3 #12308 row 3, §3.173 Decision 51).
+    const issuedRow = page.locator('[data-test="payment-row"][data-txn="PP-issued"]');
+    const draftRow = page.locator('[data-test="payment-row"][data-txn="PP-draft"]');
+    if (await narrowOf(page)) {
+      await expect(issuedRow.locator('[data-test="card-door"]')).toHaveText('Open');
+      await expect(issuedRow.locator('[data-test="card-body"]')).toHaveAccessibleName(/^Open payment for /);
+      await expect(draftRow.locator('[data-test="card-door"]')).toHaveText('Edit');
+      await expect(draftRow.locator('[data-test="card-body"]')).toHaveAccessibleName(/^Edit payment for /);
+    } else {
+      await expect(issuedRow.locator('[data-test="payment-edit"]')).toHaveText('Open');
+      await expect(draftRow.locator('[data-test="payment-edit"]')).toHaveText('Edit');
+    }
+    const dialog = await openEdit(page, 'PP-issued', 'Payment');
+    // A PayPal payment's name came from PayPal (row 4, review point 5).
+    await expect(dialog.locator('[data-test="edit-facts"]')).toContainText('Paid by (from PayPal)');
     await expect(dialog.locator('[data-test="edit-issued-line"]')).toHaveText(
       'On issued invoice 2026-014. Cancel that invoice to change or remove this payment.',
     );

@@ -29,7 +29,7 @@
             <div><dt>Date received</dt><dd>{{ writtenDay(payment.paid_on) }}</dd></div>
             <div><dt>Amount</dt><dd>{{ formatMoney(payment.gross_cents, payment.currency) }}</dd></div>
             <div v-if="payment.fee_cents"><dt>Fee</dt><dd>{{ formatMoney(payment.fee_cents, payment.currency) }}</dd></div>
-            <div v-if="payment.sender_name"><dt>{{ imported ? 'Paid by (from the bank)' : 'Paid by' }}</dt><dd>{{ payment.sender_name }}</dd></div>
+            <div v-if="payment.sender_name"><dt>{{ imported ? `Paid by (${payerFrom})` : 'Paid by' }}</dt><dd>{{ payment.sender_name }}</dd></div>
             <div v-if="payment.sender_email"><dt>Email</dt><dd>{{ payment.sender_email }}</dd></div>
             <div v-if="!imported"><dt>Method</dt><dd>{{ methodLabel }}</dd></div>
             <div v-if="payment.reference"><dt>Reference</dt><dd>{{ payment.reference }}</dd></div>
@@ -376,8 +376,16 @@
         const inv = this.payment && this.payment.invoice;
         return (inv && inv.invoice_number) || 'this invoice';
       },
+      // A payment on an issued invoice cannot be edited here, so its dialog
+      // is "Payment" and its door "Open" (system_3 #12308 row 3).
       title() {
-        return this.editing ? 'Edit payment' : 'Enter payment by hand';
+        if (!this.editing) return 'Enter payment by hand';
+        return this.issued ? 'Payment' : 'Edit payment';
+      },
+      // Where the payer's name came from: PayPal's file, or the bank's
+      // (system_3 #12308 row 4).
+      payerFrom() {
+        return this.editing && this.payment.source === 'paypal' ? 'from PayPal' : 'from the bank';
       },
       sourceName() {
         if (!this.editing) return '';
