@@ -323,7 +323,6 @@
     STATUS_LABELS,
     STATUS_TIPS,
     cancelInvoice,
-    centsFromEuros,
     decimalFromMinor,
     deleteDraft,
     errorOf,
@@ -336,9 +335,11 @@
     invoicePdfUrl,
     listAuditEvents,
     issueInvoice,
-    milliFromDecimal,
+    percentFromBp,
+    rateBpFromPercent,
     updateDraft,
   } from './api.js';
+  import { amountValue, readAmount, showAmount } from './amounts.js';
   import { issueRefusalText, saveRefusalText } from './issueRefusals.js';
   import { focusAfterRefusal } from './refusalFocus.js';
   import { ownEntry, refusalOf } from './refusals.js';
@@ -531,8 +532,8 @@
       draftGrossCents() {
         let gross = 0;
         for (const line of this.form.lines) {
-          const q = milliFromDecimal(line.quantity);
-          const p = centsFromEuros(line.price);
+          const q = amountValue(line.quantity, 'quantity');
+          const p = amountValue(line.price, 'money');
           if (q !== null && p !== null) gross += Math.round((q * p) / 1000);
         }
         return gross;
@@ -563,8 +564,8 @@
         else if (to && to < from) date = '“Service until” is before “Service date (from)”.';
         else if ((to || from) > formatBerlinDay(new Date().toISOString())) date = 'After today: it can be issued from that day.';
         const lines = f.lines.map((line) => {
-          const q = milliFromDecimal(line.quantity);
-          const p = centsFromEuros(line.price);
+          const q = amountValue(line.quantity, 'quantity');
+          const p = amountValue(line.price, 'money');
           return { description: !String(line.description || '').trim(), quantity: !(q > 0), price: !(p > 0) };
         });
         const any = !!client || !!date || !lines.length || lines.some((l) => l.description || l.quantity || l.price);
@@ -573,14 +574,14 @@
       // Every line, and the rate, read as numbers: only then is a total or a
       // difference drawn (review point 5).
       figuresReadable() {
-        const lines = this.form.lines.every((l) => milliFromDecimal(l.quantity) !== null && centsFromEuros(l.price) !== null);
-        return lines && (this.kleinunternehmer || centsFromEuros(this.form.vat_percent) !== null);
+        const lines = this.form.lines.every((l) => amountValue(l.quantity, 'quantity') !== null && amountValue(l.price, 'money') !== null);
+        return lines && (this.kleinunternehmer || rateBpFromPercent(this.form.vat_percent) !== null);
       },
       draftTotals() {
         if (!this.figuresReadable || !this.form.lines.length) return null;
         const gross = this.draftGrossCents;
         if (this.kleinunternehmer) return { gross, net: gross, vat: 0 };
-        const vat = vatShareOfGross(gross, centsFromEuros(this.form.vat_percent));
+        const vat = vatShareOfGross(gross, rateBpFromPercent(this.form.vat_percent));
         return { gross, net: gross - vat, vat, ratePercent: String(this.form.vat_percent).trim() };
       },
       // A sum and a comparison only when every covered payment is in the
@@ -742,12 +743,12 @@
           client_id: inv.client_id || 0,
           service_date_from: formatDay(inv.service_date_from),
           service_date_to: formatDay(inv.service_date_to),
-          vat_percent: decimalFromMinor(inv.vat_rate_bp || 0, 2),
+          vat_percent: percentFromBp(inv.vat_rate_bp || 0),
           lines: detail.line_items.map((it) => ({
             key: ++lineKey,
             description: it.description,
-            quantity: decimalFromMinor(it.quantity_milli, 3),
-            price: decimalFromMinor(it.unit_price_cents, 2),
+            quantity: showAmount(it.quantity_milli, 'quantity'),
+            price: showAmount(it.unit_price_cents, 'money'),
           })),
         };
         // What is on screen now is what the server holds: after a load, a
@@ -914,25 +915,29 @@
         this.form.lines.push({ key: ++lineKey, description: '', quantity: '1', price: '' });
       },
       lineTotalLabel(line) {
-        const q = milliFromDecimal(line.quantity);
-        const p = centsFromEuros(line.price);
+        const q = amountValue(line.quantity, 'quantity');
+        const p = amountValue(line.price, 'money');
         if (q === null || p === null) return '—';
         return formatMoney(Math.round((q * p) / 1000), this.invoice.currency);
       },
       buildPatch() {
         const lines = [];
         for (const [i, line] of this.form.lines.entries()) {
-          const q = milliFromDecimal(line.quantity);
-          const p = centsFromEuros(line.price);
-          if (q === null || p === null) {
+          // Each field's own reason, named, since a row has one refusal line
+          // and no caption below line 1; the Quantity first when both fail
+          // (system_3 #12311, design ack c84933 point 2).
+          const q = readAmount(line.quantity, 'quantity');
+          const p = readAmount(line.price, 'money');
+          if (q.refusal || p.refusal) {
+            const quantity = !!q.refusal;
             throw refusalAt({
               line: line.key,
-              part: q === null ? 'quantity' : 'price',
-              value: q === null ? line.quantity : line.price,
-              text: `Line ${i + 1}: enter the quantity and the price as numbers, for example 2.5 and 19.99.`,
+              part: quantity ? 'quantity' : 'price',
+              value: quantity ? line.quantity : line.price,
+              text: `Line ${i + 1}, ${quantity ? 'quantity' : 'unit price'}: ${quantity ? q.refusal : p.refusal}`,
             });
           }
-          lines.push({ description: line.description, quantity_milli: q, unit_price_cents: p });
+          lines.push({ description: line.description, quantity_milli: q.value, unit_price_cents: p.value });
         }
         const patch = {
           client_id: this.form.client_id || null,
@@ -941,7 +946,7 @@
           line_items: lines,
         };
         if (!this.kleinunternehmer) {
-          const bp = centsFromEuros(this.form.vat_percent);
+          const bp = rateBpFromPercent(this.form.vat_percent);
           if (bp === null) throw refusalAt({ field: 'vat', text: 'Enter the VAT rate as a number, for example 19.' });
           patch.vat_rate_bp = bp;
         }

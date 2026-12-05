@@ -236,13 +236,12 @@
   import { matchPayer, nameContains, tidyName } from './payerMatch.js';
   import { historyLines } from './auditHistory.js';
   import { armedNow, pressTooSoon } from './armedPress.js';
+  import { amountValue, readAmount, showAmount } from './amounts.js';
   import {
     CATEGORY_LABELS,
     METHOD_LABELS,
     SOURCE_LABELS,
-    centsFromEuros,
     createManualPayment,
-    decimalFromMinor,
     errorOf,
     writtenDay,
     formatMoney,
@@ -274,7 +273,7 @@
   // The form as the payment stands, so Save can send only what changed.
   const formFrom = (p) => ({
     paid_on: String(p.paid_on || '').slice(0, 10),
-    amount: decimalFromMinor(p.gross_cents, 2).replace('.', ','),
+    amount: showAmount(p.gross_cents, 'money'),
     method: p.method || 'bank_transfer',
     reference: p.reference || '',
     sender_name: p.sender_name || '',
@@ -337,7 +336,7 @@
       // What the look-alike question is about: the day, the amount and the
       // payer as Save would send them.
       twinKey() {
-        return [this.form.paid_on, centsFromEuros(this.form.amount), this.form.sender_name.trim()].join('|');
+        return [this.form.paid_on, amountValue(this.form.amount, 'money'), this.form.sender_name.trim()].join('|');
       },
       // "A payment of €70.00 from Lena Maier on that day is already in your
       // book." The payer as the list names it: its client, else the name
@@ -521,7 +520,7 @@
       unsentValue() {
         if (this.editing) return { patch: this.issued || !this.payment ? {} : this.editPatch() };
         const f = this.form;
-        const cents = String(f.amount).trim() ? centsFromEuros(f.amount) : null;
+        const cents = String(f.amount).trim() ? amountValue(f.amount, 'money') : null;
         return {
           paid_on: f.paid_on,
           amount: cents === null ? String(f.amount).trim() : cents,
@@ -580,8 +579,11 @@
       check() {
         if (this.editing && this.imported) return null;
         if (!this.form.paid_on) return { field: 'paid_on', text: 'Enter the date the money was received.' };
-        const cents = centsFromEuros(this.form.amount);
-        if (!cents) return { field: 'amount', text: 'Enter the amount received, for example 350,00.' };
+        // The amount as a bank prints it (system_3 #12311): the reader's own
+        // line for what is wrong, and "above zero" for nothing or 0.
+        const amount = readAmount(this.form.amount, 'money');
+        if (!String(this.form.amount).trim() || amount.value === 0) return { field: 'amount', text: 'Enter an amount above zero, for example 350,00.' };
+        if (amount.refusal) return { field: 'amount', text: amount.refusal };
         if (this.payerMatch.state === 'close' && !this.resolvedAsNew && (!this.editing || this.form.sender_name.trim() !== this.payment.sender_name)) {
           const typed = this.form.sender_name.trim();
           return { field: 'sender_name', choice: true, text: `Choose a client from your book, or add “${typed}” as a new client.` };
@@ -618,7 +620,7 @@
           return patch;
         }
         if (now.paid_on !== was.paid_on) patch.paid_on = now.paid_on;
-        const cents = centsFromEuros(now.amount);
+        const cents = amountValue(now.amount, 'money');
         if (cents !== this.payment.gross_cents) patch.gross_cents = cents;
         if (now.method !== was.method) patch.method = now.method;
         if (now.reference.trim() !== was.reference) patch.reference = now.reference.trim();
@@ -655,7 +657,7 @@
         this.saving = true;
         const payload = {
           paid_on: this.form.paid_on,
-          gross_cents: centsFromEuros(this.form.amount),
+          gross_cents: amountValue(this.form.amount, 'money'),
           method: this.form.method,
           reference: this.form.reference.trim(),
           sender_name: this.form.sender_name.trim(),

@@ -615,7 +615,7 @@ test.describe('#12295 the same payment typed twice', () => {
     await expect(page.getByRole('dialog', { name: 'Enter payment by hand' })).toHaveCount(0);
     const edit = page.getByRole('dialog', { name: 'Edit payment' });
     await expect(edit).toBeVisible();
-    await expect(edit.locator('[data-test="manual-amount"]')).toHaveValue('70');
+    await expect(edit.locator('[data-test="manual-amount"]')).toHaveValue('70,00');
     await expect(edit.locator('[data-test="manual-note"]')).toHaveValue('Skizze');
   });
 
@@ -787,3 +787,51 @@ for (const size of [
     expect(fake.requests.some((r) => r.method === 'POST')).toBe(false);
   });
 }
+
+// An amount typed the way a bank prints it (system_3 #12311, design ack
+// c84933): taken when it reads one way, refused at the field with what is
+// wrong when it does not. The reader's own cases are in invoicing-amounts.
+test.describe('#12311 an amount typed the German way', () => {
+  async function typeAmount(page: Page, fake: Fake, amount: string) {
+    await open(page, fake);
+    await openWaysIn(page);
+    await page.locator('[data-test="manual-new"]').click();
+    await expect(page.locator('[data-test="manual-form"]')).toBeVisible();
+    await page.locator('[data-test="manual-date"]').fill('2026-07-14');
+    await page.locator('[data-test="manual-amount"]').fill(amount);
+    await page.locator('[data-test="manual-save"]').click();
+  }
+  const amountError = async (page: Page) => {
+    const field = page.locator('[data-test="manual-amount"]');
+    await expect(field).toHaveAttribute('aria-invalid', 'true');
+    return page.locator(`[id="${await field.getAttribute('aria-describedby')}"]`);
+  };
+
+  for (const [typed, cents] of [['1.250,00', 125000], ['1 250,00 €', 125000], ['€85', 8500]] as const) {
+    test(`"${typed}" is saved as ${cents} cents`, async ({ page }) => {
+      const fake = newFake({ clients: [] });
+      await typeAmount(page, fake, typed);
+      await expect(page.locator('[data-test="manual-form"]')).toHaveCount(0);
+      const posts = fake.requests.filter((r) => r.method === 'POST');
+      expect(posts.map((r) => r.path)).toEqual(['/invoicing/payments/manual']);
+      expect(JSON.parse(posts[0].body).gross_cents).toBe(cents);
+    });
+  }
+
+  for (const [typed, line] of [
+    ['1.250', '“1.250” can be read two ways. Write 1250 or 1,25.'],
+    ['12 50', 'Enter the amount in digits, for example 350,00.'],
+    ['-5', 'Enter the amount without a minus sign.'],
+    ['0,125', 'Use at most two digits after the comma.'],
+    ['0', 'Enter an amount above zero, for example 350,00.'],
+  ] as const) {
+    test(`"${typed}" is refused at the field: ${line}`, async ({ page }) => {
+      const fake = newFake({ clients: [] });
+      await typeAmount(page, fake, typed);
+      await expect(await amountError(page)).toHaveText(line);
+      await expect(page.locator('[data-test="manual-amount"]')).toBeFocused();
+      await expect(page.locator('[data-test="manual-amount"]')).toHaveValue(typed);
+      expect(fake.requests.some((r) => r.method === 'POST')).toBe(false);
+    });
+  }
+});

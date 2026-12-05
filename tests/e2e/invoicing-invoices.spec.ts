@@ -207,6 +207,54 @@ test.describe('#8367 Invoices app — draft, issue, Storno', () => {
     for (const key of ['issue_date', 'invoice_number', 'number', 'status']) expect(put).not.toHaveProperty(key);
   });
 
+  // system_3 #12311 (design ack c84933): the line's fields print back as a
+  // bank does, take an amount typed that way, and a refusal names its field.
+  test('#12311 a line refills as "1" and "350,00", and takes "1.250,00"; Quantity keeps "1.250" as 1,25', async ({ page }) => {
+    const fake = newFake();
+    await open(page, fake);
+    await createFromTwo(page);
+    await expect(page.getByLabel('Quantity, line 1')).toHaveValue('1');
+    await expect(page.getByLabel('Unit price, line 1')).toHaveValue('350,00');
+
+    await page.getByLabel('Quantity, line 1').fill('1.250');
+    await page.getByLabel('Unit price, line 1').fill('1.250,00');
+    await expect(page.locator('[data-test="draft-line"]').first().locator('.line__total')).toHaveText('€1,562.50');
+    await page.locator('[data-test="draft-save"]').click();
+    await expect.poll(() => fake.requests.filter((r) => r.method === 'PUT').length).toBe(1);
+    const put = JSON.parse(fake.requests.find((r) => r.method === 'PUT')!.body);
+    expect(put.line_items[0]).toMatchObject({ quantity_milli: 1250, unit_price_cents: 125000 });
+  });
+
+  for (const c of [
+    { field: 'Unit price', typed: '1.250', line: 'Line 1, unit price: “1.250” can be read two ways. Write 1250 or 1,25.' },
+    { field: 'Unit price', typed: '12,345', line: 'Line 1, unit price: “12,345” can be read two ways. Write 12345, or the amount with two digits after the comma.' },
+    { field: 'Unit price', typed: '', line: 'Line 1, unit price: Enter the amount in digits, for example 350,00.' },
+    { field: 'Quantity', typed: '1,2345', line: 'Line 1, quantity: Use at most three digits after the comma.' },
+    { field: 'Quantity', typed: '-1', line: 'Line 1, quantity: Enter the quantity without a minus sign.' },
+  ]) {
+    test(`#12311 "${c.typed}" in ${c.field} is refused in its row, named, and nothing is sent`, async ({ page }) => {
+      const fake = newFake();
+      await open(page, fake);
+      await createFromTwo(page);
+      const field = page.getByLabel(`${c.field}, line 1`);
+      await field.fill(c.typed);
+      await page.locator('[data-test="draft-save"]').click();
+      await expect(page.locator('[data-test="draft-line-error"]')).toHaveText(c.line);
+      await expect(field).toBeFocused();
+      expect(fake.requests.some((r) => r.method === 'PUT')).toBe(false);
+    });
+  }
+
+  test('#12311 with both fields refused, the row names the Quantity', async ({ page }) => {
+    const fake = newFake();
+    await open(page, fake);
+    await createFromTwo(page);
+    await page.getByLabel('Quantity, line 1').fill('two');
+    await page.getByLabel('Unit price, line 1').fill('1.250');
+    await page.locator('[data-test="draft-save"]').click();
+    await expect(page.locator('[data-test="draft-line-error"]')).toHaveText('Line 1, quantity: Enter the quantity in digits, for example 2,5.');
+  });
+
   // system_3 #12306 ruling 2, with the review's points 1 and 6: from
   // 1 January in Berlin, while the prefix is an earlier four-digit year,
   // the confirmation before issuing says so. Berlin's year, not the

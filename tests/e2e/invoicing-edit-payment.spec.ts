@@ -98,12 +98,24 @@ async function openEdit(page: Page, txn: string, title = 'Edit payment') {
 const patches = (fake: Fake) => fake.requests.filter((r) => r.method === 'PATCH').map((r) => ({ path: r.path, body: JSON.parse(r.body) }));
 
 test.describe('#10694 Edit a payment', () => {
+  test('#12311 a payment of €19.50 opens with "19,50", and Save with nothing changed sends nothing', async ({ page }) => {
+    const fake = newFake();
+    fake.payments[0].gross_cents = 1950;
+    await open(page, fake);
+    const dialog = await openEdit(page, 'M-hand');
+    await expect(dialog.locator('[data-test="manual-amount"]')).toHaveValue('19,50');
+    await dialog.getByRole('button', { name: 'Save changes' }).click();
+    await expect(dialog).toBeHidden();
+    expect(patches(fake)).toEqual([]);
+  });
+
   test('a hand-entered payment changes in full, and Save sends only what changed', async ({ page }) => {
     const fake = newFake();
     await open(page, fake);
     const dialog = await openEdit(page, 'M-hand');
     await expect(dialog.locator('[data-test="manual-date"]')).toHaveValue('2026-10-20');
-    await expect(dialog.locator('[data-test="manual-amount"]')).toHaveValue('350');
+    // Two decimals and a comma, as a bank prints it (system_3 #12311 ruling 5).
+    await expect(dialog.locator('[data-test="manual-amount"]')).toHaveValue('350,00');
     await expect(dialog.locator('[data-test="edit-facts"]')).toHaveCount(0);
     await dialog.locator('[data-test="manual-amount"]').fill('360,50');
     await dialog.locator('[data-test="manual-note"]').fill('Mural, east wall');

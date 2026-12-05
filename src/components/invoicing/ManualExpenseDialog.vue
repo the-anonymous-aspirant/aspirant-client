@@ -190,13 +190,12 @@
   import { unsentGuard } from './unsentGuard.js';
   import { historyLines } from './auditHistory.js';
   import { armedNow, pressTooSoon } from './armedPress.js';
+  import { amountValue, readAmount, showAmount } from './amounts.js';
   import { categoryOptions, categoryState, findCategory, namesWithOwn } from './expenseCategories.js';
   import { newCategoryInBook } from './bookSelection.js';
   import {
     SOURCE_LABELS,
-    centsFromEuros,
     createManualExpense,
-    decimalFromMinor,
     errorOf,
     writtenDay,
     formatMoney,
@@ -235,7 +234,7 @@
   // The form as the expense stands, so Save can send only what changed.
   const formFrom = (e) => ({
     paid_on: String(e.paid_on || '').slice(0, 10),
-    amount: decimalFromMinor(e.amount_cents, 2).replace('.', ','),
+    amount: showAmount(e.amount_cents, 'money'),
     payee: e.payee || '',
     category: e.category || 'other',
     reference: e.reference || '',
@@ -306,7 +305,7 @@
     computed: {
       // The day, the amount and the payee as Save would send them.
       twinKey() {
-        return [this.form.paid_on, centsFromEuros(this.form.amount), this.form.payee.trim()].join('|');
+        return [this.form.paid_on, amountValue(this.form.amount, 'money'), this.form.payee.trim()].join('|');
       },
       // "An expense of €12.99 paid to Boesner on that day is already in your
       // book." An import's payee is its reference, as its row reads it.
@@ -538,7 +537,12 @@
       check() {
         if (this.imported) return null;
         if (!this.form.paid_on) return { field: 'paid_on', text: 'Enter the date the expense was paid.' };
-        if (!centsFromEuros(this.form.amount)) return { field: 'amount', text: 'Enter the amount paid, for example 45,99.' };
+        // The amount as a bank prints it (system_3 #12311): the reader's own
+        // line for what is wrong, and "above zero" for nothing or 0. This
+        // dialog's example stays 45,99.
+        const amount = readAmount(this.form.amount, 'money', { example: '45,99' });
+        if (!String(this.form.amount).trim() || amount.value === 0) return { field: 'amount', text: 'Enter an amount above zero, for example 45,99.' };
+        if (amount.refusal) return { field: 'amount', text: amount.refusal };
         return null;
       },
       // Only what changed: an imported expense may change its category and
@@ -553,7 +557,7 @@
         if (now.note.trim() !== was.note) patch.note = now.note.trim();
         if (this.imported) return patch;
         if (now.paid_on !== was.paid_on) patch.paid_on = now.paid_on;
-        const cents = centsFromEuros(now.amount);
+        const cents = amountValue(now.amount, 'money');
         if (cents !== this.expense.amount_cents) patch.amount_cents = cents;
         if (now.payee.trim() !== was.payee) patch.payee = now.payee.trim();
         if (now.reference.trim() !== was.reference) patch.reference = now.reference.trim();
@@ -585,7 +589,7 @@
         const receipt = this.receiptFile ? { name: this.receiptFile.name, size: this.receiptFile.size } : null;
         if (this.editing) return { patch: this.expense ? this.editPatch() : {}, receipt };
         const f = this.form;
-        const cents = String(f.amount).trim() ? centsFromEuros(f.amount) : null;
+        const cents = String(f.amount).trim() ? amountValue(f.amount, 'money') : null;
         return {
           paid_on: f.paid_on,
           amount: cents === null ? String(f.amount).trim() : cents,
@@ -642,7 +646,7 @@
           try {
             expense = await createManualExpense({
               paid_on: this.form.paid_on,
-              amount_cents: centsFromEuros(this.form.amount),
+              amount_cents: amountValue(this.form.amount, 'money'),
               category: this.form.category,
               ...(newCategory ? { create_category: true } : {}),
               ...(countIt ? { count_in_book: true } : {}),

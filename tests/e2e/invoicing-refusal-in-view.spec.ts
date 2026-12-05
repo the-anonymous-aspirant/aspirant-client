@@ -233,7 +233,8 @@ for (const size of [
       await quantity.fill('two');
       await page.locator('[data-test="draft-save"]').click();
       const lineError = page.locator('[data-test="draft-line-error"]');
-      await expect(lineError).toContainText('Line 1: enter the quantity and the price as numbers');
+      // The field's own reason, named (system_3 #12311, design ack c84933).
+      await expect(lineError).toHaveText('Line 1, quantity: Enter the quantity in digits, for example 2,5.');
       await expectInView(lineError);
       await expect(quantity).toBeFocused();
       expect(fake.requests.some((r) => r.method === 'PUT')).toBe(false);

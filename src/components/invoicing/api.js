@@ -393,8 +393,9 @@ export const cancelInvoice = (id, reason) =>
 export const invoicePdfUrl = (id) => `${base}/invoices/${id}/pdf`;
 
 // Decimal input → integer minor units without floating-point error:
-// "19,99" / "19.99" → 1999 cents; "2,5" → 2500 thousandths. Returns null for
-// anything that is not a plain non-negative decimal.
+// "19,99" / "19.99" → 1999. Returns null for anything that is not a plain
+// non-negative decimal. Only the VAT rate reads through it now: every amount
+// and quantity field reads through amounts.js (system_3 #12311).
 function parseDecimal(raw, places) {
   const s = String(raw ?? '').trim().replace(',', '.');
   if (!/^\d+(\.\d+)?$/.test(s)) return null;
@@ -402,14 +403,18 @@ function parseDecimal(raw, places) {
   if (frac.length > places) return null;
   return Number(whole) * 10 ** places + Number(frac.padEnd(places, '0') || 0);
 }
-export const centsFromEuros = (raw) => parseDecimal(raw, 2);
+// The VAT rate is not an amount: "19" is 1900 basis points, it may be 0,
+// and it keeps its own check and words (system_3 #12311 review point 6).
+export const rateBpFromPercent = (raw) => parseDecimal(raw, 2);
+export const percentFromBp = (bp) => decimalFromMinor(bp, 2);
 
 // §33 UStDV: up to 250 € gross an invoice need not name the recipient's
 // address (aspirant-server data_models.KleinbetragLimitCents; system_3 #9949).
 export const KLEINBETRAG_LIMIT_CENTS = 25000;
-export const milliFromDecimal = (raw) => parseDecimal(raw, 3);
 
-// Back to an editable string: 1999 → "19.99", 2500 → "2.5".
+// Minor units to a short decimal with a point: 1999 → "19.99", 2500 → "2.5".
+// For print beside an en-GB money amount (an issued invoice's quantity) and
+// for the VAT rate; never to refill an amount or quantity field (#12311).
 export function decimalFromMinor(value, places) {
   const n = Number(value || 0);
   const whole = Math.floor(n / 10 ** places);
