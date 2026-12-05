@@ -228,7 +228,7 @@ test.describe('#12350 ruling 5: the import summary names each refund or reversal
       summary: { rows_read: 1, imported: 1, refunds_or_reversals: 0 },
     }));
     await importFile(page);
-    await expect(firstLine(page)).toContainText('PayPal CSV: read 1 rows: 1 imported, 0 already imported, 0 skipped.');
+    await expect(firstLine(page)).toContainText('PayPal CSV: read 1 row: 1 imported, 0 already imported, 0 skipped.');
     await expect(lead(page)).toHaveText('1 payment in your book was refunded or reversed:');
     await expect(texts(page)).toHaveText(['€30.00 of €120.00 from Mara Esempio, 3 Oct 2026, was refunded on 12 Nov 2026. The Book counts it on that day.']);
   });
