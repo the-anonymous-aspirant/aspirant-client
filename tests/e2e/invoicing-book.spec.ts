@@ -331,7 +331,7 @@ test.describe('#10729 a Book row opens its edit dialog', () => {
     const fake = newFake({ payments: [incomeRow()], expenses: [expenseRow(101)] });
     await open(page, fake);
     let dialog = await openRowEdit(page, 'in');
-    await expect(dialog.locator('[data-test="manual-amount"]')).toHaveValue('350');
+    await expect(dialog.locator('[data-test="manual-amount"]')).toHaveValue('350,00');
     await page.keyboard.press('Escape');
     await expect(dialog).toBeHidden();
     dialog = await openRowEdit(page, 'out');

@@ -162,8 +162,8 @@ test.describe('#10695 Edit an expense, and name who was paid', () => {
     await expect(dialog.getByRole('button', { name: 'Save changes' })).toBeVisible();
     await expect(dialog.locator('[data-test="edit-facts"], [data-test="edit-imported-lead"]')).toHaveCount(0);
     await expect(dialog.locator('[data-test="expense-date"]')).toHaveValue('2026-10-20');
-    // As the payment dialog does: decimalFromMinor drops trailing zeros.
-    await expect(dialog.locator('[data-test="expense-amount"]')).toHaveValue('12,5');
+    // As the payment dialog does: two decimals and a comma (system_3 #12311).
+    await expect(dialog.locator('[data-test="expense-amount"]')).toHaveValue('12,50');
     await expect(dialog.locator('[data-test="expense-payee"]')).toHaveValue('Copyshop Esempio');
     await expect(dialog.locator('[data-test="expense-reference"]')).toHaveValue('R-7');
     await dialog.locator('[data-test="expense-payee"]').fill('Copyshop Nord');
