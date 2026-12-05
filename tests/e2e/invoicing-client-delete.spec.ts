@@ -78,7 +78,7 @@ const inUse = (page: Page) => page.locator('[data-test="client-in-use"]');
 const deletes = (fake: Fake) => fake.requests.filter((r) => r.method === 'DELETE');
 const clientReads = (fake: Fake) => fake.requests.filter((r) => r.method === 'GET' && r.path === '/invoicing/clients').length;
 
-const EFFECT = 'It cannot be restored. Its PayPal email and IBAN go with it; the change is kept in its history.';
+const EFFECT = 'It cannot be restored. Its IBAN goes with it; its other details stay in its history.';
 const DELETED = 'Deleted from your client book: Mara Esempio. The change is kept in its history.';
 const WAY_OUT = 'Move them to another client first: Edit a payment, then Client. Restore a removed payment first, or delete it for good.';
 
