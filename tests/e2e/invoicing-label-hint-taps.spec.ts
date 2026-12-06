@@ -23,13 +23,15 @@ import { seedTrustedSessionAs } from './helpers/mockBackend';
 //   and `header.modal__header` stacks over the top of its hit area. The 14
 //   taps at 14 and 18px above its centre land on the header. They must not
 //   focus the field.
-// - #13541: a date field's input is narrower than the bordered control drawn
-//   around it, and in the strip between them some taps open the hint. The
-//   reach stops at the drawn control; the field taps stay inside the input;
-//   no tap in the strip is asserted until #13541 ships. Its size is asserted:
-//   each date mark expects its measured count of strip points, and every
-//   other mark expects none, so a field drawn wider than its input elsewhere
-//   fails here instead of quietly widening the exception (design c84996).
+// - #13541 (design c85122): a date field's input now fills the bordered
+//   control drawn around it, so the field taps cover the whole drawn control.
+//   On Chromium, the top row of those taps under a date mark is a tie:
+//   Chromium's tap adjustment hands a tap on that row to the mark just above,
+//   though the point hit-tests to the input. The tie is pinned by place (the
+//   first 4px row 2px or more inside the control's top) and by exact count for
+//   each date mark and engine; every other mark expects none, and any other
+//   miss fails. The DS spec (date-input-strip.cases.js) draws the same
+//   boundary. A real finger is unverified.
 //
 // Taps only. A Playwright `.click()` leaves its mouse on the page, and after a
 // later tap Chromium sends that mouse back to where it was left, firing a
@@ -106,6 +108,10 @@ const steps = (from: number, to: number) => Array.from({ length: Math.floor((to 
 const DX = steps(-22, 22);
 const DY = steps(-26, 34);
 const REACH = 22;
+// #13541's top-row tie on Chromium (c85122), measured against the DS fix: two
+// taps under each date mark, on the grid's first row inside the control's top.
+const TIE_FROM = 2;
+const TIE_TO = 2;
 const INSET = 2;
 
 interface Tap { dx: number; dy: number }
@@ -137,9 +143,9 @@ interface Mark {
   name: string;
   field: (scope: Locator) => Locator;
   band?: Tap[];
-  // #13541: grid points in a date field's control-minus-input strip, by
-  // engine (WebKit draws the date input 4px wider). Absent means none.
-  strip13541?: { chromium: number; webkit: number };
+  // #13541's tie (c85122): field taps in the drawn control's top row that
+  // open this mark's hint, by engine. Absent means none.
+  topTie?: { chromium: number; webkit: number };
 }
 
 const byTest = (id: string) => (scope: Locator) => scope.locator(`[data-test="${id}"]`);
@@ -154,8 +160,8 @@ const MARKS: Mark[] = [
   { surface: 'profile', index: 1, name: 'More about Invoice number prefix', field: byTest('profile-prefix') },
   { surface: 'profile', index: 2, name: 'More about Next invoice number', field: byTest('profile-next-number') },
   { surface: 'draft', index: 0, name: 'More about Client', field: byTest('draft-client'), band: CLIENT_BAND },
-  { surface: 'draft', index: 1, name: 'More about Service date (from)', field: byTest('draft-from'), strip13541: { chromium: 10, webkit: 15 } },
-  { surface: 'draft', index: 2, name: 'More about Service until (optional)', field: byTest('draft-to'), strip13541: { chromium: 6, webkit: 6 } },
+  { surface: 'draft', index: 1, name: 'More about Service date (from)', field: byTest('draft-from'), topTie: { chromium: TIE_FROM, webkit: 0 } },
+  { surface: 'draft', index: 2, name: 'More about Service until (optional)', field: byTest('draft-to'), topTie: { chromium: TIE_TO, webkit: 0 } },
   { surface: 'draft', index: 3, name: 'More about Description', field: byName('Description, line 1') },
   { surface: 'draft', index: 4, name: 'More about Unit price (€)', field: byName('Unit price, line 1') },
   { surface: 'draft', index: 5, name: 'More about Description', field: byName('Description, line 2') },
@@ -218,18 +224,22 @@ for (const m of MARKS) {
       }
     }
 
-    // The field: every grid point 2px or more inside its box.
-    const inside = grid.filter((t) => within(field, t, INSET));
-
-    // The strip: inside the drawn control, off the field's own box.
-    const strip = grid.filter((t) => within(drawn, t, INSET) && !within(field, t, 0));
-    const engine = browserName === 'webkit' ? 'webkit' : 'chromium';
-    expect(strip.length, 'grid points between the drawn control and the input (#13541)').toBe(m.strip13541?.[engine] ?? 0);
+    // The field: every grid point 2px or more inside the drawn control
+    // (#13541). A strip of the control the element does not fill shows here
+    // as misses.
+    const inside = grid.filter((t) => within(drawn, t, INSET));
     expect(inside.length, 'grid points inside the field').toBeGreaterThan(0);
+    const engine = browserName === 'webkit' ? 'webkit' : 'chromium';
+    const topRow = (t: Tap) => t.dy < drawn.t + INSET + STEP;
+    const tie: string[] = [];
     for (const t of inside) {
       const r = await tap(t);
-      if (!r.fieldFocused || r.hints.length) misses.push(`field (${t.dx},${t.dy}): hints [${r.hints.join(', ')}], focus ${r.active}`);
+      if (r.fieldFocused && !r.hints.length) continue;
+      const point = `(${t.dx},${t.dy}), ${(t.dy - drawn.t).toFixed(1)}px below the control's top: hints [${r.hints.join(', ')}], focus ${r.active}`;
+      if (m.topTie && topRow(t) && !r.fieldFocused && r.hints.length === 1 && r.hints[0] === m.name) tie.push(point);
+      else misses.push(`field ${point}`);
     }
+    expect.soft(tie.length, `the top-row tie on ${engine} (#13541): ${tie.join('; ')}`).toBe(m.topTie?.[engine] ?? 0);
 
     expect(misses, `${reach.length} reach taps and ${inside.length} field taps`).toEqual([]);
 
