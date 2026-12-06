@@ -23,7 +23,11 @@
              whose ink follows the surface under it (UX walk AP2, system_3
              #10978): amber on the light page measured 1.41:1. Closed, it sits
              on the page and takes body ink; open, it sits on the dark drawer
-             and takes the on-dark ink. -->
+             and takes the on-dark ink. The word "Menu" beside the bars says
+             what the button holds, because on a phone it is the only way to
+             sign-in, Applications and Support (system_3 #12891, design ack
+             c82928). It stays "Menu" when the drawer is open. The aria-label
+             names the action and contains the word. -->
         <button
           v-if="isMobile"
           type="button"
@@ -38,6 +42,7 @@
             <span></span>
             <span></span>
           </span>
+          <span class="mobile-menu-toggle__word">Menu</span>
         </button>
         
         <!-- Mobile overlay. Not wired to v-overlay-history (#4172). The nav
@@ -136,17 +141,20 @@
     overflow-y: auto;
   }
 
-  /* A 44px target around the 30x24 bars, offset so the bars sit exactly where
-     they always did (top and left --space-lg) and the content inset below is
-     unchanged. The bars are currentColor, so the button's ink is theirs. */
+  /* A 44px-high target around the 30x24 bars and the word "Menu", offset so
+     the bars sit exactly where they always did (top and left --space-lg) and
+     the content inset below is unchanged. The bars and the word are
+     currentColor, so the button's ink is theirs. The word makes the target
+     wider than 44px; the 7px left padding keeps the bars in place (#12891). */
   .mobile-menu-toggle {
     position: fixed;
     top: calc(var(--space-lg) - 10px);
     left: calc(var(--space-lg) - 7px);
     z-index: calc(var(--z-index-sticky) + 2);
-    width: 44px;
+    min-width: 44px;
     height: 44px;
-    padding: 0;
+    padding: 0 var(--space-sm) 0 7px;
+    gap: var(--space-xs);
     border: none;
     border-radius: var(--radius-md);
     background: none;
@@ -154,7 +162,20 @@
     cursor: pointer;
     display: none;
     align-items: center;
-    justify-content: center;
+    justify-content: flex-start;
+  }
+
+  /* Body type, as a button's own words, not a link: no underline. Lowered
+     6px onto the middle bar: the bars' ink runs 6px below their 24px box
+     (the spans' margins), so centring the boxes left the word's ink centre
+     6px above the bars' (measured 34 against 40 at 390, #12891). */
+  .mobile-menu-toggle__word {
+    position: relative;
+    top: 6px;
+    font-family: inherit;
+    font-size: var(--text-base);
+    font-weight: var(--font-weight-regular);
+    line-height: 1;
   }
 
   .mobile-menu-toggle--over-drawer {

@@ -461,7 +461,11 @@ test.describe('#11664 the phone menu button has a bar behind it', () => {
     // capture. Without it the two captures caught first paint's colour
     // transitions (a card's border, under the bar's foot) at two moments and
     // differed by 1-7 per channel below the bar, in most runs (system_3 #12112).
-    const shot = { clip: { x: 0, y: 0, width: 390, height: 120 }, animations: 'disabled' } as const;
+    // The button is masked in both captures. Its word "Menu" (#12891) is text
+    // on a fixed layer: over the opaque bar Chromium draws it with LCD
+    // antialiasing, without the bar in grayscale, so its own pixels differ
+    // while nothing else on the screen does. The claim here is about the bar.
+    const shot = { clip: { x: 0, y: 0, width: 390, height: 120 }, animations: 'disabled', mask: [toggle(page)] } as const;
     const withBar = await page.screenshot(shot);
     await bar(page).evaluate((el) => ((el as HTMLElement).style.display = 'none'));
     const withoutBar = await page.screenshot(shot);
