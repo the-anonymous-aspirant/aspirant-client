@@ -77,7 +77,7 @@ async function open(page: Page, path: string, theme: string, signupEnabled = tru
   await expect.poll(() => page.evaluate(() => document.documentElement.getAttribute('data-theme'))).toBe(theme);
 }
 
-const SIGNIN_LINKS = ['[data-testid="signup-link"]', '[data-testid="forgot-link"]'];
+const SIGNIN_LINKS = ['[data-testid="signup-link"]', '[data-testid="forgot-link"]', '[data-testid="resend-link"]'];
 
 for (const theme of ['light', 'dark'] as const) {
   test.describe(`#9191 link ink (${theme})`, () => {

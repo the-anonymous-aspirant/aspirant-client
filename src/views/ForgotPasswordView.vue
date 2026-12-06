@@ -26,6 +26,9 @@
           {{ busy ? 'Sending…' : 'Send me a reset link' }}
         </AspButton>
         <p v-if="error" class="message message--error" data-testid="forgot-error">{{ error }}</p>
+        <!-- A way back from the form, not only after a send (UX walk AP-1,
+             system_3 #12889): signup's own words and style (D5). -->
+        <RouterLink class="next" to="/login" data-test="forgot-sign-in">Go to sign in</RouterLink>
       </form>
     </AspCard>
   </div>
