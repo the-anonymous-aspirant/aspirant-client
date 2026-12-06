@@ -91,7 +91,16 @@
 </script>
 
 <style scoped>
+  /* A tap inside Description's drawn control must never reach this toggle,
+     which writes the device's suggestion list (system_3 #13562, design
+     c85472, c85498 and c85515, on c84997). With SuggestField's own
+     --space-2xs gap, the margin-top puts the toggle --space-md below the
+     control: past the 32 DIP area Chromium's tap adjustment searches, if it
+     is centred on the tap. The margin-bottom keeps --space-md or more to the
+     next field or line, so the toggle sits with its own Description. */
   .line-desc__action {
     align-self: flex-start;
+    margin-top: calc(var(--space-md) - var(--space-2xs));
+    margin-bottom: var(--space-xs);
   }
 </style>
