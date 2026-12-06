@@ -1,6 +1,6 @@
 import { test, expect, type Page, type Route } from '@playwright/test';
 import { seedTrustedSessionAs, dismissMobileSidebarIfPresent } from './helpers/mockBackend';
-import { expectRefusalReads } from './helpers/refusalInk';
+import { expectInkReads, expectRefusalReads } from './helpers/refusalInk';
 
 /** A draft says what issuing needs, shows its total and what it covers, and
  *  stops on a difference before it is issued (system_3 #12274). Every call is
@@ -201,6 +201,26 @@ test.describe('#12274 a draft says what issuing needs', () => {
     await expect(page.locator('[data-test="draft-needed-lines"]')).toHaveText('Needed to issue: at least one line.');
     await accept(page).click();
     await expect(page.locator('[data-test="draft-add-line"]')).toBeFocused();
+    expect(fake.requests).toEqual([]);
+  });
+
+  // system_3 #13540 (design c85037): the lines stand on the dialog's
+  // always-dark panel. With the tinted background's warning text they read
+  // 1.1:1 there in the light theme; each one reads at 4.5:1 in both themes.
+  test('every "Needed to issue" line reads in both themes', async ({ page }) => {
+    const fake = newFake(
+      [payment(1, { client_id: 1 }), payment(2, { client_id: 2, sender_name: 'Galerie Nord', gross_cents: 6000 })],
+      [draft(10, [1, 2], { client_id: null, client_name: '', line_items: [{ id: 1, position: 1, description: '', quantity_milli: 0, unit_price_cents: 0, line_total_cents: 0 }] })],
+    );
+    await open(page, fake);
+    await openFromList(page);
+    await page.locator('[data-test="draft-to"]').fill('');
+    await page.locator('[data-test="draft-from"]').fill('');
+    for (const t of ['client', 'date', 'description', 'quantity', 'price']) {
+      await expectInkReads(page.locator(`[data-test="draft-needed-${t}"]`), `the draft's needed ${t} line`);
+    }
+    await page.getByRole('button', { name: 'Remove line 1' }).click();
+    await expectInkReads(page.locator('[data-test="draft-needed-lines"]'), "the draft's needed lines line");
     expect(fake.requests).toEqual([]);
   });
 });

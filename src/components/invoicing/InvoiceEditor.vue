@@ -1361,11 +1361,14 @@
   }
 
   /* A mark at a field (#12274 ruling 1): caution, not error. Nothing has
-     been refused yet. */
+     been refused yet. The draft stands on the dialog's always-dark panel,
+     so it takes the dark setter's warning text (system_3 #13540, design
+     c85037): `--feedback-warning-text` is for the tinted -bg and read
+     1.1:1 here in the light theme. */
   .needed {
     margin: var(--space-2xs) 0 0;
     font-size: var(--text-sm);
-    color: var(--feedback-warning-text);
+    color: var(--feedback-warning-text-on-dark);
   }
 
   .totals {
