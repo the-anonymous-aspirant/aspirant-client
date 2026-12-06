@@ -184,6 +184,10 @@ for (const m of MARKS) {
     const mark = scope.locator('[data-asp-label-hint]').nth(m.index);
     await expect(mark).toHaveAttribute('aria-label', m.name);
     await mark.scrollIntoViewIfNeeded();
+    // Its field too: a mark scrolled just inside the modal body's bottom edge
+    // leaves the field under the footer, where every field tap lands on the
+    // footer (#13562).
+    await m.field(scope).scrollIntoViewIfNeeded();
     await page.waitForTimeout(200);
     const box = (await mark.boundingBox())!;
     const cx = box.x + box.width / 2;

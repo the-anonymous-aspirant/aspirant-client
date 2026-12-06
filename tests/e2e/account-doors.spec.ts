@@ -60,16 +60,20 @@ test.describe('#12889 AP-1 a door back from each recovery form', () => {
     await openMobileSidebarIfPresent(page);
     const link = page.locator('.sidebar').getByTestId('resend-link');
     await expect(link).toBeVisible();
-    const fits = await link.evaluate((el) => {
-      const p = el.parentElement!;
-      const rail = el.closest('.sidebar')!.getBoundingClientRect();
-      const box = el.getBoundingClientRect();
-      return {
-        noOverflow: p.scrollWidth <= p.clientWidth,
-        inside: box.left >= rail.left - 0.5 && box.right <= rail.right + 0.5,
-      };
-    });
-    expect(fits).toEqual({ noOverflow: true, inside: true });
+    // On a phone the drawer slides open over 0.5s after the helper returns,
+    // and a read at once measures the closed drawer (system_3 #13562). Poll
+    // until it fits: a link clipped in the open drawer never does.
+    const fits = () =>
+      link.evaluate((el) => {
+        const p = el.parentElement!;
+        const rail = el.closest('.sidebar')!.getBoundingClientRect();
+        const box = el.getBoundingClientRect();
+        return {
+          noOverflow: p.scrollWidth <= p.clientWidth,
+          inside: box.left >= rail.left - 0.5 && box.right <= rail.right + 0.5,
+        };
+      });
+    await expect.poll(fits, { timeout: 5_000 }).toEqual({ noOverflow: true, inside: true });
   });
 });
 
