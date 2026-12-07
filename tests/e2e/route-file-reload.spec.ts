@@ -27,15 +27,41 @@ function countReloads(page: Page): () => number {
   return () => n;
 }
 
-// The chunk answered with HTML for its first `stale` requests, then for real.
-async function serveStale(page: Page, stale: number): Promise<() => number> {
-  let asked = 0;
+// A file that fails at any name: answered with HTML every time.
+async function serveBroken(page: Page): Promise<void> {
+  await page.route(CHUNK, (route) => route.fulfill({ status: 200, contentType: 'text/html', body: HTML }));
+}
+
+// The previous release, as a browser that kept the site open holds it: until
+// the reload, the app's entry bundle names the sit-ups file by an old hashed
+// name, which no longer exists, so nginx answers it with index.html. The
+// reloaded page gets the current bundle, which names the current file.
+// (Answering the current name with HTML once, then for real, does not model
+// this on WebKit: it keeps the failed module and never asks again.)
+const ENTRY = /\/assets\/index-[^/]+\.js$/;
+const OLD = 'PappasSitups-0ldRe1ea5e.js';
+async function previousRelease(page: Page): Promise<{ old: () => number; current: () => number }> {
+  let released = false;
+  let old = 0;
+  let current = 0;
+  await page.route(ENTRY, async (route) => {
+    if (released) return route.continue();
+    const real = await route.fetch();
+    const body = (await real.text()).replace(/PappasSitups-[A-Za-z0-9_-]+\.js/g, OLD);
+    return route.fulfill({ response: real, body, headers: { ...real.headers(), 'cache-control': 'no-store' } });
+  });
+  await page.route(new RegExp(`/assets/${OLD.replace(/\./g, '\\.')}$`), (route) => {
+    old += 1;
+    released = true;
+    return route.fulfill({ status: 200, contentType: 'text/html', body: HTML });
+  });
+  // Registered last, so it is asked first: the old name falls back to the route above.
   await page.route(CHUNK, (route) => {
-    asked += 1;
-    if (asked <= stale) return route.fulfill({ status: 200, contentType: 'text/html', body: HTML });
+    if (route.request().url().endsWith(OLD)) return route.fallback();
+    current += 1;
     return route.continue();
   });
-  return () => asked;
+  return { old: () => old, current: () => current };
 }
 
 async function openMember(page: Page): Promise<void> {
@@ -47,11 +73,12 @@ async function openMember(page: Page): Promise<void> {
   await dismissMobileSidebarIfPresent(page);
 }
 
-const card = (page: Page) => page.locator(`a[href="${SITUPS}"]`).first();
+// The member index's app cards are clickable cards, not links: a router push.
+const card = (page: Page) => page.getByRole('heading', { name: 'Pappas sit-ups', exact: true });
 
 test('a stale route file reloads the page once and the page opens', async ({ page }) => {
+  const files = await previousRelease(page);
   await openMember(page);
-  const asked = await serveStale(page, 1);
   const reloads = countReloads(page);
 
   await card(page).click();
@@ -59,13 +86,14 @@ test('a stale route file reloads the page once and the page opens', async ({ pag
   await expect(page.locator('h1')).toHaveText('Pappas sit-ups');
   await expect(page).toHaveURL(new RegExp(`${SITUPS}$`));
   expect(reloads(), 'one automatic reload').toBe(1);
-  expect(asked(), 'the stale answer, then the real file').toBe(2);
+  expect(files.old(), "the old release's name, asked once").toBe(1);
+  expect(files.current(), "then the current release's file").toBe(1);
   await expect(page.locator('[data-test="route-load-failed"]')).toHaveCount(0);
 });
 
 test('a route file that keeps failing reloads once, then says the page did not load', async ({ page }) => {
   await openMember(page);
-  await serveStale(page, Number.POSITIVE_INFINITY);
+  await serveBroken(page);
   const reloads = countReloads(page);
 
   await card(page).click();
