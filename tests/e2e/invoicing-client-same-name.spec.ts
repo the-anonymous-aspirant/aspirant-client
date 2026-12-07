@@ -1,5 +1,6 @@
 import { test, expect, type Page, type Route } from '@playwright/test';
 import { seedTrustedSessionAs, dismissMobileSidebarIfPresent } from './helpers/mockBackend';
+import { pastDeaf, pressTwice } from './helpers/armedPress';
 
 /** Invoices app (system_3 #12264, review points 2-5): "Add client", and an
  *  edit that renames, ask before a second client of one name. The server's
@@ -215,6 +216,7 @@ test.describe('#12264 a second client of one name is asked about', () => {
     await save(page).click();
     await expect(form(page)).toContainText(ASKED);
     await expect(save(page)).toHaveText('Save as a second mara esempio');
+    await page.waitForTimeout(700); // a press within 600 ms of arming is not taken anywhere (system_3 #12313)
     await page.locator('[data-test="client-cancel"]').click();
     await page.waitForTimeout(700); // "Discard changes" waits 600 ms from when it shows (system_3 #12313).
     await page.locator('[data-test="unsent-discard"]').click();
@@ -278,3 +280,23 @@ test.describe('#12264 a second client of one name is asked about', () => {
     }
   }
 });
+
+// system_3 #12313 (§3.173 Decisions 6 and 7): a double tap, two real presses
+// at one point 120 ms apart, does no more than its first press would.
+for (const size of [{ width: 390, height: 844 }, { width: 1440, height: 900 }]) {
+  test(`#12313 at ${size.width}: a double tap on Save with a namesake asks and adds no second client`, async ({ page }) => {
+    await page.setViewportSize(size);
+    const fake = newFake();
+    await open(page, fake);
+    await addNamed(page, 'Mara Esempio');
+    expect(await pressTwice(page, save(page))).toBeLessThan(600);
+    await expect(save(page)).toHaveText('Add a second Mara Esempio');
+    await page.waitForTimeout(300);
+    expect(writes(fake).some((r) => r.body.confirm_second_client)).toBe(false);
+    expect(fake.clients).toHaveLength(2);
+    await pastDeaf(page);
+    await save(page).click();
+    await expect(form(page)).toBeHidden();
+    expect(writes(fake).pop()!.body.confirm_second_client).toBe(true);
+  });
+}

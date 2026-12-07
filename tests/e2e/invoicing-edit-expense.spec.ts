@@ -1,5 +1,6 @@
 import { test, expect, type Page, type Route } from '@playwright/test';
 import { seedTrustedSessionAs, dismissMobileSidebarIfPresent } from './helpers/mockBackend';
+import { pastDeaf, pressTwice, stopClock } from './helpers/armedPress';
 import { openWaysIn } from './helpers/waysIn';
 
 /** Edit an expense in its hand-entry dialog, and name who was paid (system_3
@@ -402,9 +403,15 @@ test.describe('#12295 the same expense typed twice', () => {
   test('Save asks, and "Save as a second expense" saves it after a moment', async ({ page }) => {
     const fake = newFake();
     fake.twin = fake.expenses[0];
+    // The question's wait runs on performance.now(), so the test holds the
+    // page's clock to press inside it (system_3 #12313).
+    await page.clock.install({ time: new Date('2026-11-20T10:00:00Z') });
     await open(page, fake);
     const dialog = await typeExpense(page, '2026-10-20', '12,50', 'Copyshop Esempio');
     const save = dialog.locator('[data-test="expense-save"]');
+    // Stopped before the press that brings the question, so the next press
+    // falls inside its 600 ms however slow the box.
+    await stopClock(page);
     await save.click();
     await expect(dialog.locator('[data-test="expense-twin-line"]')).toHaveText('An expense of €12.50 paid to Copyshop Esempio on that day is already in your book.');
     await expect(save).toHaveText('Save as a second expense');
@@ -413,6 +420,7 @@ test.describe('#12295 the same expense typed twice', () => {
     await save.click();
     await page.waitForTimeout(300);
     expect(writes(fake, 'POST')).toHaveLength(1);
+    await page.clock.resume();
     // Changing the payee clears the question; typing it back does not bring
     // it back until Save asks again.
     await dialog.locator('[data-test="expense-payee"]').fill('Copyshop');
@@ -448,3 +456,24 @@ test.describe('#12295 the same expense typed twice', () => {
     expect(writes(fake, 'POST')).toHaveLength(1);
   });
 });
+
+// system_3 #12313 (§3.173 Decision 6): a double tap, two real presses at one
+// point 120 ms apart, arms the button and does nothing more; it stays armed
+// with its line, and a press after 600 ms acts.
+for (const size of [{ width: 390, height: 844 }, { width: 1440, height: 900 }]) {
+  test(`#12313 at ${size.width}: a double tap on an expense's Remove arms it and removes nothing`, async ({ page }) => {
+    await page.setViewportSize(size);
+    const fake = newFake();
+    await open(page, fake);
+    const dialog = await openEdit(page, 'N26-imp-e');
+    const remove = dialog.locator('[data-test="edit-remove"]');
+    expect(await pressTwice(page, remove)).toBeLessThan(600);
+    await page.waitForTimeout(300);
+    expect(writes(fake, 'POST')).toEqual([]);
+    await expect(remove).toHaveText('Remove this expense');
+    await pastDeaf(page);
+    await remove.click();
+    await expect(dialog).toBeHidden();
+    expect(writes(fake, 'POST')).toEqual([{ path: '/invoicing/expenses/22/remove', body: null }]);
+  });
+}

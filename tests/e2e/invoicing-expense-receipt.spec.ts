@@ -1,6 +1,7 @@
 import { test, expect, type Page, type Route } from '@playwright/test';
 import { deflateSync } from 'node:zlib';
 import { seedTrustedSessionAs, dismissMobileSidebarIfPresent } from './helpers/mockBackend';
+import { pastDeaf, pressTwice } from './helpers/armedPress';
 import { openWaysIn } from './helpers/waysIn';
 import { expectRefusalReads } from './helpers/refusalInk';
 
@@ -729,3 +730,25 @@ test.describe('#12304 the Receipt dialog checks a pick before sending it', () =>
     await expect.poll(() => uploads(fake).length).toBe(1);
   });
 });
+
+// system_3 #12313 (§3.173 Decision 6): a double tap, two real presses at one
+// point 120 ms apart, arms the button and does nothing more; it stays armed
+// with its line, and a press after 600 ms acts.
+for (const size of [{ width: 390, height: 844 }, { width: 1440, height: 900 }]) {
+  test(`#12313 at ${size.width}: a double tap on the receipt's Remove arms it and removes nothing`, async ({ page }) => {
+    await page.setViewportSize(size);
+    const fake = newFake({ receipts: new Map([[101, { content: blackPng(60, 30), contentType: 'image/png' }]]) });
+    await open(page, fake);
+    await openReceiptFor(page);
+    await expectImagePreview(page, 60);
+    const removeBtn = page.locator('[data-test="receipt-remove"]');
+    expect(await pressTwice(page, removeBtn)).toBeLessThan(600);
+    await page.waitForTimeout(300);
+    expect(fake.receipts.has(101)).toBe(true);
+    await expect(removeBtn).toHaveText('Remove this receipt');
+    await pastDeaf(page);
+    await removeBtn.click();
+    await expect(page.locator('[data-test="receipt-none"]')).toHaveText('No receipt attached.');
+    expect(fake.receipts.has(101)).toBe(false);
+  });
+}

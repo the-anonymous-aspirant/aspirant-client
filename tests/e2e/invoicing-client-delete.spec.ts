@@ -1,5 +1,6 @@
 import { test, expect, type Page, type Route } from '@playwright/test';
 import { seedTrustedSessionAs, dismissMobileSidebarIfPresent } from './helpers/mockBackend';
+import { pressTwice } from './helpers/armedPress';
 
 /** Invoices app → Clients (system_3 #12307): Delete client. A client nothing
  *  names has "Delete client" at the Edit client footer's left; the first
@@ -108,12 +109,11 @@ for (const size of [{ width: 1440, height: 900 }, { width: 390, height: 844 }]) 
     await expect(deleteButton(page)).toHaveText('Delete client');
     await expect(effect(page)).toHaveCount(0);
 
-    // The first press arms and deletes nothing.
-    await deleteButton(page).click();
+    // A double click, its presses 120 ms apart: the first arms and deletes
+    // nothing, and the second, within 600 ms, is not answered (#12313).
+    expect(await pressTwice(page, deleteButton(page))).toBeLessThan(600);
     await expect(deleteButton(page)).toHaveText('Delete Mara Esempio');
     await expect(effect(page)).toHaveText(EFFECT);
-    // A second press within 600 ms (a double-click's) is not answered.
-    await deleteButton(page).click();
     await page.waitForTimeout(300);
     expect(deletes(fake)).toHaveLength(0);
     await expect(form(page)).toBeVisible();

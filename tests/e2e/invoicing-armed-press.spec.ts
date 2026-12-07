@@ -1,6 +1,6 @@
 import { test, expect, type Page, type Route } from '@playwright/test';
 import { seedTrustedSessionAs, dismissMobileSidebarIfPresent } from './helpers/mockBackend';
-import { pressTwice, pastDeaf } from './helpers/armedPress';
+import { pressTwice, pressSeries, pastDeaf, stopClock } from './helpers/armedPress';
 import { ArmedPress, ARM_DEAF_MS } from '../../src/components/invoicing/armedPress.js';
 
 /** system_3 #12313, design_conventions §3.173 Decisions 6 to 8: an armed
@@ -144,10 +144,14 @@ for (const size of [{ width: 390, height: 844 }, { width: 1440, height: 900 }]) 
       await open(page, fake);
       await openDraft(page);
 
+      // At 1440 the second press lands on the line that arming brings, at
+      // 390 on the button: either way it sends nothing (design ack c85967).
+      const before = fake.requests.length;
       const gap = await pressTwice(page, issueButton(page));
       expect(gap).toBeLessThan(ARM_DEAF_MS);
       await page.waitForTimeout(300);
-      expect(sent(fake, 'POST', /\/issue$/)).toHaveLength(0);
+      // Only the lists' reload after the draft was made may land here.
+      expect(fake.requests.slice(before).filter((r) => r.method !== 'GET'), 'nothing sent by the double tap').toEqual([]);
       await expect(issueButton(page)).toHaveText('Issue now');
       await expect(page.locator('[data-test="issue-confirm"]')).toContainText('Issuing gives it number 2026-001 and today');
       // Focus stays on the button it armed (Decision 6).
@@ -167,10 +171,14 @@ for (const size of [{ width: 390, height: 844 }, { width: 1440, height: 900 }]) 
       await expect(del).toHaveText('Delete draft');
       await expect(page.locator('[data-test="draft-delete-effect"]')).toHaveCount(0);
 
+      // At 390 the button moves up as its line appears, and the second press
+      // lands off it: it sends nothing (design ack c85967).
+      const before = fake.requests.length;
       const gap = await pressTwice(page, del);
       expect(gap).toBeLessThan(ARM_DEAF_MS);
       await page.waitForTimeout(300);
-      expect(sent(fake, 'DELETE', /\/invoices\/\d+$/)).toHaveLength(0);
+      // Only the lists' reload after the draft was made may land here.
+      expect(fake.requests.slice(before).filter((r) => r.method !== 'GET'), 'nothing sent by the double tap').toEqual([]);
       await expect(del).toHaveText('Delete this draft');
       await expect(page.locator('[data-test="draft-delete-effect"]')).toHaveText("The draft's lines and wording are lost. Its payments stay and can be invoiced again.");
       await expect(page.locator('[data-test="draft-delete-effect"]')).toHaveAttribute('role', 'status');
@@ -237,11 +245,7 @@ test.describe('§3.173 Decision 6: what else holds an armed button back, or disa
     const fake = newFake();
     await open(page, fake);
     await openDraft(page);
-    const gap = await pressTwice(page, issueButton(page));
-    expect(gap).toBeLessThan(ARM_DEAF_MS);
-    await page.waitForTimeout(Math.max(0, 250 - gap));
-    await issueButton(page).click();
-    const stamps: number[] = await page.evaluate(() => (window as any).__presses);
+    const stamps = await pressSeries(page, issueButton(page), [0, 120, 250]);
     expect(stamps[2] - stamps[0]).toBeLessThan(ARM_DEAF_MS);
     await page.waitForTimeout(200);
     expect(sent(fake, 'POST', /\/issue$/)).toHaveLength(0);
@@ -260,12 +264,14 @@ test.describe('§3.173 Decision 6: what else holds an armed button back, or disa
     await openDraft(page);
     await page.locator('[data-test="draft-line"] input').first().press('End');
     await page.keyboard.type('!');
+    await stopClock(page);
     await page.keyboard.press('Escape');
     const discard = page.locator('[data-test="unsent-discard"]');
     await discard.click();
     await page.waitForTimeout(200);
     await expect(page.locator('[data-test="invoice-editor"]')).toBeVisible();
-    await pastDeaf(page);
+    await page.clock.runFor(700);
+    await page.clock.resume();
     await discard.click();
     await expect(page.locator('[data-test="invoice-editor"]')).toBeHidden();
   });
@@ -276,12 +282,17 @@ test.describe('§3.173 Decision 6: what else holds an armed button back, or disa
     await openDraft(page);
     await issueButton(page).click();
     await expect(issueButton(page)).toHaveText('Issue now');
+    // After the 600 ms a press outside the button disarms it. One inside them
+    // is ignored wherever it lands: the double-tap tests above press on the
+    // line that the armed label brings.
+    await pastDeaf(page);
     await page.locator('[data-test="draft-total"]').click();
     await expect(issueButton(page)).toHaveText('Issue invoice…');
     await expect(page.locator('[data-test="issue-confirm"]')).toHaveCount(0);
 
     await page.locator('[data-test="draft-delete"]').click();
     await expect(page.locator('[data-test="draft-delete"]')).toHaveText('Delete this draft');
+    await pastDeaf(page);
     await page.locator('[data-test="draft-total"]').click();
     await expect(page.locator('[data-test="draft-delete"]')).toHaveText('Delete draft');
     expect(sent(fake, 'POST', /\/issue$/)).toHaveLength(0);

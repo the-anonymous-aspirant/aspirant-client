@@ -1,5 +1,6 @@
 import { test, expect, type Page, type Route } from '@playwright/test';
 import { seedTrustedSessionAs, dismissMobileSidebarIfPresent } from './helpers/mockBackend';
+import { stopClock } from './helpers/armedPress';
 import { openWaysIn } from './helpers/waysIn';
 import { matchPayer } from '../../src/components/invoicing/payerMatch.js';
 import { expectInkReads, expectRefusalReads } from './helpers/refusalInk';
@@ -503,10 +504,16 @@ test.describe('#12295 the same payment typed twice', () => {
   test('Save asks, saves nothing, and "Save as a second payment" saves it after a moment', async ({ page }) => {
     const twin = lena();
     const fake = newFake({ payments: [twin], twin });
+    // The question's wait runs on performance.now(), so the test holds the
+    // page's clock to press inside it (system_3 #12313).
+    await page.clock.install({ time: new Date('2026-08-10T10:00:00Z') });
     await open(page, fake);
     await typeLena(page);
     const save = page.locator('[data-test="manual-save"]');
     await expect(save).toHaveText('Save payment');
+    // Stopped before the press that brings the question, so the next press
+    // falls inside its 600 ms however slow the box.
+    await stopClock(page);
     await save.click();
 
     const question = page.locator('[data-test="manual-twin"]');
@@ -525,9 +532,9 @@ test.describe('#12295 the same payment typed twice', () => {
     expect(posts(fake)).toHaveLength(1);
     await expect(page.locator('[data-test="manual-form"]')).toBeVisible();
 
-    // A moment later (600 ms on the press's own clock, system_3 #12313) the
-    // press saves, with the confirmation.
-    await page.waitForTimeout(700);
+    // A moment later the press saves, with the confirmation.
+    await page.clock.runFor(700);
+    await page.clock.resume();
     await save.click();
     await expect(page.locator('[data-test="manual-form"]')).toHaveCount(0);
     expect(posts(fake)).toHaveLength(2);

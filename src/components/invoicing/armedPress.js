@@ -21,10 +21,14 @@
 //     armed must be released first. Only a keydown seen here holds it (point
 //     1): a screen reader's click with `detail` 0 and no key gets only the
 //     wait. Space clicks on its keyup, so it leaves nothing held.
+//   - A press that begins in the deaf moment and lands off the armed button
+//     does nothing at all: arming can move the button (its line appears, its
+//     label shortens), so a double tap's second press can land on the line
+//     or on the button beside it ("Later" beside "Issue now" at 1440).
 //   - It decides what disarms: any change to the form (an `input` or
-//     `change`), and any press outside the armed button, both within the
-//     button's dialog, or within its tab's panel (`data-armed-scope`) where
-//     it is not in one. Each component keeps its own further reasons (Esc,
+//     `change`), and any press outside the armed button after the deaf
+//     moment, both within the button's dialog, or within its tab's panel
+//     (`data-armed-scope`) where it is not in one. Each component keeps its own further reasons (Esc,
 //     "Keep editing", a change of selection) and calls disarm() for them.
 
 // The same wait, without the disarming, covers a press on a button that has
@@ -77,8 +81,11 @@ const elementOf = (ref) => {
   return el.$el || el;
 };
 
+// A press outside disarms at its click, not its pointerdown: disarming takes
+// the consequence line away, and the layout that moves would carry the rest
+// of the press off what it was pressing (a tick box on Transactions).
 const LISTENS = [
-  ['pointerdown', 'outside'],
+  ['mousedown', 'still'],
   ['click', 'outside'],
   ['input', 'changed'],
   ['change', 'changed'],
@@ -97,8 +104,22 @@ export class ArmedPress {
     this.outside = (e) => {
       const el = elementOf(this.button);
       if (el && e.target instanceof Node && el.contains(e.target)) return;
+      // A press in the deaf moment is the second half of the double tap that
+      // armed: it is stopped here, before whatever it landed on hears it.
+      if (!this.waited(e)) {
+        e.stopPropagation();
+        e.preventDefault();
+        return;
+      }
       this.disarm();
       this.onDisarm();
+    };
+    // A press in the deaf moment that lands off the button does not take the
+    // focus from it either (Decision 6: focus stays on the armed button).
+    this.still = (e) => {
+      const el = elementOf(this.button);
+      if (el && e.target instanceof Node && el.contains(e.target)) return;
+      if (!this.waited(e)) e.preventDefault();
     };
     this.changed = () => {
       this.disarm();
@@ -137,10 +158,17 @@ export class ArmedPress {
     for (const [key, count] of this.keys) {
       if ((releases.get(key) || 0) <= count) return false;
     }
+    return this.waited(event);
+  }
+
+  // Whether ARM_DEAF_MS has passed since arming, at this press, on the clock
+  // it armed on: stamp to stamp when both presses have one, otherwise
+  // performance.now() at both ends.
+  waited(event) {
     const stamp = stampOf(event);
-    const waited =
+    const elapsed =
       this.stamp != null && stamp != null ? stamp - this.stamp : performance.now() - this.now;
-    return waited >= ARM_DEAF_MS;
+    return elapsed >= ARM_DEAF_MS;
   }
 
   disarm() {

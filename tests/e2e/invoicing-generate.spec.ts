@@ -1,5 +1,6 @@
 import { test, expect, type Page, type Route } from '@playwright/test';
 import { seedTrustedSessionAs, dismissMobileSidebarIfPresent } from './helpers/mockBackend';
+import { pastDeaf, pressTwice } from './helpers/armedPress';
 import { candidateMonths, invoiceCandidates, openingMonth, uninvoicedCandidates } from '../../src/components/invoicing/listGroups.js';
 import { expectRefusalReads } from './helpers/refusalInk';
 
@@ -1106,6 +1107,7 @@ test.describe('#11371 the phone\'s selection bar', () => {
       expect(armed.width).toBeGreaterThan((await barBox(page)).width - 40);
       expect((await barBox(page)).height, 'Remove armed').toBeLessThanOrEqual(cap(height));
       // A change of selection disarms it, and Set category is back.
+      await page.waitForTimeout(700); // a press within 600 ms of arming is not taken anywhere (system_3 #12313)
       await tickBox(page, 32).uncheck();
       await expect(remove(page)).toHaveText('Remove (11)');
       await expect(page.locator('[data-test="bulk-category"]')).toHaveCount(1);
@@ -1620,6 +1622,7 @@ test.describe('#12263 on a phone, the draft line stands under "As 1 invoice"', (
       await expect(createInvoice(page)).not.toHaveAttribute('aria-describedby', 'create-invoice-hint');
       await fits(page, height, 'three ticked, one on a draft, Remove armed');
       // Disarmed by a change of selection, the caption is back.
+      await page.waitForTimeout(700); // a press within 600 ms of arming is not taken anywhere (system_3 #12313)
       await tickBox(page, 3).uncheck();
       await expect(barCaption(page)).toHaveText('1 of the 2 is on a draft. For 1 invoice, delete that draft from its “Draft” link.');
     });
@@ -1775,3 +1778,49 @@ test.describe('#12279 Invoices on a phone: the first screen and the selection', 
     });
   }
 });
+
+// system_3 #12313 (§3.173 Decisions 6 and 7): a double tap, two real presses
+// at one point 120 ms apart, does no more than its first press would.
+for (const size of [{ width: 390, height: 844 }, { width: 1440, height: 900 }]) {
+  test.describe(`#12313 at ${size.width}: the review under a double tap`, () => {
+    test.use({ viewport: size });
+
+    test('a double tap on Accept issues one invoice and does not press the next draft\'s Accept', async ({ page }) => {
+      const fake = newFake();
+      await open(page, fake);
+      await generateButton(page).click();
+      await expect(dialog(page)).toContainText('Invoice 1 / 3');
+      fake.requests.length = 0;
+      expect(await pressTwice(page, page.locator('[data-test="review-accept"]'))).toBeLessThan(600);
+      await expect(dialog(page)).toContainText('Invoice 2 / 3');
+      await page.waitForTimeout(300);
+      expect(writes(fake)).toEqual(['PUT /invoices/10', 'POST /invoices/10/issue']);
+      expect(fake.next).toBe(3);
+      expect(fake.invoices.find((i) => i.id === 11)).toMatchObject({ status: 'draft' });
+    });
+
+    test('a double tap on "Accept with this difference" arms it and issues nothing', async ({ page }) => {
+      const fake = newFake();
+      await open(page, fake);
+      await generateButton(page).click();
+      await expect(dialog(page)).toContainText('Invoice 1 / 3');
+      await page.getByRole('textbox', { name: 'Quantity, line 1' }).fill('2');
+      // The difference shows when the field is left, not while ze types.
+      await page.keyboard.press('Tab');
+      const accept = page.locator('[data-test="review-accept"]');
+      await expect(accept).toHaveText('Accept with this difference');
+      fake.requests.length = 0;
+      // At 1440 "Issue now" is narrower, and the second press lands on Later:
+      // it is not taken there either.
+      expect(await pressTwice(page, accept)).toBeLessThan(600);
+      await page.waitForTimeout(300);
+      await expect(accept).toHaveText('Issue now');
+      expect(writes(fake)).toEqual([]);
+      await expect(dialog(page)).toContainText('Invoice 1 / 3');
+      await pastDeaf(page);
+      await accept.click();
+      await expect(dialog(page)).toContainText('Invoice 2 / 3');
+      expect(writes(fake).filter((w) => w.endsWith('/issue'))).toEqual(['POST /invoices/10/issue']);
+    });
+  });
+}

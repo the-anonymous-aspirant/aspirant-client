@@ -121,6 +121,7 @@ for (const size of [{ label: '390', width: 390, height: 844 }, { label: '1440', 
       expect(retired(await said(page), [...EVERYWHERE, ...TRANSACTIONS]), 'three selected, Remove armed').toEqual([]);
       await page.keyboard.press('Escape');
 
+      await page.waitForTimeout(700); // a press within 600 ms of arming is not taken anywhere (system_3 #12313)
       await page.locator('[data-test="removed-show"]').click();
       const view = page.locator('[data-test="removed-view"]');
       await expect(view.getByRole('heading', { name: 'Removed transactions' })).toBeVisible();

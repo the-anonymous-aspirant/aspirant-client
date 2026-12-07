@@ -155,6 +155,10 @@ for (const [label, size] of [['1440', { width: 1440, height: 900 }], ['390', { w
       await link(page, 'TX-DRAFT').click();
       await expect(editor(page)).toHaveAttribute('data-status', 'draft');
       await page.locator('[data-test="draft-delete"]').click();
+      // Delete draft asks first (system_3 #12313).
+      await expect(page.locator('[data-test="draft-delete"]')).toHaveText('Delete this draft');
+      await page.waitForTimeout(700); // past the 600 ms an armed button waits (system_3 #12313)
+      await page.locator('[data-test="draft-delete"]').click();
       await expect(editor(page)).toHaveCount(0);
       await expect(link(page, 'TX-DRAFT')).toHaveCount(0);
       await expect(row(page, 'TX-DRAFT').locator('[data-test="row-generate"]')).toBeVisible();

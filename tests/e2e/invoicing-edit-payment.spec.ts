@@ -1,5 +1,6 @@
 import { test, expect, type Page, type Route } from '@playwright/test';
 import { seedTrustedSessionAs, dismissMobileSidebarIfPresent } from './helpers/mockBackend';
+import { pastDeaf, pressTwice } from './helpers/armedPress';
 import { openWaysIn } from './helpers/waysIn';
 
 /** Edit a payment in its hand-entry dialog (system_3 #10694, design §3.143
@@ -402,3 +403,25 @@ test('#12305 at 1440: a refusal stands above the armed Remove\'s line', async ({
   const l = await boxOf(line);
   expect(r.y + r.height).toBeLessThanOrEqual(l.y);
 });
+
+// system_3 #12313 (§3.173 Decision 6): a double tap, two real presses at one
+// point 120 ms apart, arms the button and does nothing more; it stays armed
+// with its line, and a press after 600 ms acts.
+for (const size of [{ width: 390, height: 844 }, { width: 1440, height: 900 }]) {
+  test(`#12313 at ${size.width}: a double tap on a payment's Remove arms it and removes nothing`, async ({ page }) => {
+    await page.setViewportSize(size);
+    const fake = newFake();
+    await open(page, fake);
+    const dialog = await openEdit(page, 'PP-draft');
+    const remove = dialog.locator('[data-test="edit-remove"]');
+    expect(await pressTwice(page, remove)).toBeLessThan(600);
+    await page.waitForTimeout(300);
+    expect(fake.requests.some((r) => r.path.endsWith('/remove'))).toBe(false);
+    await expect(remove).toHaveText('Remove this payment');
+    await expect(dialog.locator('[data-test="edit-remove-effect"]')).toHaveText('It is also taken off draft D-12.');
+    await pastDeaf(page);
+    await remove.click();
+    await expect(dialog).toBeHidden();
+    expect(fake.requests.filter((r) => r.method === 'POST').map((r) => r.path)).toEqual(['/invoicing/payments/3/remove']);
+  });
+}

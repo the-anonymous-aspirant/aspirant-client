@@ -663,6 +663,10 @@ test.describe('#8367 Invoices app — draft, issue, Storno', () => {
     await open(page, fake);
     await createFromTwo(page);
     await page.locator('[data-test="draft-delete"]').click();
+    // Delete draft asks first (system_3 #12313).
+    await expect(page.locator('[data-test="draft-delete"]')).toHaveText('Delete this draft');
+    await page.waitForTimeout(700); // past the 600 ms an armed button waits (system_3 #12313)
+    await page.locator('[data-test="draft-delete"]').click();
     await expect(page.locator('[data-test="invoice-editor"]')).toHaveCount(0);
     expect(fake.requests.some((r) => r.method === 'DELETE' && r.path === '/invoicing/invoices/100')).toBe(true);
 

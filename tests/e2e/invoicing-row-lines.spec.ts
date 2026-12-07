@@ -371,6 +371,10 @@ test.describe('#12301 a deleted draft leaves a line on the Invoices list', () =>
       await page.getByRole('option', { name: 'All months', exact: true }).click();
       await page.locator('[data-test="invoice-row"][data-invoice-id="12"]').click();
       await page.locator('[data-test="draft-delete"]').click();
+      // Delete draft asks first (system_3 #12313).
+      await expect(page.locator('[data-test="draft-delete"]')).toHaveText('Delete this draft');
+      await page.waitForTimeout(700); // past the 600 ms an armed button waits (system_3 #12313)
+      await page.locator('[data-test="draft-delete"]').click();
       await expect(page.locator('[data-test="invoice-editor"]')).toHaveCount(0);
       const line = page.locator('[data-test="invoice-line"][data-invoice-id="12"] [data-test="row-line"]');
       await expect(line).toHaveText('Draft deleted. Its payments can be invoiced again.');
@@ -388,6 +392,10 @@ test.describe('#12301 a deleted draft leaves a line on the Invoices list', () =>
     await page.getByRole('combobox', { name: 'Work done in' }).click();
     await page.getByRole('option', { name: 'All months', exact: true }).click();
     await page.locator('[data-test="invoice-row"][data-invoice-id="13"]').click();
+    await page.locator('[data-test="draft-delete"]').click();
+    // Delete draft asks first (system_3 #12313).
+    await expect(page.locator('[data-test="draft-delete"]')).toHaveText('Delete this draft');
+    await page.waitForTimeout(700); // past the 600 ms an armed button waits (system_3 #12313)
     await page.locator('[data-test="draft-delete"]').click();
     await expect(page.locator('[data-test="invoice-line"][data-invoice-id="13"] [data-test="row-line"]')).toHaveText('Draft deleted.');
   });
