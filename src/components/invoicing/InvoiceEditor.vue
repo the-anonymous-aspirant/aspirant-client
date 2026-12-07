@@ -214,7 +214,9 @@
           <p v-if="footerDifference" data-test="review-accept-difference">{{ footerDifference }}</p>
           <p v-if="acceptArmed" class="confirm__armed" role="status" data-test="issue-confirm">Press Issue now to issue it with this difference.</p>
         </div>
-        <div v-else-if="confirmingIssue" ref="confirm" class="confirm" role="alertdialog" aria-labelledby="issue-confirm-text" data-test="issue-confirm">
+        <!-- Announced when "Issue now" arms, and focus stays on the button
+             (§3.173 Decision 6, system_3 #12313 ruling 4). -->
+        <div v-else-if="confirmingIssue" ref="confirm" class="confirm" role="status" data-test="issue-confirm">
           <p id="issue-confirm-text">
             Issuing gives it number {{ nextNumber }} and today's date.
             <template v-if="difference">{{ difference }}</template>
@@ -274,25 +276,43 @@
         <p v-if="error" class="error review-footer__refusal refusal" role="alert" data-test="invoice-error">{{ error }}</p>
         <div class="review-actions" :class="{ 'review-actions--difference': footerDifference }" data-test="review-actions">
           <span class="review-actions__reject">
-            <AspButton variant="ghost" :disabled="busy || switching" data-test="review-reject" @click="reject">Reject</AspButton>
+            <AspButton variant="ghost" :disabled="busy || switching" data-test="review-reject" @click="reject($event)">Reject</AspButton>
           </span>
-          <AspButton variant="secondary" :disabled="busy || switching" data-test="review-later" @click="later">Later</AspButton>
+          <AspButton variant="secondary" :disabled="busy || switching" data-test="review-later" @click="later($event)">Later</AspButton>
           <AspButton class="review-actions__accept" :loading="busy || switching" data-test="review-accept" :data-armed="acceptArmed || undefined" @click="accept">{{ acceptLabel }}</AspButton>
         </div>
       </div>
       <ModalActions v-else-if="detail && isDraft" :refusal="error" refusal-test="invoice-error">
+        <!-- "Delete draft" arms like every destructive press (§3.173
+             Decision 6): "Delete this draft", with what is lost and what
+             stays, in the note's place (Decision 8). -->
         <template #destructive>
-          <AspButton ref="deleteButton" variant="destructive" :disabled="busy" data-test="draft-delete" @click="remove">Delete draft</AspButton>
+          <AspButton ref="deleteButton" variant="destructive" :disabled="busy" data-test="draft-delete" :data-armed="confirmingDelete || undefined" @click="remove">
+            {{ confirmingDelete ? 'Delete this draft' : 'Delete draft' }}
+          </AspButton>
+        </template>
+        <template v-if="confirmingDelete" #note>
+          <p class="draft-delete-effect" role="status" data-test="draft-delete-effect">The draft's lines and wording are lost. Its payments stay and can be invoiced again.</p>
         </template>
         <AspButton ref="saveButton" variant="secondary" :loading="busy && !confirmingIssue" data-test="draft-save" @click="save">Save draft</AspButton>
-        <!-- Not drawn for a draft that covers no payment (system_3 #12318). -->
-        <AspButton v-if="!confirmingIssue && detail.payments.length" :disabled="busy" data-test="draft-issue" @click="armIssue">Issue invoice…</AspButton>
-        <AspButton v-else-if="confirmingIssue" ref="issueButton" :loading="busy" data-test="issue-confirm-button" @click="issue">Issue now</AspButton>
+        <!-- Not drawn for a draft that covers no payment (system_3 #12318).
+             One button that arms: "Issue invoice…" becomes "Issue now" in
+             place, so focus stays on it (system_3 #12313 ruling 4). -->
+        <AspButton
+          v-if="confirmingIssue || detail.payments.length"
+          ref="issueButton"
+          :loading="busy && confirmingIssue"
+          :disabled="busy && !confirmingIssue"
+          :data-test="confirmingIssue ? 'issue-confirm-button' : 'draft-issue'"
+          @click="confirmingIssue ? issue($event) : armIssue($event)"
+        >
+          {{ confirmingIssue ? 'Issue now' : 'Issue invoice…' }}
+        </AspButton>
       </ModalActions>
       <ModalActions v-else-if="detail && invoice.status === 'issued'" :refusal="error" refusal-test="invoice-error">
         <template #destructive>
-          <AspButton v-if="!cancelling" variant="destructive" data-test="invoice-cancel" @click="cancelling = true">Cancel invoice (Storno)…</AspButton>
-          <AspButton v-else ref="cancelConfirmButton" variant="destructive" :loading="busy" data-test="invoice-cancel-confirm" @click="cancel">Cancel this invoice</AspButton>
+          <AspButton v-if="!cancelling" variant="destructive" data-test="invoice-cancel" @click="startCancel">Cancel invoice (Storno)…</AspButton>
+          <AspButton v-else ref="cancelConfirmButton" variant="destructive" :loading="busy" data-test="invoice-cancel-confirm" @click="cancel($event)">Cancel this invoice</AspButton>
         </template>
         <AspButton variant="secondary" :disabled="busy" data-test="editor-close" @click="onOpenChange(false)">Close</AspButton>
         <AspButton v-if="reviewing" :disabled="busy" data-test="review-next" @click="requestNext">Next</AspButton>
@@ -315,6 +335,7 @@
   import ModalActions from './ModalActions.vue';
   import UnsentAsk from './UnsentAsk.vue';
   import { unsentGuard } from './unsentGuard.js';
+  import { ArmedPress } from './armedPress.js';
   import { FIELD_HINTS } from './fieldHints.js';
   import { paymentParts, paymentSummary, shownReference } from './ledgerRows.js';
   import {
@@ -357,10 +378,6 @@
     const m = /filename="([^"]+)"/.exec((headers && headers['content-disposition']) || '');
     return m ? m[1] : '';
   };
-
-  // A press that begins sooner than this after Accept armed is the second
-  // half of a double tap, not a decision (system_3 #12313 ruling 1).
-  const ARM_SETTLE_MS = 600;
 
   // The VAT inside a gross at bp basis points, gross × bp / (10000 + bp)
   // rounded half away from zero, as aspirant-server's vatShareOfGross
@@ -415,6 +432,8 @@
         fieldErrors: { vat: '', cancelReason: '' },
         lineErrors: {},
         confirmingIssue: false,
+        // "Delete draft" armed (system_3 #12313 ruling 3).
+        confirmingDelete: false,
         cancelling: false,
         cancelReason: '',
         history: [],
@@ -430,10 +449,21 @@
         // form only when ze leaves a field, never while ze types (#12274
         // review point 5), so Accept does not change under the pointer.
         footerDifference: '',
-        // When Accept was armed by a press over a difference; 0 unarmed.
-        acceptArmedAt: 0,
+        // Accept armed by a press over a difference (#12274 ruling 7).
+        acceptArmed: false,
         narrow: typeof window !== 'undefined' && window.matchMedia('(max-width: 640px)').matches,
       };
+    },
+    created() {
+      // armedPress.js (system_3 #12313, §3.173 Decisions 6 and 7). Each
+      // armed button's piece sets its own flag back when it disarms.
+      this.issueArm = new ArmedPress(() => (this.confirmingIssue = false));
+      this.deleteArm = new ArmedPress(() => (this.confirmingDelete = false));
+      this.acceptArm = new ArmedPress(() => (this.acceptArmed = false));
+      // Waits only: the review's next draft, and "Cancel this invoice",
+      // each stand where the last press landed.
+      this.reviewWait = new ArmedPress();
+      this.cancelWait = new ArmedPress();
     },
     mounted() {
       this.narrowQuery = window.matchMedia('(max-width: 640px)');
@@ -443,6 +473,7 @@
       this.narrowQuery.addEventListener('change', this.onNarrowChange);
     },
     beforeUnmount() {
+      for (const arm of [this.issueArm, this.deleteArm, this.acceptArm, this.reviewWait, this.cancelWait]) arm.disarm();
       this.clearPreview();
       if (this.narrowQuery) this.narrowQuery.removeEventListener('change', this.onNarrowChange);
     },
@@ -614,9 +645,6 @@
       addressStep() {
         return this.reviewing ? 'Press Later to keep this draft, then add the address under Clients.' : 'Save the draft, then add it under Clients.';
       },
-      acceptArmed() {
-        return this.acceptArmedAt > 0;
-      },
       acceptLabel() {
         if (this.acceptArmed) return 'Issue now';
         return this.footerDifference ? 'Accept with this difference' : 'Accept';
@@ -645,7 +673,9 @@
         deep: true,
         handler(form) {
           this.error = '';
-          this.acceptArmedAt = 0;
+          this.acceptArmed = false;
+          this.confirmingIssue = false;
+          this.confirmingDelete = false;
           const lines = new Map(form.lines.map((l) => [l.key, l]));
           for (const [key, e] of Object.entries(this.lineErrors)) {
             const line = lines.get(Number(key)) || lines.get(key);
@@ -663,6 +693,7 @@
       // On a phone the confirmation sits below the fold while the button that
       // asked for it is in the footer.
       confirmingIssue(on) {
+        if (!on) this.issueArm.disarm();
         if (on) this.$nextTick(() => this.$refs.confirm && this.$refs.confirm.scrollIntoView({ block: 'nearest' }));
       },
       // Same problem, the cancel (Storno) side: "Cancel invoice (Storno)…"
@@ -670,7 +701,14 @@
       // History, which a wide screen scrolls past (operator ask, #9926-A5,
       // c61362). Scroll it into view and focus the textarea so the click
       // reads as having done something, for a mouse and a keyboard user alike.
+      confirmingDelete(on) {
+        if (!on) this.deleteArm.disarm();
+      },
+      acceptArmed(on) {
+        if (!on) this.acceptArm.disarm();
+      },
       cancelling(on) {
+        if (!on) this.cancelWait.disarm();
         if (on) {
           this.$nextTick(() => {
             if (this.$refs.cancelStep) this.$refs.cancelStep.scrollIntoView({ block: 'nearest' });
@@ -712,7 +750,8 @@
         this.fieldErrors = { vat: '', cancelReason: '' };
         this.lineErrors = {};
         this.confirmingIssue = false;
-        this.acceptArmedAt = 0;
+        this.confirmingDelete = false;
+        this.acceptArmed = false;
         this.cancelling = false;
         this.cancelReason = '';
         const id = this.invoiceId;
@@ -725,7 +764,13 @@
           if (id !== this.invoiceId) return;
           this.setDetail(detail);
           this.switching = false;
-          if (keep) this.$nextTick(() => this.holdFocus());
+          // The next draft's Accept, Reject and Later stand where the last
+          // press landed, so they wait (§3.173 Decision 6): Accept issues in
+          // one press, and a double tap must not issue two invoices.
+          if (keep) {
+            this.reviewWait.arm(null, { watch: false });
+            this.$nextTick(() => this.holdFocus());
+          }
         } catch (err) {
           if (id !== this.invoiceId) return;
           this.detail = null;
@@ -762,7 +807,7 @@
         const now = this.difference;
         if (now !== this.footerDifference) {
           this.footerDifference = now;
-          this.acceptArmedAt = 0;
+          this.acceptArmed = false;
         }
       },
       // A press over a draft that misses something it needs sends nothing and
@@ -809,9 +854,16 @@
           throw new Error(issueRefusalText(err));
         }
       },
-      armIssue() {
+      armIssue(event) {
         if (this.focusNeeded()) return;
         this.confirmingIssue = true;
+        this.issueArm.arm(event, { button: () => this.$refs.issueButton });
+      },
+      // "Cancel invoice (Storno)…" opens the step; "Cancel this invoice"
+      // then stands where that press landed, so it waits.
+      startCancel() {
+        this.cancelling = true;
+        this.cancelWait.arm(null, { watch: false });
       },
       // What Save or Cancel would send that the server does not hold,
       // normalised: a field typed and put back is equal again. A draft's
@@ -1019,8 +1071,10 @@
           this.close(false);
         }, 'saveButton');
       },
-      issue() {
+      issue(event) {
+        if (!this.issueArm.answers(event)) return;
         if (this.focusNeeded()) return;
+        this.issueArm.disarm();
         return this.run(async () => {
           // Save first so the server issues exactly what is on screen.
           this.setDetail(await this.saveDraft(this.invoice.id));
@@ -1028,12 +1082,23 @@
           this.confirmingIssue = false;
         }, 'issueButton');
       },
-      remove() {
+      remove(event) {
+        if (!this.confirmingDelete) {
+          this.confirmingDelete = true;
+          this.deleteArm.arm(event, { button: () => this.$refs.deleteButton });
+          return;
+        }
+        if (!this.deleteArm.answers(event)) return;
+        this.deleteArm.disarm();
+        // Ze has just confirmed the loss, so no "Close without saving?"
+        // follows: close(false) leaves without asking. A refusal disarms.
         return this.run(async () => {
           await deleteDraft(this.invoice.id);
           this.$emit('deleted', { id: this.invoice.id, payments: this.detail.payments.length });
           this.close(false);
-        }, 'deleteButton');
+        }, 'deleteButton').then(() => {
+          this.confirmingDelete = false;
+        });
       },
       // A button that is disabled while its action runs loses focus to the
       // page (the browser's focus fixup), and the dialog then no longer hears
@@ -1048,6 +1113,7 @@
       // screen, then tells the page, which opens the next draft. A refusal
       // (run shows it) leaves this draft open to be fixed.
       accept(event) {
+        if (!this.reviewWait.answers(event)) return;
         if (this.focusNeeded()) return;
         // With a difference showing, Accept takes two presses (ruling 7):
         // the first arms it, and a second that comes as part of a double tap
@@ -1055,14 +1121,14 @@
         // which a frozen test clock would stop.
         this.settleFooter();
         if (this.footerDifference) {
-          const at = (event && event.timeStamp) || performance.now();
-          if (!this.acceptArmedAt) {
-            this.acceptArmedAt = at;
+          if (!this.acceptArmed) {
+            this.acceptArmed = true;
+            this.acceptArm.arm(event);
             return;
           }
-          if (at - this.acceptArmedAt < ARM_SETTLE_MS) return;
+          if (!this.acceptArm.answers(event)) return;
         }
-        this.acceptArmedAt = 0;
+        this.acceptArmed = false;
         return this.run(async () => {
           const id = this.invoice.id;
           await this.saveDraft(id);
@@ -1073,21 +1139,24 @@
           this.$emit('reviewed', 'accepted');
         });
       },
-      reject() {
+      reject(event) {
+        if (!this.reviewWait.answers(event)) return;
         return this.run(async () => {
           await deleteDraft(this.invoice.id);
           this.takeUnsentBaseline();
           this.$emit('reviewed', 'rejected');
         });
       },
-      later() {
+      later(event) {
+        if (!this.reviewWait.answers(event)) return;
         return this.run(async () => {
           await this.saveDraft(this.invoice.id);
           this.takeUnsentBaseline();
           this.$emit('reviewed', 'later');
         });
       },
-      cancel() {
+      cancel(event) {
+        if (!this.cancelWait.answers(event)) return;
         if (!this.cancelReason.trim()) {
           this.refuse(refusalAt({ field: 'cancelReason', text: 'Give a reason for the cancellation.' }));
           return;
@@ -1414,6 +1483,14 @@
 
   .confirm p {
     margin: 0;
+  }
+
+  /* The armed "Delete this draft"'s line: the footer's muted hint, as the
+     dialogs' armed Remove (#12305, §3.173 Decision 8). */
+  .draft-delete-effect {
+    margin: 0;
+    font-size: var(--text-sm);
+    color: var(--text-muted);
   }
 
   /* Issued facts: three symmetric rows of two on a phone, three columns

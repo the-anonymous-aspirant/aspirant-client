@@ -194,7 +194,11 @@ async function addTyped(page: Page, dialog: Locator, text: string) {
 async function cancel(page: Page, dialog: Locator) {
   await dialog.locator('[data-test="expense-cancel"]').click();
   const discard = dialog.locator('[data-test="unsent-discard"]');
-  if (await discard.isVisible()) await discard.click();
+  if (await discard.isVisible()) {
+    // "Discard changes" waits 600 ms from when it shows (system_3 #12313).
+    await page.waitForTimeout(700);
+    await discard.click();
+  }
   await expect(dialog).toBeHidden();
 }
 

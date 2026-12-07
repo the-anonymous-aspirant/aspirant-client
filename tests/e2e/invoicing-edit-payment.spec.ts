@@ -239,6 +239,7 @@ test.describe('#10694 Edit a payment', () => {
     await expect(remove).toHaveText('Remove this payment');
     await expect(dialog.locator('[data-test="edit-remove-effect"]')).toHaveText('It is also taken off draft D-12.');
     expect(fake.requests.some((r) => r.path.endsWith('/remove'))).toBe(false);
+    await page.waitForTimeout(700); // past the 600 ms an armed button waits (system_3 #12313)
     await remove.click();
     await expect(dialog).toBeHidden();
     expect(fake.requests.filter((r) => r.method === 'POST').map((r) => r.path)).toEqual(['/invoicing/payments/3/remove']);
@@ -295,6 +296,7 @@ test.describe('#10694 Edit a payment', () => {
     await open(page, fake);
     const dialog = await openEdit(page, 'M-hand');
     await dialog.locator('[data-test="edit-remove"]').click();
+    await page.waitForTimeout(700); // past the 600 ms an armed button waits (system_3 #12313)
     await dialog.locator('[data-test="edit-remove"]').click();
     // A payment the page showed as free is on an invoice: the page is stale
     // (system_3 #12300, c77188 group 7).
@@ -388,6 +390,7 @@ test('#12305 at 1440: a refusal stands above the armed Remove\'s line', async ({
   const dialog = await openEdit(page, 'PP-draft');
   const remove = dialog.locator('[data-test="edit-remove"]');
   await remove.click();
+  await page.waitForTimeout(700); // past the 600 ms an armed button waits (system_3 #12313)
   await remove.click();
   const refusal = dialog.locator('[data-test="manual-error"]');
   await expect(refusal).toBeVisible();

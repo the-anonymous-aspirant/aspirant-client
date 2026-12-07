@@ -148,6 +148,7 @@ async function removeInDialog(page: Page, txn: string) {
   const dialog = await openEdit(page, txn);
   const remove = dialog.locator('[data-test="edit-remove"]');
   await remove.click();
+  await page.waitForTimeout(700); // past the 600 ms an armed button waits (system_3 #12313)
   await remove.click();
   await expect(dialog).toBeHidden();
 }
@@ -237,6 +238,7 @@ test.describe('#12301 a removed transaction leaves a line where it stood', () =>
       for (const txn of ['M-1', 'M-2', 'M-E1']) await rowOf(page, txn).locator('[data-test="payment-select"]').getByRole('checkbox').check();
       const remove = page.locator('[data-test="bulk-remove"]');
       await remove.click();
+      await page.waitForTimeout(700); // past the 600 ms an armed button waits (system_3 #12313)
       await remove.click();
       await expect(page.locator('[data-test="payment-line"]')).toHaveCount(3);
       await expect(lineFor(page, 'p1').locator('[data-test="row-line-text"]')).toHaveText('Removed: Galerie Nord, €350.00');
@@ -256,6 +258,7 @@ test.describe('#12301 a removed transaction leaves a line where it stood', () =>
     await rowOf(page, 'M-E1').locator('[data-test="payment-select"]').getByRole('checkbox').check();
     const remove = page.locator('[data-test="bulk-remove"]');
     await remove.click();
+    await page.waitForTimeout(700); // past the 600 ms an armed button waits (system_3 #12313)
     await remove.click();
     const text = lineFor(page, 'e101').locator('[data-test="row-line-text"]');
     await expect(text).toHaveText('Removed: Farbenhaus Großhandel für Wandfarben, Lacke und Malerbedarf, -€45.99');
@@ -322,6 +325,7 @@ test.describe('#12301 a removed transaction leaves a line where it stood', () =>
     // Below 640px the actions are in the bar pinned to the bottom, outside
     // the view (#12289 ruling 1).
     await page.locator('[data-test="removed-purge"]').click();
+    await page.waitForTimeout(700); // past the 600 ms an armed button waits (system_3 #12313)
     await page.locator('[data-test="removed-purge"]').click();
     const line = view.locator('[data-test="removed-line"] [data-test="row-line"]');
     await expect(line).toHaveText('Deleted from your book; the change is kept in its history.');

@@ -129,6 +129,7 @@ test.describe('#11669 the client editor asks before an exit throws away an edit'
     await openEdit(page);
     await notes.fill('Pays late');
     await page.keyboard.press('Escape');
+    await page.waitForTimeout(700); // "Discard changes" waits 600 ms from when it shows (system_3 #12313).
     await page.locator('[data-test="unsent-discard"]').click();
     await expect(editor(page)).toHaveCount(0);
     expect(writes(fake)).toEqual([]);
@@ -195,6 +196,7 @@ test.describe('#11669 the issuer profile asks, its staged logo included', () => 
     await dialog(page).getByLabel('Email').fill('atelier@example.test');
     await page.keyboard.press('Escape');
     await expect(ask(page)).toBeVisible();
+    await page.waitForTimeout(700); // "Discard changes" waits 600 ms from when it shows (system_3 #12313).
     await page.locator('[data-test="unsent-discard"]').click();
     await expect(dialog(page)).toHaveCount(0);
     expect(writes(fake)).toEqual([]);
@@ -243,6 +245,7 @@ test.describe('#11669 Save as preset asks when a name is typed', () => {
     await name.focus();
     await page.keyboard.press('Escape');
     await expect(ask(page)).toBeVisible();
+    await page.waitForTimeout(700); // "Discard changes" waits 600 ms from when it shows (system_3 #12313).
     await page.locator('[data-test="unsent-discard"]').click();
     await expect(dialog(page)).toHaveCount(0);
     expect(writes(fake).filter((w) => w.path === '/invoicing/book/presets')).toEqual([]);

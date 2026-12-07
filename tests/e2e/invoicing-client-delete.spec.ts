@@ -108,10 +108,6 @@ for (const size of [{ width: 1440, height: 900 }, { width: 390, height: 844 }]) 
     await expect(deleteButton(page)).toHaveText('Delete client');
     await expect(effect(page)).toHaveCount(0);
 
-    // A fixed clock from here, as invoicing-manual's twin spec does: the
-    // second press stays too soon until the test moves it, however slow the
-    // box. Set once the dialog is open (a frozen clock stops AspModal's open).
-    await page.clock.setFixedTime(new Date('2026-08-10T10:00:00Z'));
     // The first press arms and deletes nothing.
     await deleteButton(page).click();
     await expect(deleteButton(page)).toHaveText('Delete Mara Esempio');
@@ -123,7 +119,7 @@ for (const size of [{ width: 1440, height: 900 }, { width: 390, height: 844 }]) 
     await expect(form(page)).toBeVisible();
 
     const readsBefore = clientReads(fake);
-    await page.clock.setFixedTime(new Date('2026-08-10T10:00:00.700Z'));
+    await page.waitForTimeout(700); // past the 600 ms (system_3 #12313)
     await deleteButton(page).click();
     await expect(form(page)).toBeHidden();
     expect(deletes(fake).map((r) => r.path)).toEqual(['/invoicing/clients/1']);

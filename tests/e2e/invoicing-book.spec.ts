@@ -386,6 +386,7 @@ test.describe('#10729 a Book row opens its edit dialog', () => {
     await remove.click();
     await expect(remove).toHaveText('Remove this expense');
     expect(fake.requests.some((r) => r.method === 'POST' && r.path.endsWith('/remove'))).toBe(false);
+    await page.waitForTimeout(700); // past the 600 ms an armed button waits (system_3 #12313)
     await remove.click();
     await expect(dialog).toBeHidden();
     await expect(page.locator('[data-test="book-empty"]')).toBeVisible();
@@ -986,6 +987,7 @@ test.describe('#11635 the Book exports one month or the whole book', () => {
     const dialog = await openRowEdit(page, 'out');
     const remove = dialog.locator('[data-test="edit-remove"]');
     await remove.click();
+    await page.waitForTimeout(700); // past the 600 ms an armed button waits (system_3 #12313)
     await remove.click();
     await expect(dialog).toBeHidden();
     await expect(page.locator('[data-test="book-row"]:visible')).toHaveCount(1);

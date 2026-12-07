@@ -211,6 +211,7 @@ test.describe('#10818 the invoice list folds by month', () => {
     await group(page, 'drafts').locator('[data-test="invoice-row"]').first().click();
     await expect(page.locator('[data-test="invoice-editor"][data-status="draft"]')).toBeVisible();
     await page.locator('[data-test="draft-issue"]').click();
+    await page.waitForTimeout(700); // past the 600 ms an armed button waits (system_3 #12313)
     await page.locator('[data-test="issue-confirm-button"]').click();
     await expect(page.locator('[data-test="invoice-number"]')).toHaveText('2026-008');
     await page.getByRole('button', { name: 'Close', exact: true }).click();
@@ -233,6 +234,7 @@ test.describe('#10818 the invoice list folds by month', () => {
     // Issuing a draft reloads the list; the issued one lands in September.
     await group(page, 'drafts').locator('[data-test="invoice-row"]').first().click();
     await page.locator('[data-test="draft-issue"]').click();
+    await page.waitForTimeout(700); // past the 600 ms an armed button waits (system_3 #12313)
     await page.locator('[data-test="issue-confirm-button"]').click();
     await expect(page.locator('[data-test="invoice-number"]')).toHaveText('2026-008');
     await page.getByRole('button', { name: 'Close', exact: true }).click();

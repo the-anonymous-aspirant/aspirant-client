@@ -157,6 +157,7 @@ test.describe('#10627 Invoices app: Transactions, its lead and four ways in', ()
     // (system_3 #11668); "Discard changes" closes.
     await expense.getByRole('button', { name: 'Cancel', exact: true }).click();
     await expect(expense.locator('[data-test="unsent-ask-line"]')).toBeVisible();
+    await page.waitForTimeout(700); // "Discard changes" waits 600 ms from when it shows (system_3 #12313).
     await expense.locator('[data-test="unsent-discard"]').click();
     await expect(expense).toBeHidden();
 
@@ -707,6 +708,7 @@ test.describe('#10631 Transactions: selection actions for both directions', () =
     await select(page, 'M-p3').uncheck();
     await bulkRemove(page).click();
     await expect(bulkRemove(page)).toHaveText('Remove 2 transactions');
+    await page.waitForTimeout(700); // past the 600 ms an armed button waits (system_3 #12313)
     await bulkRemove(page).click();
 
     await expect.poll(() => sent(fake, 'POST', /\/remove$/).length).toBe(2);
@@ -731,6 +733,7 @@ test.describe('#10631 Transactions: selection actions for both directions', () =
     await expect(bulkRemove(page)).toHaveText('Remove (6)');
     await bulkRemove(page).click();
     await expect(bulkRemove(page)).toHaveText('Remove 6 transactions');
+    await page.waitForTimeout(700); // past the 600 ms an armed button waits (system_3 #12313)
     await bulkRemove(page).click();
 
     await expect.poll(() => sent(fake, 'POST', /\/remove$/).length).toBe(2);
@@ -749,6 +752,7 @@ test.describe('#10631 Transactions: selection actions for both directions', () =
     await select(page, 'PP-P2').check();
     await select(page, 'N26-E1').check();
     await bulkRemove(page).click();
+    await page.waitForTimeout(700); // past the 600 ms an armed button waits (system_3 #12313)
     await bulkRemove(page).click();
 
     await expect(page.locator('[data-test="bulk-error"]')).toHaveText(
@@ -792,6 +796,7 @@ test.describe('#10631 Transactions: selection actions for both directions', () =
     await select(page, 'N26-E5').check();
     await expect(select(page, 'PP-P5')).not.toBeChecked();
     await bulkRemove(page).click();
+    await page.waitForTimeout(700); // past the 600 ms an armed button waits (system_3 #12313)
     await bulkRemove(page).click();
     await expect.poll(() => sent(fake, 'POST', /\/remove$/).length).toBe(1);
     const [removal] = sent(fake, 'POST', /\/remove$/);

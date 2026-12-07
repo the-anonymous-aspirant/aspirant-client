@@ -505,10 +505,6 @@ test.describe('#12295 the same payment typed twice', () => {
     const fake = newFake({ payments: [twin], twin });
     await open(page, fake);
     await typeLena(page);
-    // A fixed clock from here: the second press stays too soon until the test
-    // moves it. It is set only once the dialog is open, because a frozen clock
-    // stops AspModal's open from finishing.
-    await page.clock.setFixedTime(new Date('2026-08-10T10:00:00Z'));
     const save = page.locator('[data-test="manual-save"]');
     await expect(save).toHaveText('Save payment');
     await save.click();
@@ -529,8 +525,9 @@ test.describe('#12295 the same payment typed twice', () => {
     expect(posts(fake)).toHaveLength(1);
     await expect(page.locator('[data-test="manual-form"]')).toBeVisible();
 
-    // A moment later the press saves, with the confirmation.
-    await page.clock.setFixedTime(new Date('2026-08-10T10:00:00.700Z'));
+    // A moment later (600 ms on the press's own clock, system_3 #12313) the
+    // press saves, with the confirmation.
+    await page.waitForTimeout(700);
     await save.click();
     await expect(page.locator('[data-test="manual-form"]')).toHaveCount(0);
     expect(posts(fake)).toHaveLength(2);
@@ -546,14 +543,13 @@ test.describe('#12295 the same payment typed twice', () => {
     const fake = newFake({ payments: [twin], twin });
     await open(page, fake);
     await typeLena(page);
-    await page.clock.setFixedTime(new Date('2026-08-10T10:00:00Z'));
     const save = page.locator('[data-test="manual-save"]');
     await save.click();
     await expect(save).toHaveText('Save as a second payment');
 
     await page.route(/\/api\/invoicing\/payments\/manual$/, (route) =>
       json(route, 500, { error: { code: 'internal', message: 'The payment could not be saved. Try again.' } }));
-    await page.clock.setFixedTime(new Date('2026-08-10T10:00:00.700Z'));
+    await page.waitForTimeout(700);
     await save.click();
 
     const refusal = page.locator('[data-test="manual-error"]');
@@ -611,6 +607,7 @@ test.describe('#12295 the same payment typed twice', () => {
     await expect(page.getByRole('dialog', { name: 'Edit payment' })).toHaveCount(0);
     // Asked again, and discarded: that payment opens.
     await page.locator('[data-test="manual-twin-open"]').click();
+    await page.waitForTimeout(700); // "Discard changes" waits 600 ms from when it shows (system_3 #12313).
     await page.locator('[data-test="unsent-discard"]').click();
     await expect(page.getByRole('dialog', { name: 'Enter payment by hand' })).toHaveCount(0);
     const edit = page.getByRole('dialog', { name: 'Edit payment' });

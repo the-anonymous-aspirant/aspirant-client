@@ -168,6 +168,7 @@ test.describe('#11668 the expense form asks before an exit throws away what was 
     await expect(dialog(page).locator('[data-test="expense-save"]')).toBeVisible();
     await page.keyboard.press('Escape');
     await expect(ask(page)).toBeVisible();
+    await page.waitForTimeout(700); // "Discard changes" waits 600 ms from when it shows (system_3 #12313).
     await page.locator('[data-test="unsent-discard"]').click();
     await expect(dialog(page)).toHaveCount(0);
     // Reopened, the form is blank.
@@ -195,6 +196,7 @@ test.describe('#11668 the expense form asks before an exit throws away what was 
     await dialog(page).locator('[data-test="expense-payee"]').fill('Copyshop Neu');
     await page.keyboard.press('Escape');
     await expect(ask(page)).toBeVisible();
+    await page.waitForTimeout(700); // "Discard changes" waits 600 ms from when it shows (system_3 #12313).
     await page.locator('[data-test="unsent-discard"]').click();
     await expect(dialog(page)).toHaveCount(0);
     expect(writes(fake)).toEqual([]);
@@ -253,6 +255,7 @@ test.describe('#11668 the expense form asks before an exit throws away what was 
     await page.goBack();
     await expect(dialog(page)).toBeVisible();
     expect(page.url()).toBe(url);
+    await page.waitForTimeout(700); // "Discard changes" waits 600 ms from when it shows (system_3 #12313).
     await page.locator('[data-test="unsent-discard"]').click();
     await expect(dialog(page)).toHaveCount(0);
     expect(page.url()).toBe(url);
@@ -310,6 +313,7 @@ test.describe('#11668 the payment form asks before an exit throws away what was 
       await dialog(page).locator('[data-test="manual-form"] input[type="date"]').first().fill('2026-11-02');
       await exit(page);
       await expect(ask(page)).toBeVisible();
+      await page.waitForTimeout(700); // "Discard changes" waits 600 ms from when it shows (system_3 #12313).
       await page.locator('[data-test="unsent-discard"]').click();
       await expect(dialog(page)).toHaveCount(0);
       expect(writes(fake)).toEqual([]);
@@ -339,6 +343,7 @@ test.describe('#11685 Keep editing keeps focus inside the dialog', () => {
       await expect(dialog(page).locator(cancel)).toBeFocused();
       await page.keyboard.press('Escape');
       await expect(ask(page)).toBeVisible();
+      await page.waitForTimeout(700); // "Discard changes" waits 600 ms from when it shows (system_3 #12313).
       await page.locator('[data-test="unsent-discard"]').click();
       await expect(dialog(page)).toHaveCount(0);
       expect(writes(fake)).toEqual([]);

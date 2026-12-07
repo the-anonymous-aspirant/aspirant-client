@@ -286,6 +286,7 @@ test.describe('#10603 Invoices: a receipt on a work expense', () => {
     await removeBtn.click();
     await expect(removeBtn).toHaveText('Remove this receipt');
     await expect(page.locator('[data-test="receipt-preview-image"]')).toBeVisible(); // not yet removed
+    await page.waitForTimeout(700); // past the 600 ms an armed button waits (system_3 #12313)
     await removeBtn.click();
     await expect(page.locator('[data-test="receipt-none"]')).toHaveText('No receipt attached.');
     expect(fake.receipts.has(101)).toBe(false);
@@ -587,6 +588,7 @@ test.describe('#11791 an expense says whether its receipt is attached', () => {
     await openReceiptFor(page);
     const removeBtn = page.locator('[data-test="receipt-remove"]');
     await removeBtn.click();
+    await page.waitForTimeout(700); // past the 600 ms an armed button waits (system_3 #12313)
     await removeBtn.click();
     await expect(page.locator('[data-test="receipt-none"]')).toHaveText('No receipt attached.');
     await page.keyboard.press('Escape');
@@ -619,6 +621,7 @@ test.describe('#11791 an expense says whether its receipt is attached', () => {
     await openReceiptFor(page);
     const removeBtn = page.locator('[data-test="receipt-remove"]');
     await removeBtn.click();
+    await page.waitForTimeout(700); // past the 600 ms an armed button waits (system_3 #12313)
     await removeBtn.click();
     // No sentence of its own: the fallback (system_3 #12300 review point 3).
     await expect(page.locator('[data-test="receipt-error"]')).toHaveText('This could not be saved.');

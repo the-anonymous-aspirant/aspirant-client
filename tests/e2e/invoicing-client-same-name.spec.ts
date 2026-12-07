@@ -198,6 +198,7 @@ test.describe('#12264 a second client of one name is asked about', () => {
     await page.locator('[data-test="unsent-keep"]').click();
     await expect(form(page)).toContainText(ASKED);
     await openDoor(page).click();
+    await page.waitForTimeout(700); // "Discard changes" waits 600 ms from when it shows (system_3 #12313).
     await page.locator('[data-test="unsent-discard"]').click();
     await expect(page.getByRole('dialog', { name: 'Edit client' })).toBeVisible();
     await expect(nameInput(page)).toHaveValue('Mara Esempio');
@@ -215,6 +216,7 @@ test.describe('#12264 a second client of one name is asked about', () => {
     await expect(form(page)).toContainText(ASKED);
     await expect(save(page)).toHaveText('Save as a second mara esempio');
     await page.locator('[data-test="client-cancel"]').click();
+    await page.waitForTimeout(700); // "Discard changes" waits 600 ms from when it shows (system_3 #12313).
     await page.locator('[data-test="unsent-discard"]').click();
     await expect(form(page)).toBeHidden();
 

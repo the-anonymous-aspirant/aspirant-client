@@ -119,6 +119,7 @@ test.describe('#9987 Clients — notes', () => {
     // An edit is unsent, so Cancel asks first (system_3 #11669); Discard
     // changes closes without a write.
     await page.getByRole('button', { name: 'Cancel', exact: true }).click();
+    await page.waitForTimeout(700); // "Discard changes" waits 600 ms from when it shows (system_3 #12313).
     await page.locator('[data-test="unsent-discard"]').click();
     await expect(form(page)).toBeHidden();
     expect(fake.requests.some((r) => r.method === 'PUT')).toBe(false);

@@ -144,6 +144,7 @@ test.describe('#10633 Removed rows on Transactions', () => {
     await expect(page.locator('[data-test="removed-purge-note"]')).toHaveText('Deleted from your book; the change is kept in its history.');
     await expect(view).not.toContainText(/erase|no trace|gone forever/i);
     expect(posts(fake)).toEqual([]);
+    await page.waitForTimeout(700); // past the 600 ms an armed button waits (system_3 #12313)
     await purge.click();
     await expect.poll(() => posts(fake)).toEqual([
       { path: '/invoicing/payments/purge', body: { ids: [2] } },
@@ -309,6 +310,7 @@ test.describe('#12289 the removed view works like the list it came from', () => 
     await page.locator('[data-test="removed-select-all"]').getByRole('checkbox').check();
     const purge = page.locator('[data-test="removed-purge"]');
     await purge.click();
+    await page.waitForTimeout(700); // past the 600 ms an armed button waits (system_3 #12313)
     await purge.click();
     await expect(page.locator('[data-test="removed-error"]')).toHaveText(`1 payment deleted for good; 2 expenses kept: ${STALE}`);
   });

@@ -42,16 +42,17 @@
                (amendment 4; the live bar's failure line does the same). -->
           <template v-if="narrow">
             <p v-if="line" class="removed__error refusal" role="alert" data-test="removed-error">{{ line }}</p>
-            <p v-if="armed" class="removed__hint" data-test="removed-purge-note">Deleted from your book; the change is kept in its history.</p>
+            <p v-if="armed" class="removed__hint" role="status" data-test="removed-purge-note">Deleted from your book; the change is kept in its history.</p>
           </template>
           <p v-else-if="!selected.length" class="removed__caption" data-test="removed-caption">Select a transaction to restore it or delete it for good.</p>
           <div class="removed__buttons">
             <AspButton variant="secondary" :disabled="!selected.length || !!busy" :loading="busy === 'restore'" data-test="removed-restore" @click="restore">
               Restore{{ selected.length ? ` ${selected.length}` : '' }}
             </AspButton>
-            <!-- Arms first (§3.143 Decision 6). The audit history keeps the
-                 transaction, so the copy never promises erasure (security
-                 c66065). -->
+            <!-- Arms first (§3.143 Decision 6), and the second press waits
+                 600 ms (armedPress.js, system_3 #12313). The audit history
+                 keeps the transaction, so the copy never promises erasure
+                 (security c66065). -->
             <AspButton
               :variant="armed ? 'destructive' : 'ghost'"
               :disabled="!selected.length || (!!busy && busy !== 'purge')"
@@ -66,7 +67,7 @@
       </Teleport>
     </div>
     <template v-if="!narrow">
-      <p v-if="armed" class="removed__hint" data-test="removed-purge-note">Deleted from your book; the change is kept in its history.</p>
+      <p v-if="armed" class="removed__hint" role="status" data-test="removed-purge-note">Deleted from your book; the change is kept in its history.</p>
       <p v-if="line" class="removed__error refusal" role="alert" data-test="removed-error">{{ line }}</p>
     </template>
 
@@ -155,6 +156,7 @@
   import { rowName, transactionRows } from './ledgerRows.js';
   import { refusalOf } from './refusals.js';
   import RowLine from './RowLine.vue';
+  import { ArmedPress } from './armedPress.js';
   import { DELETED_FOR_GOOD, isLine, lineRow, restoredText, withLines } from './rowLines.js';
 
   const plural = (n, word) => `${n} ${word}${n === 1 ? '' : 's'}`;
@@ -233,7 +235,13 @@
         return !this.realRows.length && !this.line && !this.lines.length;
       },
     },
+    created() {
+      this.purgeArm = new ArmedPress(() => (this.armed = false));
+    },
     watch: {
+      armed(on) {
+        if (!on) this.purgeArm.disarm();
+      },
       // A row that left the view (restored, deleted, refetched) leaves the selection.
       realRows(rows) {
         const keys = new Set(rows.map((r) => r.key));
@@ -255,6 +263,7 @@
       },
     },
     beforeUnmount() {
+      this.purgeArm.disarm();
       this.watchBar(false);
     },
     methods: {
@@ -328,11 +337,14 @@
       restore() {
         return this.act('restore');
       },
-      purge() {
+      purge(event) {
         if (!this.armed) {
           this.armed = true;
+          this.purgeArm.arm(event);
           return;
         }
+        if (!this.purgeArm.answers(event)) return;
+        this.purgeArm.disarm();
         return this.act('purge');
       },
       // Keeps `barHeight` equal to the bar's rendered height while it shows,

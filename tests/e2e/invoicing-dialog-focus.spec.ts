@@ -384,6 +384,7 @@ for (const width of [390, 1440]) {
       const remove = page.locator('[data-test="receipt-remove"]');
       await remove.click();
       await expect(remove).toHaveText('Remove this receipt');
+      await page.waitForTimeout(700); // past the 600 ms an armed button waits (system_3 #12313)
       await remove.click();
       await expect(page.locator('[data-test="receipt-none"]')).toBeVisible();
       await expect.poll(() => focusOf(page)).toBe('data-test:receipt-attach');

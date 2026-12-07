@@ -251,6 +251,7 @@ test.describe('#10695 Edit an expense, and name who was paid', () => {
     await remove.click();
     await expect(remove).toHaveText('Remove this expense');
     expect(writes(fake, 'POST')).toEqual([]);
+    await page.waitForTimeout(700); // past the 600 ms an armed button waits (system_3 #12313)
     await remove.click();
     await expect(dialog).toBeHidden();
     expect(writes(fake, 'POST')).toEqual([{ path: '/invoicing/expenses/22/remove', body: null }]);
@@ -403,9 +404,6 @@ test.describe('#12295 the same expense typed twice', () => {
     fake.twin = fake.expenses[0];
     await open(page, fake);
     const dialog = await typeExpense(page, '2026-10-20', '12,50', 'Copyshop Esempio');
-    // Frozen only once the dialog is open: a frozen clock stops AspModal's open
-    // from finishing.
-    await page.clock.setFixedTime(new Date('2026-11-20T10:00:00Z'));
     const save = dialog.locator('[data-test="expense-save"]');
     await save.click();
     await expect(dialog.locator('[data-test="expense-twin-line"]')).toHaveText('An expense of €12.50 paid to Copyshop Esempio on that day is already in your book.');
@@ -423,7 +421,7 @@ test.describe('#12295 the same expense typed twice', () => {
     await dialog.locator('[data-test="expense-payee"]').fill('Copyshop Esempio');
     await save.click();
     await expect(save).toHaveText('Save as a second expense');
-    await page.clock.setFixedTime(new Date('2026-11-20T10:00:01Z'));
+    await page.waitForTimeout(700); // past the 600 ms (system_3 #12313)
     await save.click();
     await expect(dialog).toBeHidden();
     const sent = writes(fake, 'POST');
@@ -441,6 +439,7 @@ test.describe('#12295 the same expense typed twice', () => {
     await expect(dialog.locator('[data-test="expense-twin-line"]')).toHaveText('An expense of €42.00 paid to Bahn Beispiel on that day is already in your book.');
     await dialog.locator('[data-test="expense-twin-open"]').click();
     await expect(page.locator('[data-test="unsent-ask"]')).toBeVisible();
+    await page.waitForTimeout(700); // "Discard changes" waits 600 ms from when it shows (system_3 #12313).
     await page.locator('[data-test="unsent-discard"]').click();
     await expect(dialog).toBeHidden();
     const edit = page.getByRole('dialog', { name: 'Edit expense' });

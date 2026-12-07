@@ -531,12 +531,14 @@ test.describe('#11505 generate, then review one at a time', () => {
     await expect(page.locator('[data-test="review-accept-note"]')).toContainText('2026-003');
 
     fake.requests.length = 0;
+    await page.waitForTimeout(700); // past the 600 ms an armed button waits (system_3 #12313)
     await page.locator('[data-test="review-reject"]').click();
     await expect(dialog(page)).toContainText('Invoice 3 / 3');
     expect(writes(fake)).toEqual(['DELETE /invoices/11']);
     expect(fake.invoices.some((i) => i.id === 11)).toBe(false);
 
     fake.requests.length = 0;
+    await page.waitForTimeout(700); // past the 600 ms an armed button waits (system_3 #12313)
     await page.locator('[data-test="review-later"]').click();
     await expect(dialog(page)).toBeHidden();
     expect(writes(fake)).toEqual(['PUT /invoices/12']);
@@ -601,6 +603,7 @@ test.describe('#11505 generate, then review one at a time', () => {
     await expect(dialog(page)).toContainText('Invoice 1 / 3');
     await expect(description(page)).toHaveValue('Work 1');
     expect(fake.invoices.filter((i) => i.status === 'draft').map((i) => i.id)).toEqual([11, 12, 13]);
+    await page.waitForTimeout(700); // past the 600 ms an armed button waits (system_3 #12313)
     await page.locator('[data-test="review-later"]').click();
     await expect(dialog(page)).toContainText('Invoice 2 / 3');
     await expect(description(page)).toHaveValue('Work 2');
@@ -621,6 +624,7 @@ test.describe('#11505 generate, then review one at a time', () => {
     expect(fake.invoices.find((i) => i.id === 10)).toMatchObject({ status: 'draft' });
     expect(fake.next).toBe(2);
     // Ze can pass over it and go on.
+    await page.waitForTimeout(700); // past the 600 ms an armed button waits (system_3 #12313)
     await page.locator('[data-test="review-later"]').click();
     await expect(dialog(page)).toContainText('Invoice 2 / 3');
   });
@@ -855,6 +859,7 @@ test.describe('#11506 Generate invoices for the ticked Transactions rows', () =>
     await expect(dialog(page)).toContainText('Invoice 2 / 2');
     await expect(description(page)).toHaveValue('Work 3');
     expect(writes(fake)).toEqual(['PUT /invoices/10', 'POST /invoices/10/issue']);
+    await page.waitForTimeout(700); // past the 600 ms an armed button waits (system_3 #12313)
     await page.locator('[data-test="review-later"]').click();
     await expect(dialog(page)).toBeHidden();
 
@@ -1230,6 +1235,7 @@ test.describe('#11670 the invoice editor asks before an exit throws away what wa
     // second press after the first has settled (system_3 #12274).
     const accept = page.locator('[data-test="review-accept"]');
     await expect(accept).toHaveText('Accept with this difference');
+    await page.waitForTimeout(700); // past the 600 ms an armed button waits (system_3 #12313)
     await accept.click();
     await expect(accept).toHaveText('Issue now');
     await page.waitForTimeout(700);
@@ -1252,6 +1258,7 @@ test.describe('#11670 the invoice editor asks before an exit throws away what wa
     fake.requests.length = 0;
     await quantity(page).fill('3');
     await page.keyboard.press('Escape');
+    await page.waitForTimeout(700); // "Discard changes" waits 600 ms from when it shows (system_3 #12313).
     await page.locator('[data-test="unsent-discard"]').click();
     await expect(dialog(page)).toHaveCount(0);
     expect(writes(fake)).toEqual([]);
@@ -1290,6 +1297,7 @@ test.describe('#11670 the invoice editor asks before an exit throws away what wa
     await expect(dialog(page)).toHaveCount(0);
 
     await openIssued(page);
+    await page.waitForTimeout(700); // past the 600 ms an armed button waits (system_3 #12313)
     await page.locator('[data-test="invoice-cancel"]').click();
     await reason.fill('Wrong client');
     await page.keyboard.press('Escape');
@@ -1305,6 +1313,7 @@ test.describe('#11670 the invoice editor asks before an exit throws away what wa
     await expect(ask(page)).toBeVisible();
     await page.locator('[data-test="unsent-keep"]').click();
     await expect(reason).toHaveValue('Wrong client');
+    await page.waitForTimeout(700); // past the 600 ms an armed button waits (system_3 #12313)
     await page.locator('[data-test="invoice-cancel-confirm"]').click();
     await expect(editor(page)).toHaveAttribute('data-status', 'cancelled');
     await closeX(page).click();

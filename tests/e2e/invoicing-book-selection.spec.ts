@@ -361,6 +361,7 @@ test.describe('#10635 the Book counts what ze chose', () => {
     await del.click();
     await expect(del).toHaveText('Delete “Jobcenter”');
     expect(fake.requests.some((r) => r.method === 'DELETE')).toBe(false);
+    await page.waitForTimeout(700); // past the 600 ms an armed button waits (system_3 #12313)
     await del.click();
     await expect(page.locator('[data-test="book-preset"]')).toContainText('Custom');
     expect(fake.presets).toHaveLength(0);

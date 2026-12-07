@@ -83,6 +83,7 @@
   import { focusAfterRefusal, focusIfDropped } from './refusalFocus.js';
   import { deleteExpenseReceipt, downloadBlob, errorOf, expenseReceiptUrl, getExpenseReceiptBlob, uploadExpenseReceipt } from './api.js';
   import { refusalOf } from './refusals.js';
+  import { ArmedPress } from './armedPress.js';
   import { pickRefusal } from './pickedFile.js';
 
   // Only these exact types are ever previewed, and the blob is rebuilt with
@@ -121,13 +122,21 @@
         errorMsg: '',
       };
     },
+    created() {
+      // The armed Remove (armedPress.js, system_3 #12313).
+      this.removeArm = new ArmedPress(() => (this.confirmingRemove = false));
+    },
     watch: {
+      confirmingRemove(on) {
+        if (!on) this.removeArm.disarm();
+      },
       open(isOpen) {
         if (isOpen) this.load();
         else this.clearPreview();
       },
     },
     beforeUnmount() {
+      this.removeArm.disarm();
       this.clearPreview();
     },
     methods: {
@@ -194,11 +203,14 @@
           focusAfterRefusal(this, 'attachButton');
         }
       },
-      async remove() {
+      async remove(event) {
         if (!this.confirmingRemove) {
           this.confirmingRemove = true;
+          this.removeArm.arm(event);
           return;
         }
+        if (!this.removeArm.answers(event)) return;
+        this.removeArm.disarm();
         this.removing = true;
         this.errorMsg = '';
         try {
