@@ -37,6 +37,7 @@ async function open(page: Page, fake: Fake): Promise<void> {
     const method = req.method();
     fake.requests.push({ method, path, body: req.postData() || '' });
     if (path === '/invoicing/profile') return json(route, 200, { saved: true, profile: { full_name: 'F', address: 'A', steuernummer: '1', is_kleinunternehmer: true, invoice_number_prefix: '2026', next_invoice_number: 1 } });
+    if (path === '/invoicing/expenses') return json(route, 200, { expenses: [] });
     if (path === '/invoicing/payments') return json(route, 200, { payments: [] });
     if (path === '/invoicing/invoices') return json(route, 200, { invoices: [] });
     if (path === '/invoicing/clients' && method === 'GET') return json(route, 200, { clients: fake.clients });

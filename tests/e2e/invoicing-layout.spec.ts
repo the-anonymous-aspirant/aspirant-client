@@ -24,6 +24,7 @@ async function mock(page: Page, { steuernummer = '12/345/67890', payments = null
     const path = new URL(route.request().url()).pathname.replace(/^\/api/, '');
     if (path === '/invoicing/profile') return json(route, 200, { saved: true, profile: { full_name: fullName, address: 'Beispielstraße 1\n10117 Berlin', steuernummer, email: '', is_kleinunternehmer: true, invoice_number_prefix: '2026', next_invoice_number: 2 } });
     if (path === '/invoicing/clients') return json(route, 200, { clients: [{ id: 1, name: 'Galerie Nord', address: 'Nordweg 2\n13353 Berlin', email: 'info@galerie.test', paypal_email: 'pay@galerie.test' }] });
+    if (path === '/invoicing/expenses') return json(route, 200, { expenses: [] });
     if (path === '/invoicing/payments' && payments) return json(route, 200, { payments });
     if (path === '/invoicing/payments') {
       return json(route, 200, {

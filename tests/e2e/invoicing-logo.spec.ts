@@ -107,6 +107,7 @@ async function mockInvoicing(page: Page, fake: Fake): Promise<void> {
       return json(route, 200, { deleted: true });
     }
     if (path === '/invoicing/clients' && method === 'GET') return json(route, 200, { clients: [] });
+    if (path === '/invoicing/expenses') return json(route, 200, { expenses: [] });
     if (path === '/invoicing/payments' && method === 'GET') return json(route, 200, { payments: [] });
     if (path === '/invoicing/invoices' && method === 'GET') return json(route, 200, { invoices: [] });
     return json(route, 404, { error: { code: 'not_found', message: `unmocked ${method} ${path}` } });

@@ -22,6 +22,7 @@ async function mock(page: Page, fake: Fake): Promise<void> {
     if (method === 'POST') fake.posts.push({ path, body: JSON.parse(req.postData() || '{}') });
     if (path === '/invoicing/profile') return json(route, 200, { saved: true, profile: { full_name: 'F', address: 'A', steuernummer: '1', is_kleinunternehmer: true, invoice_number_prefix: '2026', next_invoice_number: 1 } });
     if (path === '/invoicing/clients') return json(route, 200, { clients: [{ id: 1, name: 'Galerie Nord', address: 'Nordweg 2' }] });
+    if (path === '/invoicing/expenses') return json(route, 200, { expenses: [] });
     if (path === '/invoicing/payments' && method === 'GET') return json(route, 200, { payments: [] });
     if (path === '/invoicing/payments/manual') return json(route, 201, { payment: { id: 41, entry: 'manual', source: 'manual', category: 'paid_work', client_id: 1, gross_cents: 9000, currency: 'EUR' } });
     if (path === '/invoicing/invoices' && method === 'POST') return json(route, 201, { invoice: { id: 300, status: 'draft' }, line_items: [], payments: [], warnings: [] });

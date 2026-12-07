@@ -98,7 +98,16 @@
       <AspButton variant="link" data-test="show-all-months" @click="showAllMonths">Show all months</AspButton>
     </p>
 
-    <p v-if="loadError" class="error refusal" role="alert" data-test="invoices-error">{{ loadError }}</p>
+    <!-- A failed read is said as failed, with "Try again" (system_3 #12316
+         rulings 2 and 6). After a list has arrived, a failed refresh keeps it
+         under this line rather than taking it away. -->
+    <div v-if="loadError" class="unread">
+      <p class="error refusal" role="alert" data-test="invoices-error">{{ loadError }}</p>
+      <AspButton variant="secondary" size="sm" data-test="invoices-retry" @click="retryLoad">Try again</AspButton>
+    </div>
+    <!-- Loading is said as loading, never as "No invoices yet" (#12316
+         ruling 6): nothing below is drawn until the list has arrived. -->
+    <p v-if="!listArrived" v-show="!loadError" class="muted" role="status" data-test="invoices-loading">Loading invoices…</p>
     <!-- Until the opening month is chosen (once the invoices are read), the
          list is not drawn, so it never shows one month and then another. -->
     <div v-else-if="!monthReady" data-test="invoices-settling" />
@@ -408,6 +417,8 @@
         // Every invoice, unfiltered, for the export captions (null until read).
         allRows: null,
         loadError: '',
+        // The list has answered once in this visit (system_3 #12316).
+        listArrived: false,
         // "YYYY-MM", or '' for every month. Set once the invoices are read
         // (openMonth), unless ze has picked one by then.
         month: '',
@@ -810,10 +821,15 @@
         if (this.search.trim()) params.q = this.search.trim();
         try {
           this.rows = await listInvoices(params);
+          this.listArrived = true;
           this.loadError = '';
         } catch (err) {
           this.loadError = errorOf(err).message;
         }
+      },
+      retryLoad() {
+        this.load();
+        this.loadCounts();
       },
       // The captions fall back to their count-free wording if this read
       // fails; the list's own error line already reports a broken server.
@@ -882,6 +898,18 @@
 </script>
 
 <style scoped>
+  /* The failed-read line and its "Try again" (system_3 #12316). */
+  .unread {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--space-xs);
+  }
+
+  .unread .error {
+    margin: 0;
+  }
+
   /* A tick box's target was the box itself, 16px square, standing alone with
      no label: small in both dimensions, so it takes the 44px house target
      (§3.99 tier 2; UX walk AM9, system_3 #11027). The label that wraps the

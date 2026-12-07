@@ -42,6 +42,7 @@ async function mockAll(page: Page, fake: Fake): Promise<void> {
     fake.requests.push(path + url.search);
     if (path === '/invoicing/profile') return json(route, 200, { saved: true, profile: { full_name: 'Flower Example', address: 'Weg 1', steuernummer: '1', is_kleinunternehmer: true, invoice_number_prefix: '2026', next_invoice_number: 3 } });
     if (path === '/invoicing/clients') return json(route, 200, { clients: [{ id: 1, name: fake.clientRenamed ? 'Galerie Nord GmbH' : 'Galerie Nord', address: 'x' }, { id: 2, name: 'Anna Example', address: 'y' }] });
+    if (path === '/invoicing/expenses') return json(route, 200, { expenses: [] });
     if (path === '/invoicing/payments') return json(route, 200, { payments: [] });
     if (path === '/invoicing/invoices') {
       fake.listCalls.push(url.searchParams);

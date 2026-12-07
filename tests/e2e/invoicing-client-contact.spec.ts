@@ -95,6 +95,7 @@ async function open(page: Page, fake: Fake, tab = 'Clients'): Promise<void> {
       fake.profile = { ...body, instagram_url: normalise('instagram', body.instagram_url), telegram_url: normalise('telegram', body.telegram_url) };
       return json(route, 200, { profile: fake.profile, saved: true });
     }
+    if (path === '/invoicing/expenses') return json(route, 200, { expenses: [] });
     if (path === '/invoicing/payments') return json(route, 200, { payments: [] });
     if (path === '/invoicing/invoices') {
       if (fake.invoicesDelayMs) await new Promise((r) => setTimeout(r, fake.invoicesDelayMs));

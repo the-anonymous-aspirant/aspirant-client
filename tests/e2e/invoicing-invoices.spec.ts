@@ -63,6 +63,7 @@ async function mockAll(page: Page, fake: Fake): Promise<void> {
       return json(route, 200, { saved: true, profile: { full_name: 'Flower Example', address: 'Weg 1', steuernummer: fake.steuernummer ?? '12/345/67890', email: '', is_kleinunternehmer: fake.kleinunternehmer !== false, invoice_number_prefix: fake.prefix ?? '2026', next_invoice_number: 1 } });
     }
     if (path === '/invoicing/clients') return json(route, 200, { clients: fake.clients || [{ id: 1, name: 'Galerie Nord', address: 'Nordweg 2', email: '', paypal_email: '' }] });
+    if (path === '/invoicing/expenses') return json(route, 200, { expenses: [] });
     if (path === '/invoicing/payments') return json(route, 200, { payments: fake.payments });
     // #8376 (D2): the invoice detail loads its audit history.
     if (path === '/invoicing/audit-events') return json(route, 200, { events: [] });
