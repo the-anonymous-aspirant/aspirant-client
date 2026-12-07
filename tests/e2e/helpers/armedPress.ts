@@ -1,4 +1,4 @@
-import { expect, type Locator, type Page } from '@playwright/test';
+import { expect, test, type Locator, type Page } from '@playwright/test';
 
 /** Two real presses at one point, `gapMs` apart (system_3 #12313): a double
  *  tap on a phone, a double click at a desk. Both land at the centre of
@@ -39,7 +39,8 @@ export async function pressSeries(
       document.addEventListener('pointerdown', (e) => w.__presses.push(e.timeStamp), true);
     }
   });
-  if (page.context().browser()?.browserType().name() === 'chromium') {
+  const chromium = page.context().browser()?.browserType().name() === 'chromium';
+  if (chromium) {
     const cdp = await page.context().newCDPSession(page);
     const t0 = (Date.now() - Math.max(...offsetsMs) - 1000) / 1000;
     for (const [i, offset] of offsetsMs.entries()) {
@@ -75,6 +76,15 @@ export async function pressSeries(
   }
   const stamps: number[] = await page.evaluate(() => (window as any).__presses);
   expect(stamps.length, 'every press reached the page').toBe(offsetsMs.length);
+  // Without press times a loaded box can space the presses past the 600 ms
+  // an armed button waits. They are then no double tap, and the test proves
+  // nothing either way, so it says so instead of passing or failing.
+  const spread = stamps[stamps.length - 1] - stamps[0];
+  const meant = offsetsMs[offsetsMs.length - 1] - offsetsMs[0];
+  test.skip(
+    chromium === false && meant < 600 && spread >= 600,
+    `the presses arrived ${Math.round(spread)} ms apart on a busy box, which is no double tap; Chromium sends them with their own times`
+  );
   return stamps;
 }
 
