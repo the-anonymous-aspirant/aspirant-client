@@ -1,5 +1,5 @@
 <template>
-  <section class="book-panel" data-test="book-panel">
+  <section class="book-panel" data-test="book-panel" data-armed-scope>
     <!-- No head row: the Book has no ways in ("Enter expense by hand" sits
          on Transactions, §3.143 Decision 2), and its one export is the last
          part of the tab (§3.159 Decisions 1 and 2, system_3 #11500). -->
@@ -109,7 +109,9 @@
             >
               Update “{{ ownPreset.name }}”
             </AspButton>
-            <!-- Arms first, as Remove does (§3.143 Decision 8). Work only has none. -->
+            <!-- Arms first, as Remove does (§3.143 Decision 8), and the second
+                 press waits 600 ms (armedPress.js, system_3 #12313). Work
+                 only has none. -->
             <AspButton v-if="ownPreset" variant="ghost" size="sm" :disabled="saving" data-test="book-delete-preset" @click="deletePreset">
               {{ confirmingDelete ? `Delete “${ownPreset.name}”` : 'Delete preset' }}
             </AspButton>
@@ -403,6 +405,7 @@
   } from './api.js';
   import { focusAfterRefusal, focusIfDropped } from './refusalFocus.js';
   import { refusalOf } from './refusals.js';
+  import { ArmedPress } from './armedPress.js';
   import { bookInvoice, expenseParts, newestFirst, paymentParts, receiptButtonLabel, rowName, sourceLabel } from './ledgerRows.js';
   import { namesAreSame } from './payerMatch.js';
   import { fillEmptyMonths, groupByMonth, landedRows, monthKey, monthLabel, openGroupKeys } from './listGroups.js';
@@ -806,7 +809,13 @@
         ];
       },
     },
+    created() {
+      this.presetDeleteArm = new ArmedPress(() => (this.confirmingDelete = false));
+    },
     watch: {
+      confirmingDelete(on) {
+        if (!on) this.presetDeleteArm.disarm();
+      },
       // Editing the name clears what was said about it (system_3 #12298).
       presetName() {
         this.presetNameError = '';
@@ -843,6 +852,7 @@
       this.narrowQuery.addEventListener('change', this.onNarrowChange);
     },
     beforeUnmount() {
+      this.presetDeleteArm.disarm();
       if (this.narrowQuery) this.narrowQuery.removeEventListener('change', this.onNarrowChange);
     },
     methods: {
@@ -1127,11 +1137,13 @@
         this.confirmingDelete = false;
         return this.write(() => updateBookPreset(p.id, counting));
       },
-      deletePreset() {
+      deletePreset(event) {
         if (!this.confirmingDelete) {
           this.confirmingDelete = true;
+          this.presetDeleteArm.arm(event);
           return;
         }
+        if (!this.presetDeleteArm.answers(event)) return;
         this.confirmingDelete = false;
         const p = this.ownPreset;
         return this.write(() => deleteBookPreset(p.id));

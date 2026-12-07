@@ -194,6 +194,7 @@ test.describe('#9858 Invoices: the issuer logo in the profile editor', () => {
     // A staged logo is unsent, so Cancel asks first (system_3 #11669);
     // Discard changes closes without a write.
     await page.getByRole('button', { name: 'Cancel' }).click();
+    await page.waitForTimeout(700); // "Discard changes" waits 600 ms from when it shows (system_3 #12313).
     await page.locator('[data-test="unsent-discard"]').click();
     await expect(form(page)).toBeHidden();
     expect(requestOrder(fake)).toEqual([]);

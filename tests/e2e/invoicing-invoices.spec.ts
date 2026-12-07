@@ -322,6 +322,7 @@ test.describe('#8367 Invoices app — draft, issue, Storno', () => {
     await page.locator('[data-test="draft-issue"]').click();
     await expect(page.locator('[data-test="issue-confirm"]')).toContainText('Issuing gives it number 2026-001 and today');
     expect(fake.requests.some((r) => r.path.endsWith('/issue'))).toBe(false);
+    await page.waitForTimeout(700); // past the 600 ms an armed button waits (system_3 #12313)
     await page.locator('[data-test="issue-confirm-button"]').click();
 
     const editor = page.locator('[data-test="invoice-editor"][data-status="issued"]');
@@ -344,6 +345,7 @@ test.describe('#8367 Invoices app — draft, issue, Storno', () => {
     await createFromTwo(page);
 
     await page.locator('[data-test="draft-issue"]').click();
+    await page.waitForTimeout(700); // past the 600 ms an armed button waits (system_3 #12313)
     await page.locator('[data-test="issue-confirm-button"]').click();
     await expect(page.locator('[data-test="invoice-error"]')).toHaveText('Line 1 needs a description, a quantity above zero and a price above zero.');
     await expect(page.locator('[data-test="invoice-editor"][data-status="draft"]')).toBeVisible();
@@ -376,6 +378,7 @@ test.describe('#8367 Invoices app — draft, issue, Storno', () => {
       "This invoice totals €470.00 gross. Above €250.00 it must name Galerie Nord's postal address. Save the draft, then add it under Clients.",
     );
     await page.locator('[data-test="draft-issue"]').click();
+    await page.waitForTimeout(700); // past the 600 ms an armed button waits (system_3 #12313)
     await page.locator('[data-test="issue-confirm-button"]').click();
     await expect(page.locator('[data-test="invoice-error"]')).toHaveText(
       "This invoice totals €470.00. Above €250.00 an invoice needs the client's postal address. Add it under Clients.",
@@ -530,6 +533,7 @@ test.describe('#8367 Invoices app — draft, issue, Storno', () => {
     await page.getByRole('tab', { name: 'Invoices' }).click();
     await page.locator('[data-test="invoice-row"][data-status="draft"]').click();
     await page.locator('[data-test="draft-issue"]').click();
+    await page.waitForTimeout(700); // past the 600 ms an armed button waits (system_3 #12313)
     await page.locator('[data-test="issue-confirm-button"]').click();
     await expect(page.locator('[data-test="invoice-editor"][data-status="issued"]')).toBeVisible();
   });
@@ -626,6 +630,7 @@ test.describe('#8367 Invoices app — draft, issue, Storno', () => {
     await open(page, fake);
     await createFromTwo(page);
     await page.locator('[data-test="draft-issue"]').click();
+    await page.waitForTimeout(700); // past the 600 ms an armed button waits (system_3 #12313)
     await page.locator('[data-test="issue-confirm-button"]').click();
     await expect(page.locator('[data-test="invoice-number"]')).toHaveText('2026-001');
 
@@ -636,6 +641,7 @@ test.describe('#8367 Invoices app — draft, issue, Storno', () => {
     const reasonInput = page.getByLabel('Reason for the cancellation (Storno)');
     await expect(page.locator('[data-test="cancel-step"]')).toBeInViewport();
     await expect(reasonInput).toBeFocused();
+    await page.waitForTimeout(700); // past the 600 ms an armed button waits (system_3 #12313)
     await page.locator('[data-test="invoice-cancel-confirm"]').click();
     // At the reason box, which has focus again (system_3 #12298).
     const reasonField = page.locator('[data-test="cancel-step"] .field');
@@ -645,6 +651,7 @@ test.describe('#8367 Invoices app — draft, issue, Storno', () => {
     expect(fake.requests.some((r) => r.path.endsWith('/cancel'))).toBe(false);
 
     await page.getByLabel('Reason for the cancellation (Storno)').fill('Falsche Adresse');
+    await page.waitForTimeout(700); // past the 600 ms an armed button waits (system_3 #12313)
     await page.locator('[data-test="invoice-cancel-confirm"]').click();
     await expect(page.locator('[data-test="invoice-status"]')).toHaveText('Cancelled');
     await expect(page.locator('[data-test="invoice-cancelled"]')).toContainText('Falsche Adresse');
@@ -655,6 +662,10 @@ test.describe('#8367 Invoices app — draft, issue, Storno', () => {
     const fake = newFake();
     await open(page, fake);
     await createFromTwo(page);
+    await page.locator('[data-test="draft-delete"]').click();
+    // Delete draft asks first (system_3 #12313).
+    await expect(page.locator('[data-test="draft-delete"]')).toHaveText('Delete this draft');
+    await page.waitForTimeout(700); // past the 600 ms an armed button waits (system_3 #12313)
     await page.locator('[data-test="draft-delete"]').click();
     await expect(page.locator('[data-test="invoice-editor"]')).toHaveCount(0);
     expect(fake.requests.some((r) => r.method === 'DELETE' && r.path === '/invoicing/invoices/100')).toBe(true);
@@ -675,6 +686,7 @@ test.describe('#8367 Invoices app — draft, issue, Storno', () => {
     await open(page, fake);
     await createFromTwo(page);
     await page.locator('[data-test="draft-issue"]').click();
+    await page.waitForTimeout(700); // past the 600 ms an armed button waits (system_3 #12313)
     await page.locator('[data-test="issue-confirm-button"]').click();
     await expect(page.locator('[data-test="invoice-number"]')).toHaveText('2026-001');
     await page.getByRole('button', { name: 'Close', exact: true }).click();
@@ -696,6 +708,7 @@ test.describe('#8367 Invoices app — draft, issue, Storno', () => {
     await open(page, fake);
     await createFromTwo(page);
     await page.locator('[data-test="draft-issue"]').click();
+    await page.waitForTimeout(700); // past the 600 ms an armed button waits (system_3 #12313)
     await page.locator('[data-test="issue-confirm-button"]').click();
 
     const item = page.locator('[data-test="issued-item"]').first();
@@ -733,6 +746,7 @@ test.describe('#12308 the PDF link is a button\'s height', () => {
       await open(page, newFake());
       await createFromTwo(page);
       await page.locator('[data-test="draft-issue"]').click();
+      await page.waitForTimeout(700); // past the 600 ms an armed button waits (system_3 #12313)
       await page.locator('[data-test="issue-confirm-button"]').click();
       await expect(page.locator('[data-test="invoice-number"]')).toHaveText('2026-001');
       const link = await page.locator('[data-test="invoice-pdf"]').boundingBox();
@@ -754,11 +768,13 @@ test.describe('#12267 a cancelled invoice downloads marked', () => {
   async function issueAndCancel(page: Page): Promise<void> {
     await createFromTwo(page);
     await page.locator('[data-test="draft-issue"]').click();
+    await page.waitForTimeout(700); // past the 600 ms an armed button waits (system_3 #12313)
     await page.locator('[data-test="issue-confirm-button"]').click();
     await expect(page.locator('[data-test="invoice-number"]')).toHaveText('2026-001');
     await expect(page.locator('[data-test="invoice-pdf"]')).toHaveText('Download PDF');
     await page.locator('[data-test="invoice-cancel"]').click();
     await page.getByLabel('Reason for the cancellation (Storno)').fill('Falsche Adresse');
+    await page.waitForTimeout(700); // past the 600 ms an armed button waits (system_3 #12313)
     await page.locator('[data-test="invoice-cancel-confirm"]').click();
     await expect(page.locator('[data-test="invoice-status"]')).toHaveText('Cancelled');
   }
@@ -888,6 +904,7 @@ test.describe('#10032 the invoicing fields explain themselves', () => {
     await open(page, fake);
     await createFromTwo(page);
     await page.locator('[data-test="draft-issue"]').click();
+    await page.waitForTimeout(700); // past the 600 ms an armed button waits (system_3 #12313)
     await page.locator('[data-test="issue-confirm-button"]').click();
     const editor = page.locator('[data-test="invoice-editor"][data-status="issued"]');
     await expect(editor).toBeVisible();

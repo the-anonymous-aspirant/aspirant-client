@@ -8,7 +8,9 @@
     </p>
     <ModalActions>
       <template #destructive>
-        <AspButton variant="destructive" data-test="unsent-discard" @click="$emit('discard')">Discard changes</AspButton>
+        <!-- It can stand where Cancel stood on a phone, so a press in its
+             first 600 ms is the rest of a double tap (§3.173 Decision 6). -->
+        <AspButton variant="destructive" data-test="unsent-discard" @click="discard">Discard changes</AspButton>
       </template>
       <AspButton ref="keep" variant="primary" data-test="unsent-keep" @click="$emit('keep')">Keep editing</AspButton>
     </ModalActions>
@@ -18,12 +20,28 @@
 <script>
   import { AspButton } from '@aspirant/design-system';
   import ModalActions from './ModalActions.vue';
+  import { ArmedPress } from './armedPress.js';
 
   export default {
     name: 'UnsentAsk',
     components: { AspButton, ModalActions },
     emits: ['keep', 'discard'],
+    created() {
+      this.discardWait = new ArmedPress();
+    },
+    beforeUnmount() {
+      this.discardWait.disarm();
+    },
+    methods: {
+      discard(event) {
+        if (!this.discardWait.answers(event)) return;
+        this.$emit('discard');
+      },
+    },
     mounted() {
+      // "Discard changes" waits from the moment the ask shows (armedPress.js,
+      // system_3 #12313): it stands where Cancel or Close was just pressed.
+      this.discardWait.arm(null, { watch: false });
       this.$nextTick(() => {
         const keep = this.$el.querySelector('[data-test="unsent-keep"]');
         if (keep) keep.focus();

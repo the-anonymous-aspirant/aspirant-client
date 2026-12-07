@@ -143,6 +143,7 @@ test.describe('#12274 a draft says what issuing needs', () => {
 
     await description(page).fill('Wandbild, Oktober');
     await expect(page.locator('[data-test="draft-needed-description"]')).toHaveCount(0);
+    await page.waitForTimeout(700); // past the 600 ms an armed button waits (system_3 #12313)
     await accept(page).click();
     await expect.poll(() => issueCalls(fake).length).toBe(1);
   });

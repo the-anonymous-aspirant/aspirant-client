@@ -208,7 +208,7 @@
              from 641px, under the armed button on a phone (system_3 #12305
              ruling 2; ModalActions' note slot). -->
         <template v-if="editing && !issued && confirmingRemove && draft" #note>
-          <p class="manual-form__hint remove-effect" data-test="edit-remove-effect">It is also taken off draft {{ draftLabel }}.</p>
+          <p class="manual-form__hint remove-effect" role="status" data-test="edit-remove-effect">It is also taken off draft {{ draftLabel }}.</p>
         </template>
         <template v-if="issued">
           <AspButton variant="secondary" data-test="edit-close" @click="onOpenChange(false)">Close</AspButton>
@@ -235,7 +235,7 @@
   import { FIELD_HINTS } from './fieldHints.js';
   import { matchPayer, nameContains, tidyName } from './payerMatch.js';
   import { historyLines } from './auditHistory.js';
-  import { armedNow, pressTooSoon } from './armedPress.js';
+  import { ArmedPress } from './armedPress.js';
   import { amountValue, readAmount, showAmount } from './amounts.js';
   import {
     CATEGORY_LABELS,
@@ -301,6 +301,16 @@
     // `removed` and `edited` name the payment, so the list can leave a line
     // where its row stood (system_3 #12301).
     emits: ['update:open', 'saved', 'changed', 'open-payment', 'removed', 'edited'],
+    created() {
+      // armedPress.js (system_3 #12313, §3.173 Decisions 6 and 7): the
+      // armed Remove, and the wait on the question's second Save.
+      this.removeArm = new ArmedPress(() => (this.confirmingRemove = false));
+      this.twinArm = new ArmedPress();
+    },
+    beforeUnmount() {
+      this.removeArm.disarm();
+      this.twinArm.disarm();
+    },
     data() {
       return {
         form: blankForm(),
@@ -320,10 +330,9 @@
         historyError: '',
         confirmingRemove: false,
         removing: false,
-        // The payment the server found that this one looks like, and when
-        // the question appeared (system_3 #12295).
+        // The payment the server found that this one looks like (system_3
+        // #12295); twinArm (created) holds when the question appeared.
         twin: null,
-        twinArmedAt: null,
         // "Open" was pressed: the payment to open once this dialog closes.
         openAfterClose: null,
       };
@@ -438,6 +447,9 @@
       },
     },
     watch: {
+      confirmingRemove(on) {
+        if (!on) this.removeArm.disarm();
+      },
       // A line goes when what it speaks about changes (system_3 #12298
       // ruling 4): a field's at that field's change, the footer's at any.
       'form.paid_on'() {
@@ -474,12 +486,12 @@
       // (system_3 #12295 ruling 2).
       twinKey() {
         this.twin = null;
-        this.twinArmedAt = null;
+        this.twinArm.disarm();
       },
       open(isOpen) {
         if (!isOpen) return;
         this.twin = null;
-        this.twinArmedAt = null;
+        this.twinArm.disarm();
         this.openAfterClose = null;
         this.form = this.payment ? formFrom(this.payment) : blankForm();
         this.error = '';
@@ -642,10 +654,10 @@
         }
         return patch;
       },
-      async save() {
+      async save(event) {
         // "Save as a second payment" is an armed press (#12313 ruling 1): a
         // double tap on Save does not also answer the question.
-        if (this.twin && pressTooSoon(this.twinArmedAt)) return;
+        if (this.twin && !this.twinArm.answers(event)) return;
         this.error = '';
         this.fieldErrors = noFieldErrors();
         const refused = this.check();
@@ -681,7 +693,7 @@
           const twin = lookAlikeOf(err);
           if (twin) {
             this.twin = twin;
-            this.twinArmedAt = armedNow();
+            this.twinArm.arm(null, { watch: false });
           } else {
             this.refuseAnswer(err);
           }
@@ -708,11 +720,14 @@
         }
       },
       // Two steps, like the row's Delete it replaces: the first press arms.
-      async remove() {
+      async remove(event) {
         if (!this.confirmingRemove) {
           this.confirmingRemove = true;
+          this.removeArm.arm(event);
           return;
         }
+        if (!this.removeArm.answers(event)) return;
+        this.removeArm.disarm();
         this.removing = true;
         this.error = '';
         try {

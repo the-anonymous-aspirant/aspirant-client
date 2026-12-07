@@ -1,5 +1,6 @@
 import { test, expect, type Page, type Route } from '@playwright/test';
 import { seedTrustedSessionAs, dismissMobileSidebarIfPresent } from './helpers/mockBackend';
+import { pastDeaf, pressTwice } from './helpers/armedPress';
 import { openWaysIn } from './helpers/waysIn';
 
 /** Invoices app, Transactions (system_3 #10627, design §3.143 Decisions 1
@@ -157,6 +158,7 @@ test.describe('#10627 Invoices app: Transactions, its lead and four ways in', ()
     // (system_3 #11668); "Discard changes" closes.
     await expense.getByRole('button', { name: 'Cancel', exact: true }).click();
     await expect(expense.locator('[data-test="unsent-ask-line"]')).toBeVisible();
+    await page.waitForTimeout(700); // "Discard changes" waits 600 ms from when it shows (system_3 #12313).
     await expense.locator('[data-test="unsent-discard"]').click();
     await expect(expense).toBeHidden();
 
@@ -702,11 +704,13 @@ test.describe('#10631 Transactions: selection actions for both directions', () =
     expect(sent(fake, 'POST', /\/remove$/)).toHaveLength(0);
 
     // A change to the selection disarms it: the count it names is the count it removes.
+    await page.waitForTimeout(700); // a press within 600 ms of arming is not taken anywhere (system_3 #12313)
     await select(page, 'M-p3').check();
     await expect(bulkRemove(page)).toHaveText('Remove (3)');
     await select(page, 'M-p3').uncheck();
     await bulkRemove(page).click();
     await expect(bulkRemove(page)).toHaveText('Remove 2 transactions');
+    await page.waitForTimeout(700); // past the 600 ms an armed button waits (system_3 #12313)
     await bulkRemove(page).click();
 
     await expect.poll(() => sent(fake, 'POST', /\/remove$/).length).toBe(2);
@@ -731,6 +735,7 @@ test.describe('#10631 Transactions: selection actions for both directions', () =
     await expect(bulkRemove(page)).toHaveText('Remove (6)');
     await bulkRemove(page).click();
     await expect(bulkRemove(page)).toHaveText('Remove 6 transactions');
+    await page.waitForTimeout(700); // past the 600 ms an armed button waits (system_3 #12313)
     await bulkRemove(page).click();
 
     await expect.poll(() => sent(fake, 'POST', /\/remove$/).length).toBe(2);
@@ -749,6 +754,7 @@ test.describe('#10631 Transactions: selection actions for both directions', () =
     await select(page, 'PP-P2').check();
     await select(page, 'N26-E1').check();
     await bulkRemove(page).click();
+    await page.waitForTimeout(700); // past the 600 ms an armed button waits (system_3 #12313)
     await bulkRemove(page).click();
 
     await expect(page.locator('[data-test="bulk-error"]')).toHaveText(
@@ -792,6 +798,7 @@ test.describe('#10631 Transactions: selection actions for both directions', () =
     await select(page, 'N26-E5').check();
     await expect(select(page, 'PP-P5')).not.toBeChecked();
     await bulkRemove(page).click();
+    await page.waitForTimeout(700); // past the 600 ms an armed button waits (system_3 #12313)
     await bulkRemove(page).click();
     await expect.poll(() => sent(fake, 'POST', /\/remove$/).length).toBe(1);
     const [removal] = sent(fake, 'POST', /\/remove$/);
@@ -1169,6 +1176,7 @@ test.describe('#12286 the selection bar on Transactions', () => {
     // Remove armed: no reason line; disarmed, the caption is back.
     await bulkRemove(page).click();
     await expect(page.locator('.create__hints p')).toHaveCount(0);
+    await page.waitForTimeout(700); // a press within 600 ms of arming is not taken anywhere (system_3 #12313)
     await select(page, 'M-e2').uncheck();
     await expect(bulkRemove(page)).toHaveText('Remove (1)');
     await select(page, 'M-e2').check();
@@ -1266,3 +1274,26 @@ test.describe('#12286 the selection bar on Transactions', () => {
     await expect(hint(page, 'create-invoice-hint')).toHaveText('1 of the 2 selected is not Paid work: Internationale Gesellschaft für…, €70.00. Deselect it to invoice these.');
   });
 });
+
+// system_3 #12313 (§3.173 Decision 6): a double tap, two real presses at one
+// point 120 ms apart, arms the button and does nothing more; it stays armed
+// with its line, and a press after 600 ms acts.
+for (const size of [{ width: 390, height: 844 }, { width: 1440, height: 900 }]) {
+  test(`#12313 at ${size.width}: a double tap on Remove (N) arms it and removes nothing`, async ({ page }) => {
+    await page.setViewportSize(size);
+    const fake = mixedFake();
+    await open(page, fake);
+    await openAllMonths(page);
+    await select(page, 'PP-P2').check();
+    await select(page, 'M-e2').check();
+    await expect(bulkRemove(page)).toHaveText('Remove (2)');
+    expect(await pressTwice(page, bulkRemove(page))).toBeLessThan(600);
+    await page.waitForTimeout(300);
+    expect(sent(fake, 'POST', /\/remove$/)).toHaveLength(0);
+    await expect(bulkRemove(page)).toHaveText('Remove 2 transactions');
+    await expect(page.locator('[data-test="bulk-remove-consequence"]')).toHaveText('1 of them is also taken off its draft invoice.');
+    await pastDeaf(page);
+    await bulkRemove(page).click();
+    await expect.poll(() => sent(fake, 'POST', /\/remove$/).length).toBe(2);
+  });
+}

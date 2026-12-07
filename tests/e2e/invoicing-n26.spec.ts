@@ -1133,6 +1133,7 @@ test.describe('#11671 the N26 review asks before an exit throws away a changed t
     await page.goBack();
     await expect(ask(page)).toBeVisible();
     await expect(page).toHaveURL(/\/member\/personal\/invoicing/);
+    await page.waitForTimeout(700); // "Discard changes" waits 600 ms from when it shows (system_3 #12313).
     await page.locator('[data-test="unsent-discard"]').click();
     await expect(review(page)).toHaveCount(0);
     await expect(summary(page)).toBeVisible();
@@ -1231,6 +1232,7 @@ test.describe('#12321 N26 import — a second press sends what the button names'
     // Ticked after the press and never sent: it is skipped, not imported.
     await checkbox(page, 1).check();
     await page.locator('[data-test="n26-cancel"]').click();
+    await page.waitForTimeout(700); // "Discard changes" waits 600 ms from when it shows (system_3 #12313).
     await page.locator('[data-test="unsent-discard"]').click();
     await expect(page.locator('[data-test="n26-review"]')).toBeHidden();
     await expect(summary(page)).toContainText('1 imported, 0 already imported, 1 skipped');

@@ -1,5 +1,5 @@
 <template>
-  <section class="payments-panel" data-test="payments-panel" :style="barShown && barHeight ? { paddingBottom: `${barHeight}px` } : null">
+  <section class="payments-panel" data-test="payments-panel" data-armed-scope :style="barShown && barHeight ? { paddingBottom: `${barHeight}px` } : null">
     <div class="panel-head">
       <h2 class="visually-hidden">Transactions</h2>
       <!-- The four ways in, equal (§3.143 Decision 2, system_3 #10555): a
@@ -321,7 +321,8 @@
             />
           </div>
           <!-- Arms first, like the row delete: "Remove (N)" becomes
-               "Remove N rows", and only that second press removes. -->
+               "Remove N transactions", and only a second press at least
+               600 ms later removes (armedPress.js, system_3 #12313). -->
           <AspButton
             :variant="confirmingRemove ? 'destructive' : 'secondary'"
             :disabled="selected.length === 0 || bulkSaving || creating"
@@ -385,7 +386,7 @@
             Choose only In or only Out to set a category
           </p>
           <!-- What else an armed Remove does, said before it acts. -->
-          <p v-if="confirmingRemove && removeConsequence" id="bulk-remove-hint" class="create__hint" data-test="bulk-remove-consequence">
+          <p v-if="confirmingRemove && removeConsequence" id="bulk-remove-hint" class="create__hint" role="status" data-test="bulk-remove-consequence">
             {{ removeConsequence }}
           </p>
           <!-- States why Create invoice and Generate invoices cannot act, in
@@ -869,6 +870,7 @@
   import { PROXY_MAX_BYTES, refusalOf } from './refusals.js';
   import { namesAreSame } from './payerMatch.js';
   import { focusIfDropped } from './refusalFocus.js';
+  import { ArmedPress } from './armedPress.js';
 
   // "2 of 5 kept their category: 2026-08-12 €40.00, 2026-08-14 €25.00 (on an
   // issued invoice; cancel it first)." One shared reason closes the line;
@@ -1663,7 +1665,14 @@
         return Object.entries(reasons).map(([key, count]) => ({ key, count, label: SKIP_REASON_LABELS[key] || key }));
       },
     },
+    created() {
+      // The armed "Remove (N)" (armedPress.js, system_3 #12313).
+      this.removeArm = new ArmedPress(() => (this.confirmingRemove = false));
+    },
     watch: {
+      confirmingRemove(on) {
+        if (!on) this.removeArm.disarm();
+      },
       // A dialog that closes itself returns focus to what opened it (system_3
       // #12303 ruling 5). The import button was loading, so disabled, when
       // its dialog opened, and focus had already dropped to the page; the
@@ -1807,6 +1816,7 @@
       this.narrowQuery.addEventListener('change', this.onNarrowChange);
     },
     beforeUnmount() {
+      this.removeArm.disarm();
       if (this.narrowQuery) this.narrowQuery.removeEventListener('change', this.onNarrowChange);
       this.watchBar(false);
       this.watchFilters(null);
@@ -2653,12 +2663,15 @@
       // request removes nothing, and the expenses are not sent. If the
       // expenses are refused after the payments went, the alert says which
       // part was removed, and the expenses stay selected.
-      async removeSelected() {
+      async removeSelected(event) {
         if (this.selected.length === 0 || this.removing) return;
         if (!this.confirmingRemove) {
           this.confirmingRemove = true;
+          this.removeArm.arm(event);
           return;
         }
+        if (!this.removeArm.answers(event)) return;
+        this.removeArm.disarm();
         const paymentRows = this.selectedPayments;
         const expenseRows = this.selectedExpenses;
         const paymentIds = paymentRows.map((r) => r.id);

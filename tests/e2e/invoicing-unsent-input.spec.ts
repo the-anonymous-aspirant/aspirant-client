@@ -1,5 +1,6 @@
 import { test, expect, type Page, type Route } from '@playwright/test';
 import { seedTrustedSessionAs, dismissMobileSidebarIfPresent } from './helpers/mockBackend';
+import { stopClock } from './helpers/armedPress';
 import { openWaysIn } from './helpers/waysIn';
 
 /** system_3 #11668 (A1 of #11632; §3.166, cited as #11629): an exit from
@@ -168,6 +169,7 @@ test.describe('#11668 the expense form asks before an exit throws away what was 
     await expect(dialog(page).locator('[data-test="expense-save"]')).toBeVisible();
     await page.keyboard.press('Escape');
     await expect(ask(page)).toBeVisible();
+    await page.waitForTimeout(700); // "Discard changes" waits 600 ms from when it shows (system_3 #12313).
     await page.locator('[data-test="unsent-discard"]').click();
     await expect(dialog(page)).toHaveCount(0);
     // Reopened, the form is blank.
@@ -195,6 +197,7 @@ test.describe('#11668 the expense form asks before an exit throws away what was 
     await dialog(page).locator('[data-test="expense-payee"]').fill('Copyshop Neu');
     await page.keyboard.press('Escape');
     await expect(ask(page)).toBeVisible();
+    await page.waitForTimeout(700); // "Discard changes" waits 600 ms from when it shows (system_3 #12313).
     await page.locator('[data-test="unsent-discard"]').click();
     await expect(dialog(page)).toHaveCount(0);
     expect(writes(fake)).toEqual([]);
@@ -208,6 +211,7 @@ test.describe('#11668 the expense form asks before an exit throws away what was 
     await dialog(page).locator('[data-test="expense-payee"]').fill('Copyshop Neu');
     await dialog(page).locator('[data-test="edit-remove"]').click();
     await expect(dialog(page).locator('[data-test="edit-remove"]')).toHaveText('Remove this expense');
+    await page.waitForTimeout(700); // a press within 600 ms of arming is not taken anywhere (system_3 #12313)
     await page.keyboard.press('Escape');
     await page.locator('[data-test="unsent-keep"]').click();
     await expect(dialog(page).locator('[data-test="edit-remove"]')).toHaveText('Remove');
@@ -253,6 +257,7 @@ test.describe('#11668 the expense form asks before an exit throws away what was 
     await page.goBack();
     await expect(dialog(page)).toBeVisible();
     expect(page.url()).toBe(url);
+    await page.waitForTimeout(700); // "Discard changes" waits 600 ms from when it shows (system_3 #12313).
     await page.locator('[data-test="unsent-discard"]').click();
     await expect(dialog(page)).toHaveCount(0);
     expect(page.url()).toBe(url);
@@ -310,6 +315,7 @@ test.describe('#11668 the payment form asks before an exit throws away what was 
       await dialog(page).locator('[data-test="manual-form"] input[type="date"]').first().fill('2026-11-02');
       await exit(page);
       await expect(ask(page)).toBeVisible();
+      await page.waitForTimeout(700); // "Discard changes" waits 600 ms from when it shows (system_3 #12313).
       await page.locator('[data-test="unsent-discard"]').click();
       await expect(dialog(page)).toHaveCount(0);
       expect(writes(fake)).toEqual([]);
@@ -339,6 +345,7 @@ test.describe('#11685 Keep editing keeps focus inside the dialog', () => {
       await expect(dialog(page).locator(cancel)).toBeFocused();
       await page.keyboard.press('Escape');
       await expect(ask(page)).toBeVisible();
+      await page.waitForTimeout(700); // "Discard changes" waits 600 ms from when it shows (system_3 #12313).
       await page.locator('[data-test="unsent-discard"]').click();
       await expect(dialog(page)).toHaveCount(0);
       expect(writes(fake)).toEqual([]);
@@ -360,3 +367,29 @@ test.describe('#11685 Keep editing keeps focus inside the dialog', () => {
     await expect(ask(page)).toBeVisible();
   });
 });
+
+// system_3 #12313 (§3.173 Decisions 6 and 7): a double tap, two real presses
+// at one point 120 ms apart, does no more than its first press would.
+for (const size of [{ width: 390, height: 844 }, { width: 1440, height: 900 }]) {
+  test(`#12313 at ${size.width}: "Discard changes" waits 600 ms from when the ask shows`, async ({ page }) => {
+    await page.setViewportSize(size);
+    // The ask's wait runs on performance.now(): the test holds the page's
+    // clock to press inside it, however slow the box.
+    await page.clock.install({ time: new Date('2026-10-20T10:00:00Z') });
+    const fake = newFake();
+    await open(page, fake);
+    await newExpense(page);
+    await dialog(page).locator('[data-test="expense-payee"]').fill('Papierladen');
+    await stopClock(page);
+    await page.keyboard.press('Escape');
+    await expect(ask(page)).toBeVisible();
+    await page.locator('[data-test="unsent-discard"]').click();
+    await page.waitForTimeout(300);
+    await expect(ask(page)).toBeVisible();
+    await page.clock.runFor(700);
+    await page.clock.resume();
+    await page.locator('[data-test="unsent-discard"]').click();
+    await expect(dialog(page)).toHaveCount(0);
+    expect(writes(fake)).toEqual([]);
+  });
+}

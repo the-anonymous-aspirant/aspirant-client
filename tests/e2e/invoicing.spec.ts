@@ -1246,6 +1246,7 @@ test.describe('#11671 the PayPal expense review asks before an exit throws away 
     await expect(ppxRows(page).nth(0).locator('input[type="checkbox"]')).toBeChecked();
     await page.goBack();
     await expect(ask(page)).toBeVisible();
+    await page.waitForTimeout(700); // "Discard changes" waits 600 ms from when it shows (system_3 #12313).
     await page.locator('[data-test="unsent-discard"]').click();
     await expect(ppxReview(page)).toHaveCount(0);
     expect(ppxConfirms(fake)).toEqual([]);

@@ -1,5 +1,6 @@
 import { test, expect, type Locator, type Page, type Route } from '@playwright/test';
 import { seedTrustedSessionAs, dismissMobileSidebarIfPresent } from './helpers/mockBackend';
+import { pastDeaf, pressTwice } from './helpers/armedPress';
 import { expectInkReads, expectRefusalReads } from './helpers/refusalInk';
 
 /** What the Book counts (design §3.143 Decisions 7 and 8, system_3
@@ -361,6 +362,7 @@ test.describe('#10635 the Book counts what ze chose', () => {
     await del.click();
     await expect(del).toHaveText('Delete “Jobcenter”');
     expect(fake.requests.some((r) => r.method === 'DELETE')).toBe(false);
+    await page.waitForTimeout(700); // past the 600 ms an armed button waits (system_3 #12313)
     await del.click();
     await expect(page.locator('[data-test="book-preset"]')).toContainText('Custom');
     expect(fake.presets).toHaveLength(0);
@@ -732,3 +734,30 @@ test('#12305 at 390: the preset dialog stacks Save above Cancel, both full width
   // Full width: as wide as the Name field above them.
   expect(save.width).toBeGreaterThanOrEqual(name.width - 1);
 });
+
+// system_3 #12313 (§3.173 Decisions 6 and 7): a double tap, two real presses
+// at one point 120 ms apart, does no more than its first press would.
+for (const size of [{ width: 390, height: 844 }, { width: 1440, height: 900 }]) {
+  test(`#12313 at ${size.width}: a double tap on "Delete preset" arms it and deletes nothing`, async ({ page }) => {
+    await page.setViewportSize(size);
+    const jobcenter: Preset = { id: '7', name: 'Jobcenter', builtin: false, income: ['paid_work', 'gift'], expense_all: false, expense: COUNTABLE };
+    const fake = newFake({
+      payments: [payment(1)],
+      presets: [jobcenter],
+      selection: { preset: '7', income: ['paid_work', 'gift'], expense_all: false, expense: COUNTABLE },
+      nextPresetId: 8,
+    });
+    await load(page, fake);
+    await showBook(page);
+    const change = await openChange(page);
+    const del = change.locator('[data-test="book-delete-preset"]');
+    expect(await pressTwice(page, del)).toBeLessThan(600);
+    await page.waitForTimeout(300);
+    expect(fake.requests.some((r) => r.method === 'DELETE')).toBe(false);
+    await expect(del).toHaveText('Delete “Jobcenter”');
+    await pastDeaf(page);
+    await del.click();
+    await expect(page.locator('[data-test="book-preset"]')).toContainText('Custom');
+    expect(fake.presets).toHaveLength(0);
+  });
+}

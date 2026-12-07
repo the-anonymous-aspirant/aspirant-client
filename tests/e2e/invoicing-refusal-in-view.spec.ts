@@ -257,10 +257,12 @@ for (const size of [
       await open(page, fake);
       await createFromTwo(page);
       await page.locator('[data-test="draft-issue"]').click();
+      await page.waitForTimeout(700); // past the 600 ms an armed button waits (system_3 #12313)
       await page.locator('[data-test="issue-confirm-button"]').click();
       await expect(page.locator('[data-test="invoice-number"]')).toHaveText('2026-001');
 
       await page.locator('[data-test="invoice-cancel"]').click();
+      await page.waitForTimeout(700); // past the 600 ms an armed button waits (system_3 #12313)
       await page.locator('[data-test="invoice-cancel-confirm"]').click();
       const line = fieldLine(page, 'cancel-reason');
       await expect(line).toHaveText('Give a reason for the cancellation.');

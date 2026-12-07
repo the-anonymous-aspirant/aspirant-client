@@ -517,6 +517,7 @@ test.describe('#11671 the payers review asks before an exit throws away a tick o
     await check(page, 0).focus();
     await page.keyboard.press('Escape');
     await expect(ask(page)).toBeVisible();
+    await page.waitForTimeout(700); // "Discard changes" waits 600 ms from when it shows (system_3 #12313).
     await page.locator('[data-test="unsent-discard"]').click();
     await expect(dialog(page)).toHaveCount(0);
     expect(addRequests(fake)).toEqual([]);

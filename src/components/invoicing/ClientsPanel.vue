@@ -381,7 +381,7 @@
                destructive action's place, last, on a phone (#12305). -->
           <template v-if="editing && (editingInUse || confirmingDelete)" #note>
             <p v-if="editingInUse" ref="inUseLine" class="client-form__hint" tabindex="-1" data-test="client-in-use">{{ inUseLine }}</p>
-            <p v-else class="client-form__hint" data-test="client-delete-effect">{{ deleteEffect }}</p>
+            <p v-else class="client-form__hint" role="status" data-test="client-delete-effect">{{ deleteEffect }}</p>
           </template>
           <AspButton variant="secondary" :disabled="saving || deleting" data-test="client-cancel" @click="onEditorOpenChange(false)">Cancel</AspButton>
           <AspButton ref="saveButton" :loading="saving" :disabled="deleting" class="client-save" data-test="client-save" @click="save">{{ saveLabel }}</AspButton>
@@ -402,7 +402,7 @@
   import { AspButton, AspDataTable, AspEmptyState, AspInput, AspModal, AspTextarea } from '@aspirant/design-system';
   import ModalActions from './ModalActions.vue';
   import RowLine from './RowLine.vue';
-  import { armedNow, pressTooSoon } from './armedPress.js';
+  import { ArmedPress } from './armedPress.js';
   import { DELETE_EFFECT, deletedText, inUse, inUseText, referencesOf } from './clientDelete.js';
   import { isLine } from './rowLines.js';
   import UnsentAsk from './UnsentAsk.vue';
@@ -433,11 +433,6 @@
 
   const blank = () => ({ name: '', address: '', email: '', paypal_email: '', iban: '', phone: '', instagram_url: '', telegram_url: '', notes: '' });
   const noErrors = () => ({ name: '', address: '', email: '', paypal_email: '', notes: '', iban: '', phone: '', instagram_url: '', telegram_url: '' });
-  // The press that confirms a second client of one name must begin at least
-  // this long after the question appeared, and after the key that raised it
-  // was released (system_3 #12313's rule, which #12264 adopts). The time is
-  // read with performance.now(), never Date (#12313 review point 1).
-  const ASK_DEAF_MS = 600;
   // A field as the server stores it on save (aspirant-server handlers/invoicing.go),
   // where that is more than a trim: the PayPal email lower-cased (system_3 #12121),
   // the IBAN with every space removed and upper case (#12086). The unsent test
@@ -475,14 +470,12 @@
         // The client of the same name the server named (409 client_exists),
         // while the form asks whether this is a second one; null otherwise.
         nameAsk: null,
-        askArmedAt: 0,
-        askKeyHeld: false,
         // The namesake "Open" goes to once the editor has closed.
         pendingOpen: null,
-        // Delete client (#12307): armed by the first press, and when; the
-        // counts a refused delete answered with, for the client being edited.
+        // Delete client (#12307): armed by the first press (deleteArm holds
+        // when); the counts a refused delete answered with, for the client
+        // being edited.
         confirmingDelete: false,
-        deleteArmedAt: null,
         deleting: false,
         refusedRefs: null,
         // The lines deleted clients leave in their rows' places (#12301's
@@ -640,11 +633,23 @@
       this.narrowQuery.addEventListener('change', this.onNarrowChange);
       this.refreshPayerCandidates();
     },
+    created() {
+      // armedPress.js (system_3 #12313, §3.173 Decisions 6 and 7): the
+      // armed Delete client, and the wait on the namesake question's
+      // confirming Save (#12264), which must also begin after the key that
+      // raised it was released.
+      this.deleteArm = new ArmedPress(() => (this.confirmingDelete = false));
+      this.askWait = new ArmedPress();
+    },
     beforeUnmount() {
       if (this.narrowQuery) this.narrowQuery.removeEventListener('change', this.onNarrowChange);
-      this.stopKeyWatch();
+      this.deleteArm.disarm();
+      this.askWait.disarm();
     },
     watch: {
+      confirmingDelete(on) {
+        if (!on) this.deleteArm.disarm();
+      },
       // Once nothing is left to review, the list is the whole book again.
       reviewLine(lines) {
         if (!lines.length) this.reviewOnly = false;
@@ -933,28 +938,15 @@
       },
       disarmNameAsk() {
         this.nameAsk = null;
-        this.askKeyHeld = false;
-        this.stopKeyWatch();
-      },
-      stopKeyWatch() {
-        if (this.onAskKeyUp) window.removeEventListener('keyup', this.onAskKeyUp, true);
-        this.onAskKeyUp = null;
+        this.askWait.disarm();
       },
       // The question appears at the Name field and focus goes there (#12298
-      // ruling 1). A key that raised it must be released before a press can
-      // confirm: a held Enter repeats its click (#12313 review point 2).
-      askAboutNamesake(other, byKey) {
+      // ruling 1). A key down when it appears must be released before a press
+      // can confirm: a held Enter repeats its click (#12313 review point 2;
+      // askWait).
+      askAboutNamesake(other) {
         this.nameAsk = { ...other };
-        this.askArmedAt = performance.now();
-        this.stopKeyWatch();
-        this.askKeyHeld = byKey;
-        if (byKey) {
-          this.onAskKeyUp = () => {
-            this.askKeyHeld = false;
-            this.stopKeyWatch();
-          };
-          window.addEventListener('keyup', this.onAskKeyUp, true);
-        }
+        this.askWait.arm(null, { watch: false });
         this.$nextTick(() => this.$refs.name && this.$refs.name.focus());
       },
       // What Save would send, normalised as the server stores it: fields typed
@@ -969,15 +961,16 @@
       // it is not answered (armedPress.js, #12313 ruling 1). A refusal with
       // counts (a payment named the client in between) swaps the button for
       // the line that says why, and the list is read again.
-      async removeClient() {
+      async removeClient(event) {
         const client = this.editing;
         if (!client || this.deleting) return;
         if (!this.confirmingDelete) {
           this.confirmingDelete = true;
-          this.deleteArmedAt = armedNow();
+          this.deleteArm.arm(event);
           return;
         }
-        if (pressTooSoon(this.deleteArmedAt)) return;
+        if (!this.deleteArm.answers(event)) return;
+        this.deleteArm.disarm();
         this.deleting = true;
         this.error = '';
         try {
@@ -1017,14 +1010,12 @@
         });
       },
       async save(event) {
-        // A click from a key has no pointer detail; a submit is Enter in a field.
-        const byKey = !event || event.type === 'submit' || event.detail === 0;
         // While the form asks, only a press on the primary confirms: never
         // Enter in a field, never a press too soon or with the key still down.
         let confirmSecond = false;
         if (this.nameAsk) {
           if (!event || event.type !== 'click' || event.repeat) return;
-          if (this.askKeyHeld || performance.now() - this.askArmedAt < ASK_DEAF_MS) return;
+          if (!this.askWait.answers(event)) return;
           confirmSecond = true;
         }
         if (!this.form.name.trim()) {
@@ -1052,7 +1043,7 @@
           const answer = errorOf(err);
           const namesake = answer.code === 'client_exists' && err.response && err.response.data && err.response.data.client;
           if (namesake && namesake.id) {
-            this.askAboutNamesake(namesake, byKey);
+            this.askAboutNamesake(namesake);
             return;
           }
           // Each refusal in zir words, at the field it is about (system_3

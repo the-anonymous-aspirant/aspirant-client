@@ -1,5 +1,6 @@
 import { test, expect, type Page, type Route } from '@playwright/test';
 import { seedTrustedSessionAs, dismissMobileSidebarIfPresent } from './helpers/mockBackend';
+import { pastDeaf, pressTwice } from './helpers/armedPress';
 import { expectTickArea } from './helpers/tickArea';
 import { expectRefusalReads } from './helpers/refusalInk';
 
@@ -144,6 +145,7 @@ test.describe('#10633 Removed rows on Transactions', () => {
     await expect(page.locator('[data-test="removed-purge-note"]')).toHaveText('Deleted from your book; the change is kept in its history.');
     await expect(view).not.toContainText(/erase|no trace|gone forever/i);
     expect(posts(fake)).toEqual([]);
+    await page.waitForTimeout(700); // past the 600 ms an armed button waits (system_3 #12313)
     await purge.click();
     await expect.poll(() => posts(fake)).toEqual([
       { path: '/invoicing/payments/purge', body: { ids: [2] } },
@@ -219,6 +221,7 @@ test.describe('#12289 the removed view works like the list it came from', () => 
     const bar = page.locator('[data-test="removed-bar"]');
     await bar.locator('[data-test="removed-purge"]').click();
     await expect(bar.locator('[data-test="removed-purge-note"]')).toHaveText('Deleted from your book; the change is kept in its history.');
+    await page.waitForTimeout(700); // a press within 600 ms of arming is not taken anywhere (system_3 #12313)
     await bar.locator('[data-test="removed-restore"]').click();
     await expect(bar.locator('[data-test="removed-error"]')).toHaveText(`Nothing was restored: ${STALE}`);
     await expectRefusalReads(bar.locator('[data-test="removed-error"]'), 'RemovedRows: the phone bar');  // system_3 #12299
@@ -309,6 +312,7 @@ test.describe('#12289 the removed view works like the list it came from', () => 
     await page.locator('[data-test="removed-select-all"]').getByRole('checkbox').check();
     const purge = page.locator('[data-test="removed-purge"]');
     await purge.click();
+    await page.waitForTimeout(700); // past the 600 ms an armed button waits (system_3 #12313)
     await purge.click();
     await expect(page.locator('[data-test="removed-error"]')).toHaveText(`1 payment deleted for good; 2 expenses kept: ${STALE}`);
   });
@@ -327,4 +331,28 @@ test.describe('#12289 the removed view works like the list it came from', () => 
     await page.locator('[data-test="removed-back"]').click();
     await expect(page.locator('[data-test="removed-show"]')).toHaveCount(0);
   });
+});
+
+// system_3 #12313 (§3.173 Decision 6): a double tap, two real presses at one
+// point 120 ms apart, arms the button and does nothing more; it stays armed
+// with its line, and a press after 600 ms acts.
+test.describe('#12313 a double tap on Delete for good', () => {
+  test.skip(({ isMobile }) => isMobile, 'widths set by this spec');
+  for (const width of [390, 1440]) {
+    test(`at ${width}: it arms and purges nothing; a press after 600 ms purges`, async ({ page }) => {
+      const fake = newFake();
+      await openView(page, fake, width);
+      const view = page.locator('[data-test="removed-view"]');
+      await view.locator('[data-test="removed-select-all"]').getByRole('checkbox').check();
+      const purge = page.locator('[data-test="removed-purge"]');
+      expect(await pressTwice(page, purge)).toBeLessThan(600);
+      await page.waitForTimeout(300);
+      expect(posts(fake)).toEqual([]);
+      await expect(purge).toHaveText('Delete 3 transactions for good');
+      await expect(page.locator('[data-test="removed-purge-note"]').first()).toBeVisible();
+      await pastDeaf(page);
+      await purge.click();
+      await expect.poll(() => posts(fake).length).toBeGreaterThan(0);
+    });
+  }
 });

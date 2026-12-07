@@ -189,7 +189,7 @@
   import UnsentAsk from './UnsentAsk.vue';
   import { unsentGuard } from './unsentGuard.js';
   import { historyLines } from './auditHistory.js';
-  import { armedNow, pressTooSoon } from './armedPress.js';
+  import { ArmedPress } from './armedPress.js';
   import { amountValue, readAmount, showAmount } from './amounts.js';
   import { categoryOptions, categoryState, findCategory, namesWithOwn } from './expenseCategories.js';
   import { newCategoryInBook } from './bookSelection.js';
@@ -266,6 +266,16 @@
     // `removed` and `edited` name the expense, so the list can leave a line
     // where its row stood (system_3 #12301).
     emits: ['update:open', 'changed', 'category-updated', 'categories-changed', 'open-expense', 'removed', 'edited'],
+    created() {
+      // armedPress.js (system_3 #12313, §3.173 Decisions 6 and 7): the
+      // armed Remove, and the wait on the question's second Save.
+      this.removeArm = new ArmedPress(() => (this.confirmingRemove = false));
+      this.twinArm = new ArmedPress();
+    },
+    beforeUnmount() {
+      this.removeArm.disarm();
+      this.twinArm.disarm();
+    },
     data() {
       return {
         form: blankForm(),
@@ -294,11 +304,10 @@
         // A receipt picked for a new entry, held in the browser until Save.
         receiptFile: null,
         receiptError: '',
-        // The expense the server found that this one looks like, when the
-        // question appeared, and the one "Open" opens once this closes
-        // (system_3 #12295).
+        // The expense the server found that this one looks like, and the one
+        // "Open" opens once this closes (system_3 #12295); twinArm (created)
+        // holds when the question appeared.
         twin: null,
-        twinArmedAt: null,
         openAfterClose: null,
       };
     },
@@ -401,10 +410,13 @@
       },
     },
     watch: {
+      confirmingRemove(on) {
+        if (!on) this.removeArm.disarm();
+      },
       // Changing the day, the amount or the payee clears the question.
       twinKey() {
         this.twin = null;
-        this.twinArmedAt = null;
+        this.twinArm.disarm();
       },
       // Choosing another category drops a name added here, and ends the
       // offer to restore one just removed; a reason under the field was
@@ -441,7 +453,7 @@
       open(isOpen) {
         if (isOpen) {
           this.twin = null;
-          this.twinArmedAt = null;
+          this.twinArm.disarm();
           this.openAfterClose = null;
           this.form = this.expense ? formFrom(this.expense) : blankForm();
           this.error = '';
@@ -623,10 +635,10 @@
         this.receiptFile = null;
         this.receiptError = '';
       },
-      async save() {
+      async save(event) {
         // An armed press (#12313 ruling 1): a double tap on Save does not
         // also answer the question.
-        if (this.twin && pressTooSoon(this.twinArmedAt)) return;
+        if (this.twin && !this.twinArm.answers(event)) return;
         this.error = '';
         this.fieldErrors = noFieldErrors();
         const refused = this.check();
@@ -661,7 +673,7 @@
             const twin = lookAlikeOf(err);
             if (twin) {
               this.twin = twin;
-              this.twinArmedAt = armedNow();
+              this.twinArm.arm(null, { watch: false });
               return;
             }
             this.showRefusal(err);
@@ -711,11 +723,14 @@
       },
       // Two steps: the first press arms, the second removes. A removed
       // expense waits under "Show removed rows" (§3.143 Decision 6).
-      async remove() {
+      async remove(event) {
         if (!this.confirmingRemove) {
           this.confirmingRemove = true;
+          this.removeArm.arm(event);
           return;
         }
+        if (!this.removeArm.answers(event)) return;
+        this.removeArm.disarm();
         this.removing = true;
         this.error = '';
         try {
