@@ -47,21 +47,23 @@ import ForgotPasswordView from '../views/ForgotPasswordView.vue';
 import ResendVerificationView from '../views/ResendVerificationView.vue';
 import NotFound from '../views/NotFound.vue';
 import { TIER, tierOf } from '../lib/tiers.js';
+import { lazyView, trackNavigation } from './lazyView.js';
 
 // Views that pull a large library load when their route opens, not with the
 // first page (system_3 #11650): pdfmake (KvittoMaker, the card generator),
 // chart.js (the two Pappas trackers, a browser flow's detail, the SQL game)
 // and vue-flow with dagre, marked and dompurify (a goal's tree). A static
 // import here put each library in the first page's preloads, for every
-// visitor, signed in or not.
-const GameSql = () => import('../views/applications/GameSql.vue');
-const GoalTreeCanvas = () => import('../views/member/shared/GoalTreeCanvas.vue');
-const PappasPushups = () => import('../views/member/personal/PappasPushups.vue');
-const PappasSitups = () => import('../views/member/personal/PappasSitups.vue');
-const FlowDetail = () => import('../views/admin/browser-flows/FlowDetail.vue');
-const KvittoMaker = () => import('../views/admin/tools/KvittoMaker.vue');
-const CardgenApp = () => import('../views/admin/cardgen/CardgenApp.vue');
-const ChristmasApp = () => import('../views/admin/christmas/ChristmasApp.vue');
+// visitor, signed in or not. lazyView reloads the page once when a file fails
+// to load after a release (system_3 #13575).
+const GameSql = lazyView(() => import('../views/applications/GameSql.vue'));
+const GoalTreeCanvas = lazyView(() => import('../views/member/shared/GoalTreeCanvas.vue'));
+const PappasPushups = lazyView(() => import('../views/member/personal/PappasPushups.vue'));
+const PappasSitups = lazyView(() => import('../views/member/personal/PappasSitups.vue'));
+const FlowDetail = lazyView(() => import('../views/admin/browser-flows/FlowDetail.vue'));
+const KvittoMaker = lazyView(() => import('../views/admin/tools/KvittoMaker.vue'));
+const CardgenApp = lazyView(() => import('../views/admin/cardgen/CardgenApp.vue'));
+const ChristmasApp = lazyView(() => import('../views/admin/christmas/ChristmasApp.vue'));
 
 // Access-tier gates (epic #5113-A2/A3). The guard below reads user_role and
 // admits when its tier clears the route's minTier. tierOf accepts both the tier
@@ -221,6 +223,9 @@ const router = createRouter({
   history: createWebHistory(),
   routes,
 });
+
+// First, so a lazy route's loader knows which navigation it serves (#13575).
+trackNavigation(router);
 
 // When the route path actually changes, tear down any overlay left open across
 // the navigation without unwinding history — the navigation restructures the
