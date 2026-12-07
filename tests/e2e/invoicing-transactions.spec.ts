@@ -1176,6 +1176,7 @@ test.describe('#12286 the selection bar on Transactions', () => {
     // Remove armed: no reason line; disarmed, the caption is back.
     await bulkRemove(page).click();
     await expect(page.locator('.create__hints p')).toHaveCount(0);
+    await page.waitForTimeout(700); // a press within 600 ms of arming is not taken anywhere (system_3 #12313)
     await select(page, 'M-e2').uncheck();
     await expect(bulkRemove(page)).toHaveText('Remove (1)');
     await select(page, 'M-e2').check();
