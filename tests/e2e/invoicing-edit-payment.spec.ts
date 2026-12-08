@@ -225,15 +225,20 @@ test.describe('#10694 Edit a payment', () => {
     expect(patches(fake)).toEqual([]);
   });
 
-  test('a payment on a draft names the draft, locks its category, and Remove says it comes off the draft', async ({ page }) => {
+  test('a payment on a draft names the draft, reads its category as text, and Remove says it comes off the draft', async ({ page }) => {
     const fake = newFake();
     await open(page, fake);
     const dialog = await openEdit(page, 'PP-draft');
     await expect(dialog.locator('[data-test="edit-draft-line"]')).toHaveText(
       'On draft invoice D-12. The draft keeps the amount and description it was made with: change them there too.',
     );
-    await expect(dialog.locator('[data-test="edit-category"]')).toBeDisabled();
-    await expect(dialog.locator('[data-test="edit-category-locked"]')).toHaveText('On draft invoice D-12: take it off the draft first.');
+    // Its Category is text, with the rule under it: no select offers what
+    // the server refuses (system_3 #12317 review point 2).
+    await expect(dialog.locator('[data-test="edit-category"]')).toHaveCount(0);
+    await expect(dialog.locator('[data-test="edit-category-text"]')).toHaveText(/Category\s*Paid work/);
+    await expect(dialog.locator('[data-test="edit-category-rule"]')).toHaveText(
+      'A payment on an invoice keeps its category. To change it, delete the draft; an issued invoice has to be cancelled.',
+    );
     const remove = dialog.locator('[data-test="edit-remove"]');
     await expect(remove).toHaveText('Remove');
     await remove.click();

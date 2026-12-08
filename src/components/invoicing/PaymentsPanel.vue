@@ -446,6 +446,11 @@
          The one "select all" sits above the months on both layouts and counts
          rows in open months only (Decision 5). -->
     <template v-else>
+    <!-- The rule, said once where the rows are, while a payment whose
+         category is text for it is in view (system_3 #12317 ruling 2, the
+         form of §3.132 Decision 2). Below 640px no card offers a category,
+         so nothing needs it (ruling 5). -->
+    <p v-if="!narrow && onInvoiceShown" class="muted category-rule" data-test="category-rule">{{ categoryRule }}</p>
     <div v-if="visibleRows.length" class="select-all" data-test="select-all-shown">
       <AspCheckbox
         v-if="selectableShown.length"
@@ -674,7 +679,11 @@
         ><template v-if="i">{{ ' · ' }}</template><span :data-test="part.test">{{ part.text }}</span></template></span>
       </template>
       <template #cell-category="{ row }">
-        <div v-if="row.payment" class="cell-select">
+        <!-- A payment on a draft or an issued invoice keeps its category, so
+             its row offers no select: the category is text, and the
+             Invoice column beside it says which invoice (system_3 #12317
+             ruling 1; §3.173 Decision 13). -->
+        <div v-if="row.payment && !onInvoice(row.payment)" class="cell-select">
           <AspSelect
             :model-value="row.payment.category"
             :options="categoryOptionsFor(row.payment)"
@@ -705,6 +714,11 @@
           />
         </div>
         <span v-else data-test="row-category">{{ row.categoryLabel }}</span>
+        <!-- A change the server still refused (the draft was made in another
+             tab) is said here, under the cell it came from, in view where ze
+             chose it; never at the foot of the list (system_3 #12317 ruling
+             4). It goes when the row is written again or a filter changes. -->
+        <p v-if="rowRefusal && rowRefusal.key === row.key" class="error refusal row-refusal" role="alert" data-test="row-category-refused">{{ rowRefusal.text }}</p>
         <!-- §3.143 Decision 3: the row the Book does not count says so. -->
         <span v-if="!inBook(row)" class="muted not-in-book" data-test="row-not-in-book">Not in the Book</span>
       </template>
@@ -878,6 +892,7 @@
   import { namesAreSame } from './payerMatch.js';
   import { focusIfDropped } from './refusalFocus.js';
   import { ArmedPress } from './armedPress.js';
+  import { ON_INVOICE_CATEGORY_RULE, onInvoice } from './onInvoice.js';
 
   // "2 of 5 kept their category: 2026-08-12 €40.00, 2026-08-14 €25.00 (on an
   // issued invoice; cancel it first)." One shared reason closes the line;
@@ -908,6 +923,16 @@
     const cut = name.length > REASON_NAME_MAX ? `${name.slice(0, REASON_NAME_MAX - 1).trimEnd()}\u2026` : name;
     return `${cut}, ${amount}`;
   }
+
+  // Set category's count of the payments it did not send because they are on
+  // an invoice (system_3 #12317 ruling 3).
+  function skippedLine(k, total) {
+    return `${k} of ${total} ${k === 1 ? 'was' : 'were'} not changed: ${k === 1 ? 'it is' : 'they are'} on an invoice.`;
+  }
+
+  // A row's category change the server refused because the payment is on a
+  // draft, in the client's words (system_3 #12317 ruling 4).
+  const NOT_CHANGED_ON_DRAFT = 'Not changed: this payment is on a draft invoice.';
 
   function bulkFailureLine(failed, total) {
     const k = failed.length;
@@ -991,6 +1016,10 @@
         landedIn: '',
         saving: new Set(),
         rowError: '',
+        // A refused category change, under its row: { key, text } (system_3
+        // #12317 ruling 4).
+        rowRefusal: null,
+        categoryRule: ON_INVOICE_CATEGORY_RULE,
         narrow: false,
         // Below 640px, a set category too long for the room beside the
         // direction strip (system_3 #12293).
@@ -1666,6 +1695,11 @@
       selectableShown() {
         return this.visibleRows.filter((r) => this.selectable(r));
       },
+      // A payment in view whose category is text, because it is on an
+      // invoice (system_3 #12317 ruling 2).
+      onInvoiceShown() {
+        return this.visibleRows.some((r) => r.payment && onInvoice(r.payment));
+      },
       allShownSelected() {
         return this.selectableShown.length > 0 && this.selectableShown.every((r) => this.selected.includes(r.key));
       },
@@ -1747,6 +1781,7 @@
         this.filterOpen = {};
         this.$nextTick(this.fitCategory);
         this.dropSavedLines();
+        this.rowRefusal = null;
         // Money out has no invoice: the filter is not offered under Out.
         if (d === 'out') this.invoiceFilter = 'all';
       },
@@ -1754,10 +1789,12 @@
         this.filterOpen = {};
         this.$nextTick(this.fitCategory);
         this.dropSavedLines();
+        this.rowRefusal = null;
       },
       invoiceFilter() {
         this.filterOpen = {};
         this.dropSavedLines();
+        this.rowRefusal = null;
       },
       // After a save, an import or a restore: every month that holds a new
       // row, or a row whose date moved it there, opens, and the newest of
@@ -2044,6 +2081,9 @@
       clientNameOf(payment) {
         const c = payment.client_id ? this.clients.find((x) => x.id === payment.client_id) : null;
         return c ? c.name : '';
+      },
+      onInvoice(payment) {
+        return onInvoice(payment);
       },
       isPayPalTransferIntoN26(row) {
         return row.source === 'n26' && (row.sender_name || '').toLowerCase().includes('paypal');
@@ -2659,11 +2699,20 @@
       // is. Rows that succeed leave the selection; rows the server refuses
       // stay selected and are named in one alert that stays until the next
       // bulk action (design_agent c60951 rule 5, D2).
+      //
+      // A payment on an invoice keeps its category, so it is not sent: it
+      // stays ticked and the line counts it. Choosing Paid work, which it
+      // already has, leaves nothing undone, so it is neither counted nor
+      // kept (system_3 #12317 ruling 3, review point 3).
       async setCategory(category) {
         if (!category || !this.canSetCategory || this.bulkSaving) return;
-        const rows = this.selectableShown.filter((r) => this.selected.includes(r.key));
+        const ticked = this.selectableShown.filter((r) => this.selected.includes(r.key));
+        const held = ticked.filter((r) => r.direction === 'in' && onInvoice(r.payment));
+        const rows = ticked.filter((r) => !held.includes(r));
+        const skipped = category === 'paid_work' ? [] : held;
         this.bulkSaving = true;
         this.bulkError = '';
+        this.rowRefusal = null;
         const failed = [];
         for (const row of rows) {
           this.saving = new Set([...this.saving, row.key]);
@@ -2680,8 +2729,11 @@
             this.saving = next;
           }
         }
-        this.selected = failed.map((f) => f.row.key);
-        if (failed.length) this.bulkError = bulkFailureLine(failed, rows.length);
+        this.selected = [...skipped, ...failed.map((f) => f.row)].map((r) => r.key);
+        const lines = [];
+        if (skipped.length) lines.push(skippedLine(skipped.length, ticked.length));
+        if (failed.length) lines.push(bulkFailureLine(failed, ticked.length));
+        this.bulkError = lines.join(' ');
         this.bulkSaving = false;
         this.changed();
       },
@@ -2797,14 +2849,19 @@
       },
       async patch(row, change) {
         this.rowError = '';
+        this.rowRefusal = null;
         this.saving = new Set([...this.saving, `p${row.id}`]);
         try {
           this.emitSaved('payments', await patchPayment(row.id, change));
           this.changed();
         } catch (err) {
-          // The server refused (for example a payment already on an issued
-          // invoice); the parent's reload puts the select back to the truth.
-          this.rowError = refusalOf(errorOf(err), { form: 'payment' }).text;
+          // The server refused (a draft made in another tab, an invoice
+          // issued there); the parent's reload puts the row back to the
+          // truth, and the reason stands under the row (system_3 #12317
+          // ruling 4). Any other refusal keeps its own sentence, there too.
+          const failure = errorOf(err);
+          const text = failure.code === 'payment_on_draft' ? NOT_CHANGED_ON_DRAFT : refusalOf(failure, { form: 'payment' }).text;
+          this.rowRefusal = { key: `p${row.id}`, text };
           this.changed();
         } finally {
           const next = new Set(this.saving);
@@ -3301,6 +3358,17 @@
 
   .select-all {
     margin-bottom: var(--space-sm);
+  }
+
+  /* The rule for the rows whose category is text (system_3 #12317 ruling 2). */
+  .category-rule {
+    margin: 0 0 var(--space-xs);
+  }
+
+  /* A refused category change, under its cell (system_3 #12317 ruling 4). */
+  .row-refusal {
+    margin: var(--space-2xs) 0 0;
+    font-size: var(--text-sm);
   }
 
   .select-all__note {
