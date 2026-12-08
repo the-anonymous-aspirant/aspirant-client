@@ -580,8 +580,11 @@ test.describe('#8367 Invoices app — profile, clients, import, categorisation',
     fake.patchFailure = { status: 409, body: { error: { code: 'payment_on_issued_invoice', message: 'payment is on issued invoice 3; cancel that invoice before changing its category' } } };
     await category.click();
     await page.getByRole('option', { name: 'Gift' }).click();
-    // The page showed the payment as free: it is stale (c77188 group 7).
-    await expect(page.locator('[data-test="payment-error"]')).toHaveText('This was changed since the page loaded. Reload the page to see it as it is now.');
+    // The page showed the payment as free: it is stale (c77188 group 7). The
+    // reason stands under the row, not at the foot of the list (system_3
+    // #12317 ruling 4).
+    await expect(page.locator('[data-test="payment-error"]')).toHaveCount(0);
+    await expect(page.locator('[data-test="row-category-refused"]')).toHaveText('This was changed since the page loaded. Reload the page to see it as it is now.');
     await expect(category).toContainText('Paid work');
   });
 

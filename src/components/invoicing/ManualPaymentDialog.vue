@@ -38,6 +38,9 @@
             <div v-if="issued && clientName"><dt>Client</dt><dd>{{ clientName }}</dd></div>
             <div v-if="issued && payment.note"><dt>What it was for</dt><dd>{{ payment.note }}</dd></div>
           </dl>
+          <!-- The same rule as a draft's, under the Category it read
+               (system_3 #12317 review point 2). -->
+          <p v-if="issued" class="manual-form__hint" data-test="edit-category-rule">{{ categoryRule }}</p>
         </template>
       </template>
 
@@ -130,18 +133,22 @@
       </template>
 
       <template v-if="editing && !issued">
-        <div class="full-select">
+        <!-- A payment on a draft keeps its category, so no select offers
+             one: the Category is text, with the rule under it (system_3
+             #12317 review point 2; §3.143 Decision 5 as amended). -->
+        <div v-if="draft" class="category-text">
+          <dl class="facts" data-test="edit-category-text">
+            <div><dt>Category</dt><dd>{{ categoryLabel }}</dd></div>
+          </dl>
+          <p class="manual-form__hint" data-test="edit-category-rule">{{ categoryRule }}</p>
+        </div>
+        <div v-else class="full-select">
           <AspSelect
             v-model="form.category"
             :options="categoryOptions"
             label="Category"
-            :disabled="draft"
-            :aria-describedby="draft ? 'edit-category-locked' : undefined"
             data-test="edit-category"
           />
-          <p v-if="draft" id="edit-category-locked" class="manual-form__hint" data-test="edit-category-locked">
-            On draft invoice {{ draftLabel }}: take it off the draft first.
-          </p>
         </div>
         <!-- An imported payment's payer is a bank fact; what ze can change is
              the client it belongs to. -->
@@ -252,6 +259,7 @@
   } from './api.js';
   import { focusAfterRefusal } from './refusalFocus.js';
   import { ownEntry, refusalOf } from './refusals.js';
+  import { ON_INVOICE_CATEGORY_RULE } from './onInvoice.js';
 
   const noFieldErrors = () => ({ paid_on: '', amount: '', sender_name: '', reference: '', note: '', new_client_address: '', new_client_email: '' });
 
@@ -314,6 +322,7 @@
     data() {
       return {
         form: blankForm(),
+        categoryRule: ON_INVOICE_CATEGORY_RULE,
         saving: false,
         error: '',
         // A refusal about one field, said at that field (system_3 #12298).
@@ -765,6 +774,14 @@
 
   .manual-form__lock {
     margin: 0;
+  }
+
+  /* A payment on a draft: its Category as text, the rule close under it
+     (system_3 #12317 review point 2). */
+  .category-text {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-2xs);
   }
 
   /* What the bank recorded, as plain text in two columns (§3.22: nothing
