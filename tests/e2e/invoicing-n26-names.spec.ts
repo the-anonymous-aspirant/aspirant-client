@@ -158,7 +158,7 @@ for (const [label, size] of [['1440', { width: 1440, height: 900 }], ['390', { w
       await expect(editor).toHaveAttribute('data-status', 'draft');
       // In #12274's form: amount, payer, the shown reference when there is
       // one, and the day. The derived csv-… id is never shown.
-      const covers = editor.locator('.covers__item');
+      const covers = editor.locator('[data-test="draft-covers-line"]');
       await expect(covers).toHaveText(['€150.00 from Galerie Nord Esempio, 1 Oct 2026', `€80.00 from Atelier Fittizio (N26 ${CONFIRMATION}), 2 Oct 2026`]);
       await expectNoDerivedID(page, 'the draft dialog');
     });

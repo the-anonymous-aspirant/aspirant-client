@@ -11,6 +11,7 @@ export function onInvoice(payment) {
 }
 
 // The rule, said once where the rows are and under the Edit dialog's
-// Category. It names only what the app offers: "take it off its draft" joins
-// it with the draft's "Take off" (system_3 #13641; §3.173 Decision 13).
-export const ON_INVOICE_CATEGORY_RULE = 'A payment on an invoice keeps its category. To change it, delete the draft; an issued invoice has to be cancelled.';
+// Category, as §3.173 Decision 13 words it. It names only what the app
+// offers: "take it off its draft" came with the draft's "Take off" (system_3
+// #13641, design ack c86333 on #12317).
+export const ON_INVOICE_CATEGORY_RULE = 'A payment on an invoice keeps its category. To change it, take it off its draft or delete the draft; an issued invoice has to be cancelled.';

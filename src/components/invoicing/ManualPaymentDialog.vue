@@ -215,7 +215,7 @@
              from 641px, under the armed button on a phone (system_3 #12305
              ruling 2; ModalActions' note slot). -->
         <template v-if="editing && !issued && confirmingRemove && draft" #note>
-          <p class="manual-form__hint remove-effect" role="status" data-test="edit-remove-effect">It is also taken off draft {{ draftLabel }}.</p>
+          <p class="manual-form__hint remove-effect" role="status" data-test="edit-remove-effect">It is also taken off draft {{ draftLabel }}. Restore puts it back.</p>
         </template>
         <template v-if="issued">
           <AspButton variant="secondary" data-test="edit-close" @click="onOpenChange(false)">Close</AspButton>
