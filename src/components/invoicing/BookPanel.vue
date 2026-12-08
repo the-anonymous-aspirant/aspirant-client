@@ -324,6 +324,10 @@
              the browser from what the tab holds, so it needs the Book to
              have loaded; until then the button is disabled and the caption
              is the reason (§3.114). -->
+        <!-- The PDF's format and size, above the button they shape
+             (system_3 #13293, design ack c83384 1): between the CSV's
+             caption and this button. The CSV keeps its format. -->
+        <ExportFormat v-model="pdfChoice" surface="book" test="book-pdf-format" class="export__format" />
         <AspButton
           variant="secondary"
           class="export__button export__button--next"
@@ -334,7 +338,7 @@
           data-test="book-pdf"
           @click="downloadBookPdf"
         >
-          {{ pdfButton }}
+          {{ pdfButtonLabel }}
         </AspButton>
         <p id="book-pdf-caption" class="export__scope muted" data-test="book-pdf-caption">{{ pdfCaption }}</p>
       </div>
@@ -430,6 +434,7 @@
     deleteBookPreset,
     downloadBlob,
     errorOf,
+    exportImage,
     formatBerlinDay,
     formatDay,
     writtenDay,
@@ -437,8 +442,11 @@
     getBookSelection,
     listExpenseCategories,
     putBookSelection,
+    saveBlob,
     updateBookPreset,
   } from './api.js';
+  import ExportFormat from './ExportFormat.vue';
+  import { fileNameFor, formatLabel, rememberedChoice, wireOf, withTail } from './exportFormat.js';
   import { focusAfterRefusal, focusIfDropped } from './refusalFocus.js';
   import { refusalOf } from './refusals.js';
   import { ArmedPress } from './armedPress.js';
@@ -527,7 +535,7 @@
 
   export default {
     name: 'BookPanel',
-    components: { AspButton, AspCheckbox, AspDataTable, AspEmptyState, AspInput, AspModal, AspSelect, BookChart, ExpenseReceiptDialog, ManualExpenseDialog, ManualPaymentDialog, ModalActions, UnsentAsk },
+    components: { AspButton, AspCheckbox, AspDataTable, AspEmptyState, AspInput, AspModal, AspSelect, BookChart, ExpenseReceiptDialog, ManualExpenseDialog, ManualPaymentDialog, ModalActions, ExportFormat, UnsentAsk },
     mixins: [unsentGuard],
     props: {
       payments: { type: Array, required: true },
@@ -559,7 +567,8 @@
         pdfDownloading: false,
         pdfError: '',
         pdfUnprintable: '',
-        pdfButton: BOOK_PDF_BUTTON,
+        // The PDF's format and size, remembered in this browser (#13293).
+        pdfChoice: rememberedChoice('book'),
         NOT_COUNTED_ROW,
         // The month the export is scoped to, "YYYY-MM", or '' for the whole
         // book. Not remembered between visits: an export scoped by a
@@ -812,13 +821,20 @@
         return this.pdfMonths.reduce((n, m) => n + m.rows.length, 0);
       },
       pdfCaption() {
-        return bookPdfCaption({
+        const caption = bookPdfCaption({
           loaded: !!this.book,
           entries: this.pdfEntries,
           selectionName: this.name,
           monthKey: this.exportMonth,
           monthLabel: this.exportMonth ? monthLabel(this.exportMonth) : '',
         });
+        // A picture format adds its size and shape (#13293, c83384 1).
+        return this.book ? withTail(caption, this.pdfChoice) : caption;
+      },
+      // "Book entries (PDF)", or the chosen format (§3.159 Decision 2).
+      pdfButtonLabel() {
+        const format = formatLabel(this.pdfChoice.format);
+        return format === 'PDF' ? BOOK_PDF_BUTTON : `Book entries (${format})`;
       },
       // Open now: zir own choice, else the newest month WITH entries; a lone
       // month is open (§3.145 Decision 3, §3.17 R3). The Book has no filter.
@@ -853,6 +869,15 @@
       this.presetDeleteArm = new ArmedPress(() => (this.confirmingDelete = false));
     },
     watch: {
+      // A new Format, Size or "Paid in" clears what was said about the last
+      // file (#13293; #12298 ruling 4).
+      pdfChoice() {
+        this.pdfError = '';
+        this.pdfUnprintable = '';
+      },
+      exportMonth() {
+        this.pdfError = '';
+      },
       confirmingDelete(on) {
         if (!on) this.presetDeleteArm.disarm();
       },
@@ -977,6 +1002,15 @@
           unprintable,
         });
       },
+      // The file's error line, brought into view; focus stays on the button
+      // (#12298 rulings 1 and 3).
+      showPdfError(text) {
+        this.pdfError = text;
+        this.$nextTick(() => {
+          const el = this.$el.querySelector('[data-test="book-pdf-error"]');
+          if (el) el.scrollIntoView({ block: 'nearest' });
+        });
+      },
       async downloadBookPdf() {
         if (this.pdfDownloading || !this.book) return;
         this.pdfDownloading = true;
@@ -998,14 +1032,22 @@
           // What is about to be drawn, for anything that wants to read the
           // document and not the drawn pages (the Book spec does).
           this.$el.dispatchEvent(new CustomEvent('book-pdf', { bubbles: true, detail: { fileName, doc } }));
-          await pdfMake.createPdf(doc).download(fileName);
+          if (wireOf(this.pdfChoice)) {
+            // A picture format: the same PDF, made into pictures by the
+            // server (#13293). Its refusal is said where the PDF's is.
+            const pdf = await pdfMake.createPdf(doc).getBlob();
+            try {
+              saveBlob(await exportImage(pdf, this.pdfChoice), fileNameFor(fileName, this.pdfChoice));
+            } catch (err) {
+              this.showPdfError(refusalOf(errorOf(err), { form: 'export' }).text);
+              return;
+            }
+          } else {
+            await pdfMake.createPdf(doc).download(fileName);
+          }
           this.pdfUnprintable = unprintableBookLine(lost || { entries: 0, title: false });
         } catch {
-          this.pdfError = 'The PDF could not be made. Try again.';
-          this.$nextTick(() => {
-            const el = this.$el.querySelector('[data-test="book-pdf-error"]');
-            if (el) el.scrollIntoView({ block: 'nearest' });
-          });
+          this.showPdfError('The PDF could not be made. Try again.');
         } finally {
           this.pdfDownloading = false;
           focusIfDropped(this, 'pdfButton');
@@ -1300,6 +1342,17 @@
   /* A second file's button sits clear of the first file's caption. */
   .export__button--next {
     margin-top: var(--space-sm);
+  }
+
+  /* With the PDF's Format and Size between them (system_3 #13293), the
+     room goes above the selects, and the button sits under them as the
+     CSV's button sits under "Paid in". */
+  .export__format {
+    margin-top: var(--space-sm);
+  }
+
+  .export__format + .export__button--next {
+    margin-top: 0;
   }
 
   /* The month select sits above the button with a little more room than

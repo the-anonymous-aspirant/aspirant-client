@@ -48,8 +48,15 @@
         </table>
         </div>
         <div class="downloads">
-          <a class="link-button" :href="pdfUrl" data-test="invoice-pdf" target="_blank" rel="noopener" @click="onDownload">{{ downloadLabel }}</a>
-          <p v-if="markFailed" class="error refusal" role="alert" data-test="invoice-pdf-error">The marked copy could not be made.</p>
+          <!-- The file's format and size, before the download (system_3
+               #13293, design ack c83384 1). PDF keeps the link as it was;
+               a picture format is made by the server from the same PDF, so
+               it is a button that shows it is working. -->
+          <ExportFormat v-model="pdfChoice" surface="editor" test="invoice-pdf-format" class="downloads__format" />
+          <a v-if="!pictureChosen" class="link-button" :href="pdfUrl" data-test="invoice-pdf" target="_blank" rel="noopener" @click="onDownload">{{ downloadLabel }}</a>
+          <AspButton v-else ref="pictureButton" variant="secondary" :loading="pictureDownloading" data-test="invoice-pdf" @click="downloadPicture">{{ downloadLabel }}</AspButton>
+          <p v-if="pictureCaption" class="downloads__line muted" data-test="invoice-pdf-caption">{{ pictureCaption }}</p>
+          <p v-if="pdfErrorText" class="downloads__line error refusal" role="alert" data-test="invoice-pdf-error">{{ pdfErrorText }}</p>
         </div>
         <iframe
           v-if="!narrow && previewUrl"
@@ -375,6 +382,7 @@
     writtenDay,
     formatMoney,
     getInvoice,
+    exportImage,
     invoicePdfUrl,
     listAuditEvents,
     listRemovedExpenses,
@@ -382,6 +390,7 @@
     issueInvoice,
     percentFromBp,
     rateBpFromPercent,
+    saveBlob,
     updateDraft,
   } from './api.js';
   import { amountValue, readAmount, showAmount } from './amounts.js';
@@ -389,6 +398,8 @@
   import { focusAfterRefusal } from './refusalFocus.js';
   import { ownEntry, refusalOf } from './refusals.js';
   import { showRemovedLabel } from './removedLabel.js';
+  import ExportFormat from './ExportFormat.vue';
+  import { captionTail, fileNameFor, formatLabel, rememberedChoice, wireOf } from './exportFormat.js';
 
   // A line's server field, as the editor's part of that line.
   const LINE_PARTS = { quantity_milli: 'quantity', unit_price_cents: 'price' };
@@ -418,7 +429,7 @@
   // read-only record that can only be cancelled (Storno).
   export default {
     name: 'InvoiceEditor',
-    components: { AspBadge, AspButton, AspDateInput, AspInput, AspLabelHint, AspModal, AspSelect, AspTextarea, LineDescriptionInput, ModalActions, ReadState, UnsentAsk },
+    components: { AspBadge, AspButton, AspDateInput, AspInput, AspLabelHint, AspModal, AspSelect, AspTextarea, ExportFormat, LineDescriptionInput, ModalActions, ReadState, UnsentAsk },
     mixins: [unsentGuard],
     props: {
       open: { type: Boolean, default: false },
@@ -472,6 +483,11 @@
         // A cancelled invoice's file is a marked copy the server makes when
         // asked; true when it could not (system_3 #12267).
         markFailed: false,
+        // The download's format and size, remembered in this browser, and a
+        // picture download's state and refusal (#13293).
+        pdfChoice: rememberedChoice('editor'),
+        pictureDownloading: false,
+        pictureError: '',
         // Where an exit that asked goes once it is discarded: 'close', or
         // 'next' for a review's Next (system_3 #11670).
         unsentExit: 'close',
@@ -707,11 +723,29 @@
       },
       // A cancelled invoice downloads with "STORNIERT am …" across every
       // page, and the button says so (system_3 #12267).
+      // "Download PDF", or the chosen format (§3.159 Decision 2); a
+      // cancelled invoice's file is the marked copy in any format.
       downloadLabel() {
-        return this.invoice.status === 'cancelled' ? 'Download PDF (marked cancelled)' : 'Download PDF';
+        const what = `Download ${formatLabel(this.pdfChoice.format)}`;
+        return this.invoice.status === 'cancelled' ? `${what} (marked cancelled)` : what;
+      },
+      pictureChosen() {
+        return !!wireOf(this.pdfChoice);
+      },
+      pictureCaption() {
+        return captionTail(this.pdfChoice);
+      },
+      pdfErrorText() {
+        return this.markFailed ? 'The marked copy could not be made.' : this.pictureError;
       },
     },
     watch: {
+      // A new Format or Size clears what was said about the last file
+      // (#13293; #12298 ruling 4).
+      pdfChoice() {
+        this.pictureError = '';
+        this.markFailed = false;
+      },
       // A line goes when what it speaks about changes (system_3 #12298
       // ruling 4): a line's when its refused field does or it is removed,
       // the footer's at any change. Any change also disarms Accept: the
@@ -829,6 +863,7 @@
       setDetail(detail) {
         this.detail = detail;
         this.markFailed = false;
+        this.pictureError = '';
         this.loadHistory(detail.invoice.id);
         if (detail.invoice.status !== 'draft') this.loadPreview(detail.invoice.id);
         const inv = detail.invoice;
@@ -1017,6 +1052,37 @@
           setTimeout(() => URL.revokeObjectURL(url), 0);
         } catch (err) {
           this.markFailed = true;
+        }
+      },
+      // A picture format (#13293): the same PDF the link gives (for a
+      // cancelled invoice the marked copy), made into pictures by the
+      // server. A refusal is said under the button; focus stays on it.
+      async downloadPicture() {
+        if (this.pictureDownloading) return;
+        this.pictureDownloading = true;
+        this.pictureError = '';
+        this.markFailed = false;
+        const cancelled = this.invoice.status === 'cancelled';
+        try {
+          let res;
+          try {
+            res = await axios.get(invoicePdfUrl(this.invoice.id), { responseType: 'blob' });
+          } catch {
+            if (cancelled) this.markFailed = true;
+            else this.pictureError = 'The PDF could not be read. Try again.';
+            return;
+          }
+          const name = attachmentName(res.headers) || `Rechnung-${this.invoice.invoice_number}${cancelled ? '-storniert' : ''}.pdf`;
+          try {
+            saveBlob(await exportImage(res.data, this.pdfChoice), fileNameFor(name, this.pdfChoice));
+          } catch (err) {
+            this.pictureError = refusalOf(errorOf(err), { form: 'export' }).text;
+          }
+        } finally {
+          this.pictureDownloading = false;
+          const b = this.$refs.pictureButton;
+          const el = b && (b.$el || b);
+          if (el && document.activeElement === document.body && typeof el.focus === 'function') el.focus();
         }
       },
       clearPreview() {
@@ -1677,6 +1743,18 @@
     gap: var(--space-sm);
   }
 
+  /* The Format and Size row, the caption and a refusal each take the whole
+     width, so the download stays where it was in its own row (#13293). */
+  .downloads__format,
+  .downloads__line {
+    flex: 1 1 100%;
+    margin: 0;
+  }
+
+  .downloads__line:not(.error) {
+    font-size: var(--text-sm);
+  }
+
   /* AspButton renders only a <button>; the PDF stays a real link (its href is
      the download), styled as AspButton secondary md, so it is as tall as the
      dialog's other buttons at every width (34px), well over §3.122 P8's 24px
@@ -1728,6 +1806,11 @@
 
     .downloads > * {
       width: 100%;
+    }
+
+    .downloads__format,
+    .downloads__line {
+      grid-column: 1 / -1;
     }
   }
 

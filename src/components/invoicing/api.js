@@ -5,6 +5,7 @@
 
 import axios from 'axios';
 import { formatBerlinDay, writtenBerlinDay } from './days.js';
+import { fileNameFor, wireOf } from './exportFormat.js';
 
 const base = '/api/invoicing';
 
@@ -236,6 +237,8 @@ export function errorOf(err) {
     clientName: (data && data.client && data.client.name) || '',
     // Set by a failed import only when the server kept a copy (#10567).
     copyExpiresAt: data.copy_expires_at || '',
+    // cannot_fit: the smallest readable size the server reached (#13292).
+    smallestKb: (envelope.details && envelope.details.smallest_kb) || 0,
   };
 }
 
@@ -496,32 +499,71 @@ export function stampedFilename(filename, now = new Date()) {
 // so an older download and a newer one differ in the Downloads folder
 // (system_3 #10057, from #9990 and #9964). `filename` is the fallback base
 // when the server names none.
-export async function downloadBlob(url, filename) {
+//
+// `as` (system_3 #13293) is a picture choice, exportFormat.js's
+// { format, size }: the fetched PDF is then sent to exportImage and its
+// answer saved instead, under the PDF's name with the picture's extension.
+export async function downloadBlob(url, filename, as = null) {
   let res;
   try {
     res = await axios.get(url, { responseType: 'blob' });
   } catch (err) {
-    // With responseType 'blob' an error body arrives as a Blob too, so the
-    // server's {error:{code,message}} would be unreadable to errorOf. Parse it
-    // back into JSON so a refusal can say why (system_3 #9960).
-    const data = err && err.response && err.response.data;
-    if (data && typeof data.text === 'function') {
-      try {
-        err.response.data = JSON.parse(await data.text());
-      } catch {
-        // Not JSON: leave it, and errorOf falls back to its generic message.
-      }
-    }
+    await jsonErrorBody(err);
     throw err;
   }
-  const href = URL.createObjectURL(res.data);
+  const name = filenameFromDisposition(res.headers && res.headers['content-disposition']) || stampedFilename(filename);
+  if (wireOf(as)) {
+    saveBlob(await exportImage(res.data, as), fileNameFor(name, as));
+    return;
+  }
+  saveBlob(res.data, name);
+}
+
+// With responseType 'blob' an error body arrives as a Blob too, so the
+// server's {error:{code,message}} would be unreadable to errorOf. Parse it
+// back into JSON so a refusal can say why (system_3 #9960).
+async function jsonErrorBody(err) {
+  const data = err && err.response && err.response.data;
+  if (data && typeof data.text === 'function') {
+    try {
+      err.response.data = JSON.parse(await data.text());
+    } catch {
+      // Not JSON: leave it, and errorOf falls back to its generic message.
+    }
+  }
+}
+
+// Hand a blob to the browser as a download under `name`.
+export function saveBlob(blob, name) {
+  const href = URL.createObjectURL(blob);
   const a = document.createElement('a');
   a.href = href;
-  a.download = filenameFromDisposition(res.headers && res.headers['content-disposition']) || stampedFilename(filename);
+  a.download = name;
   document.body.appendChild(a);
   a.click();
   a.remove();
   setTimeout(() => URL.revokeObjectURL(href), 1000);
+}
+
+// A PDF as a picture format at a size preset (system_3 #13293; the route is
+// aspirant-server #13292): `as` is exportFormat.js's { format, size }. The
+// answer is the file's blob. Nothing is stored on the server. A refusal
+// (cannot_fit with details.smallest_kb, busy, unreadable_pdf, too_many_pages)
+// arrives readable to errorOf.
+export const exportImageUrl = () => `${base}/export/image`;
+export async function exportImage(pdfBlob, as) {
+  const wire = wireOf(as);
+  const form = new FormData();
+  form.append('file', new Blob([pdfBlob], { type: 'application/pdf' }), 'export.pdf');
+  form.append('format', wire.format);
+  form.append('max_kb', wire.max_kb);
+  try {
+    const res = await axios.post(exportImageUrl(), form, { responseType: 'blob' });
+    return res.data;
+  } catch (err) {
+    await jsonErrorBody(err);
+    throw err;
+  }
 }
 export const invoicesZipUrl = () => `${base}/export/invoices.zip`;
 // Several issued invoices' stored PDFs as one file (system_3 #9959/#9960). The

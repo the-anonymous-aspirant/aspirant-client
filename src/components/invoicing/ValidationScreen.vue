@@ -70,6 +70,10 @@
   import ModalActions from './ModalActions.vue';
   import { unsentGuard } from './unsentGuard.js';
   import { downloadBlob, errorOf, getValidation } from './api.js';
+  import { refusalOf } from './refusals.js';
+
+  // The export/image route's own refusals (aspirant-server #13292).
+  const EXPORT_IMAGE_CODES = new Set(['cannot_fit', 'busy', 'too_many_pages', 'unreadable_pdf']);
   import { focusAfterRefusal } from './refusalFocus.js';
 
   // Every export runs the §5 integrity check first (spec §5): violations
@@ -86,6 +90,10 @@
       open: { type: Boolean, default: false },
       url: { type: String, required: true },
       filename: { type: String, required: true },
+      // A picture choice for the file, exportFormat.js's { format, size }, or
+      // null for the file as it is (system_3 #13293). The check runs first
+      // either way.
+      as: { type: Object, default: null },
     },
     // `downloading` and `download-failed` let the page that opened this screen
     // hold its own state while the file downloads, and keep the reason after
@@ -129,13 +137,20 @@
         this.downloadError = '';
         this.$emit('downloading', true);
         try {
-          await downloadBlob(this.url, this.filename);
+          await downloadBlob(this.url, this.filename, this.as);
           this.downloaded = true;
         } catch (err) {
           // The server's own reason when it gave one (a refused invoice names
           // itself), else the generic line.
-          const { code, message } = errorOf(err);
-          this.downloadError = code ? message : 'The export was refused or did not arrive. Run the check again.';
+          const d = errorOf(err);
+          const { code, message } = d;
+          // Making the pictures was refused (#13293): the client's own line,
+          // which says what to choose instead.
+          this.downloadError = EXPORT_IMAGE_CODES.has(code)
+            ? refusalOf(d, { form: 'export' }).text
+            : code
+              ? message
+              : 'The export was refused or did not arrive. Run the check again.';
           this.$emit('download-failed', this.downloadError);
           // Back on "Download anyway" when ze pressed it, else on the button
           // that can fix it (system_3 #12298 ruling 3).
