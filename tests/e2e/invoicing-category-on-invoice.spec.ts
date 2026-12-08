@@ -20,7 +20,7 @@ interface Fake {
   refuse: Record<number, { code: string; message: string; drafted?: boolean }>;
 }
 
-const RULE = 'A payment on an invoice keeps its category. To change it, delete the draft; an issued invoice has to be cancelled.';
+const RULE = 'A payment on an invoice keeps its category. To change it, take it off its draft or delete the draft; an issued invoice has to be cancelled.';
 
 const pay = (over: Json): Json => ({
   kind: 'incoming', currency: 'EUR', fee_cents: 0, net_cents: 0, sender_email: '', reference: '', method: '', source: 'manual', entry: 'manual',

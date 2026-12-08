@@ -237,13 +237,13 @@ test.describe('#10694 Edit a payment', () => {
     await expect(dialog.locator('[data-test="edit-category"]')).toHaveCount(0);
     await expect(dialog.locator('[data-test="edit-category-text"]')).toHaveText(/Category\s*Paid work/);
     await expect(dialog.locator('[data-test="edit-category-rule"]')).toHaveText(
-      'A payment on an invoice keeps its category. To change it, delete the draft; an issued invoice has to be cancelled.',
+      'A payment on an invoice keeps its category. To change it, take it off its draft or delete the draft; an issued invoice has to be cancelled.',
     );
     const remove = dialog.locator('[data-test="edit-remove"]');
     await expect(remove).toHaveText('Remove');
     await remove.click();
     await expect(remove).toHaveText('Remove this payment');
-    await expect(dialog.locator('[data-test="edit-remove-effect"]')).toHaveText('It is also taken off draft D-12.');
+    await expect(dialog.locator('[data-test="edit-remove-effect"]')).toHaveText('It is also taken off draft D-12. Restore puts it back.');
     expect(fake.requests.some((r) => r.path.endsWith('/remove'))).toBe(false);
     await page.waitForTimeout(700); // past the 600 ms an armed button waits (system_3 #12313)
     await remove.click();
@@ -355,7 +355,7 @@ for (const size of [
     const remove = dialog.locator('[data-test="edit-remove"]');
     await remove.click();
     const line = dialog.locator('[data-test="edit-remove-effect"]');
-    await expect(line).toHaveText('It is also taken off draft D-12.');
+    await expect(line).toHaveText('It is also taken off draft D-12. Restore puts it back.');
     await expect(line).toHaveCount(1);
     const lineBox = await boxOf(line);
     const cancel = await boxOf(dialog.locator('[data-test="manual-cancel"]'));
@@ -423,7 +423,7 @@ for (const size of [{ width: 390, height: 844 }, { width: 1440, height: 900 }]) 
     await page.waitForTimeout(300);
     expect(fake.requests.some((r) => r.path.endsWith('/remove'))).toBe(false);
     await expect(remove).toHaveText('Remove this payment');
-    await expect(dialog.locator('[data-test="edit-remove-effect"]')).toHaveText('It is also taken off draft D-12.');
+    await expect(dialog.locator('[data-test="edit-remove-effect"]')).toHaveText('It is also taken off draft D-12. Restore puts it back.');
     await pastDeaf(page);
     await remove.click();
     await expect(dialog).toBeHidden();

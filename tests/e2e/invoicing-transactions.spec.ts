@@ -683,6 +683,20 @@ test.describe('#10631 Transactions: selection actions for both directions', () =
     await expect(select(page, 'M-e2')).not.toBeChecked();
   });
 
+  // system_3 #12318 review point 6: one payment on a draft, armed, names the
+  // way back. Its own test: a tick while armed disarms first, and the bar
+  // that gives way moves the next checkbox under the press.
+  test('one payment on a draft: the armed Remove says it comes off and that Restore puts it back', async ({ page }) => {
+    const fake = mixedFake();
+    await open(page, fake);
+    await openAllMonths(page);
+    await select(page, 'PP-P2').check();
+    await bulkRemove(page).click();
+    await expect(bulkRemove(page)).toHaveText('Remove 1 transaction');
+    await expect(page.locator('[data-test="bulk-remove-consequence"]')).toHaveText('It is also taken off its draft invoice. Restore puts it back.');
+    expect(sent(fake, 'POST', /\/remove$/)).toHaveLength(0);
+  });
+
   test('Remove (N) arms to "Remove N transactions", then removes both directions in one go', async ({ page, isMobile }) => {
     const fake = mixedFake();
     await open(page, fake);
@@ -694,13 +708,14 @@ test.describe('#10631 Transactions: selection actions for both directions', () =
       await expect(bulkRemove(page)).toBeDisabled();
     }
 
-    // PP-P2 is on a draft: the armed button says it comes off.
+    // PP-P2 is on a draft: the armed button says it comes off, and the way
+    // back (system_3 #12318 review point 6).
     await select(page, 'PP-P2').check();
     await select(page, 'M-e2').check();
     await expect(bulkRemove(page)).toHaveText('Remove (2)');
     await bulkRemove(page).click();
     await expect(bulkRemove(page)).toHaveText('Remove 2 transactions');
-    await expect(page.locator('[data-test="bulk-remove-consequence"]')).toHaveText('1 of them is also taken off its draft invoice.');
+    await expect(page.locator('[data-test="bulk-remove-consequence"]')).toHaveText('1 of them is also taken off its draft invoice. Restore puts it back.');
     expect(sent(fake, 'POST', /\/remove$/)).toHaveLength(0);
 
     // A change to the selection disarms it: the count it names is the count it removes.
@@ -1097,7 +1112,7 @@ test.describe('#12286 the selection bar on Transactions', () => {
     },
     {
       name: 'three Paid work, one on a draft, Remove armed', ids: ['PP-P5', 'PP-P6', 'PP-P2'], arm: true, held: 'bulk-remove-consequence',
-      phone: ['bulk-remove-consequence=1 of them is also taken off its draft invoice.'],
+      phone: ['bulk-remove-consequence=1 of them is also taken off its draft invoice. Restore puts it back.'],
     },
     {
       name: 'two Paid work in two currencies', ids: ['PP-P5', 'PP-P10'], fake: dollarFake, held: 'create-currency-hint',
@@ -1197,7 +1212,7 @@ test.describe('#12286 the selection bar on Transactions', () => {
       'two Paid work': ['generate-pair-hint=Generate makes one invoice per payment. Create invoice puts all 2 on one.'],
       'three Paid work, one on a draft': ['create-invoice-hint=1 of the 3 selected is already on a draft. To put them on one invoice, delete that draft first: open it from that payment\'s “Draft” link.'],
       'three Paid work, one on a draft, Remove armed': [
-        'bulk-remove-consequence=1 of them is also taken off its draft invoice.',
+        'bulk-remove-consequence=1 of them is also taken off its draft invoice. Restore puts it back.',
         'create-invoice-hint=1 of the 3 selected is already on a draft. To put them on one invoice, delete that draft first: open it from that payment\'s “Draft” link.',
       ],
       'two Paid work in two currencies': ['create-currency-hint=The 2 selected are in different currencies (€ and US$), so they cannot go on one invoice.'],
@@ -1291,7 +1306,7 @@ for (const size of [{ width: 390, height: 844 }, { width: 1440, height: 900 }]) 
     await page.waitForTimeout(300);
     expect(sent(fake, 'POST', /\/remove$/)).toHaveLength(0);
     await expect(bulkRemove(page)).toHaveText('Remove 2 transactions');
-    await expect(page.locator('[data-test="bulk-remove-consequence"]')).toHaveText('1 of them is also taken off its draft invoice.');
+    await expect(page.locator('[data-test="bulk-remove-consequence"]')).toHaveText('1 of them is also taken off its draft invoice. Restore puts it back.');
     await pastDeaf(page);
     await bulkRemove(page).click();
     await expect.poll(() => sent(fake, 'POST', /\/remove$/).length).toBe(2);
