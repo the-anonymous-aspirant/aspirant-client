@@ -31,7 +31,9 @@
       </h2>
 
       <p v-if="state.card.open && !state.card.ready && !layers.length" class="muted" data-test="christmas-not-ready">
-        This card isn't set up yet. Add its picture and its word on Control.
+        <!-- #13677: only the admin has Control, so only the admin is sent there. -->
+        <template v-if="canControl">This card isn't set up yet. Add its picture and its word on Control.</template>
+        <template v-else>This card isn't ready yet.</template>
       </p>
       <!-- #12780 (design c79778, c79810): one dark box in both themes for a
            picture and for a locked card. Every layer sits directly in the
@@ -148,6 +150,11 @@ let nextLayerId = 1;
 export default {
   name: 'ChristmasPlay',
   components: { AspButton, AspInput },
+  props: {
+    // The reader has Control (the admin). Off by default, so a Play that is
+    // not told never points its reader to a section they do not have.
+    canControl: { type: Boolean, default: false },
+  },
   setup() {
     return { api: useChristmas() };
   },

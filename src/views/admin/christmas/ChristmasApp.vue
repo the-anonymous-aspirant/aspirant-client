@@ -32,7 +32,7 @@
       </div>
 
       <section v-if="activeTab === 'play'" id="christmas-panel-play" role="tabpanel" data-test="christmas-panel-play">
-        <ChristmasPlay />
+        <ChristmasPlay can-control />
       </section>
       <section v-else id="christmas-panel-control" role="tabpanel" data-test="christmas-panel-control">
         <ChristmasControl />
