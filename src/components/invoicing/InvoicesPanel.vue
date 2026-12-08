@@ -335,6 +335,9 @@
              design ack c61576: the operator's own name for it, c61550 on
              #9656). Button and caption are one unit, as #9948's are. -->
         <div class="export">
+          <!-- The file's format and size, above this button only (system_3
+               #13293, design ack c83384 1); the CSV and the ZIP keep theirs. -->
+          <ExportFormat v-model="mergeChoice" surface="invoices" test="merged-format" class="export__format" />
           <AspButton
             variant="secondary"
             :disabled="selected.length === 0"
@@ -343,7 +346,7 @@
             data-test="download-merged"
             @click="startMerge"
           >
-            Invoice list (single PDF)
+            {{ mergeButtonLabel }}
           </AspButton>
           <p id="export-merged-scope" class="export__scope muted" data-test="export-merged-scope">{{ mergeScope }}</p>
         </div>
@@ -355,6 +358,7 @@
       v-model:open="exportOpen"
       :url="exportTarget.url"
       :filename="exportTarget.filename"
+      :as="exportTarget.as || null"
       @downloading="onDownloading"
       @download-failed="onDownloadFailed"
     />
@@ -364,6 +368,8 @@
 <script>
   import { AspBadge, AspButton, AspCheckbox, AspDataTable, AspDateInput, AspEmptyState, AspInput, AspSelect } from '@aspirant/design-system';
   import ValidationScreen from './ValidationScreen.vue';
+  import ExportFormat from './ExportFormat.vue';
+  import { formatLabel, rememberedChoice, wireOf, withTail } from './exportFormat.js';
   import InvoicesChart from './InvoicesChart.vue';
   import RowLine from './RowLine.vue';
   import { draftDeletedText, isLine } from './rowLines.js';
@@ -391,7 +397,7 @@
   // searched by client on the server.
   export default {
     name: 'InvoicesPanel',
-    components: { AspBadge, AspButton, AspCheckbox, AspDataTable, AspDateInput, AspEmptyState, AspInput, AspSelect, InvoicesChart, RowLine, ValidationScreen },
+    components: { AspBadge, AspButton, AspCheckbox, AspDataTable, AspDateInput, AspEmptyState, AspInput, AspSelect, ExportFormat, InvoicesChart, RowLine, ValidationScreen },
     props: {
       // Bumped by the page after any change, so the list reloads.
       refreshKey: { type: Number, default: 0 },
@@ -435,6 +441,8 @@
         // Ids of ticked issued rows; only rows on screen (see the rows watch).
         selected: [],
         mergeDownloading: false,
+        // The merged file's format and size, remembered in this browser (#13293).
+        mergeChoice: rememberedChoice('invoices'),
         mergeError: '',
         // Groups ze opened or closed this visit, by key; a group not in here
         // takes the default. Kept through a refetch, never stored (§3.145
@@ -633,10 +641,18 @@
       // What the file will hold, where ze clicks (§3.114); the ticks are up
       // in the list, so the count is restated here.
       mergeScope() {
+        // The file's own word, as the button says it: PDF and Image PDF are
+        // both a PDF; PNG and JPEG are not (#13293, design ack c86824 1).
+        const word = this.mergeChoice.format === 'image-pdf' ? 'PDF' : formatLabel(this.mergeChoice.format);
         const n = this.selected.length;
-        if (n === 0) return 'Select issued invoices in the list to get them in one PDF.';
-        if (n === 1) return '1 selected invoice in one PDF.';
-        return `${n} selected invoices in one PDF, in number order.`;
+        if (n === 0) return `Select issued invoices in the list to get them in one ${word}.`;
+        const scope = n === 1 ? `1 selected invoice in one ${word}.` : `${n} selected invoices in one ${word}, in number order.`;
+        // A picture format adds its size and shape (#13293, c83384 1).
+        return withTail(scope, this.mergeChoice);
+      },
+      // "Invoice list (single PDF)", or the chosen format (§3.159 Decision 2).
+      mergeButtonLabel() {
+        return `Invoice list (single ${formatLabel(this.mergeChoice.format)})`;
       },
       // The CSV holds every numbered invoice (server: `number IS NOT NULL`;
       // invoice_number is set with number at issue and never cleared), the
@@ -663,6 +679,11 @@
       },
     },
     watch: {
+      // A new Format or Size clears what was said about the last file
+      // (#13293; #12298 ruling 4).
+      mergeChoice() {
+        this.mergeError = '';
+      },
       // The selection never holds a row the owner cannot see (§3.25): a
       // filter change, a reload or a folded group unselects rows that left the
       // view, so the count on the button only ever counts rows on screen
@@ -853,7 +874,7 @@
         if (this.selected.length === 0 || this.mergeDownloading) return;
         this.mergeError = '';
         const ids = [...this.selected].sort((a, b) => a - b);
-        this.exportTarget = { url: invoicesMergedPdfUrl(ids), filename: 'Rechnungen.pdf', merge: true };
+        this.exportTarget = { url: invoicesMergedPdfUrl(ids), filename: 'Rechnungen.pdf', merge: true, as: wireOf(this.mergeChoice) ? { ...this.mergeChoice } : null };
         this.exportOpen = true;
       },
       onDownloading(on) {

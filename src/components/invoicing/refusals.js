@@ -8,6 +8,7 @@
 // Pure JavaScript, with no Vue, so the contract spec can import it.
 
 import { writtenDay } from './days.js';
+import { cannotFitLine } from './exportFormat.js';
 
 // A refusal the client has no sentence for (#12300 review point 3).
 export const FALLBACK = 'This could not be saved.';
@@ -170,7 +171,17 @@ export const SENTENCES = {
   // The server decodes one logo at a time and answers 503 busy when another
   // upload held the slot too long (system_3 #12331). Nothing was saved.
   busy: (d, ctx) =>
-    ctx.form === 'logo' ? 'Another logo is being saved. Try again in a moment.' : '',
+    ctx.form === 'logo'
+      ? 'Another logo is being saved. Try again in a moment.'
+      : ctx.form === 'export'
+        ? 'Another file is being made. Try again in a moment.'
+        : '',
+
+  // ---- A PDF made into pictures (system_3 #13293; server #13292)
+  cannot_fit: (d) => cannotFitLine(d.smallestKb),
+  too_many_pages: (d) =>
+    `Only ${figure(d.limit || 24)} pages can be made into pictures at once. Choose PDF, which has no page limit.`,
+  unreadable_pdf: () => 'This PDF could not be made into pictures. Try again, or choose PDF.',
   xls_unsupported: () =>
     'PayPal file: this is an Excel 97-2003 (.xls) file. Save it as .xlsx or CSV and choose that file.',
   not_paypal_export: () =>
