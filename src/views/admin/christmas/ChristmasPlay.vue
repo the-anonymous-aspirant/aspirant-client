@@ -85,6 +85,18 @@
       <!-- Outside the part that swaps, so it exists before its text is set,
            survives the swap, and shows under a locked card too. -->
       <p ref="status" role="status" class="status" data-test="christmas-status">{{ status }}</p>
+      <!-- #13666 (design ack c86584 1): when the next card opens, under an
+           open card, below the status line and outside fit(), so Try stays
+           on the first screen and a message never pushes this down. Not
+           under a locked card (it has its own countdown) and not during a
+           right word's sequence, where it would still name the old card. -->
+      <p v-if="nextShown" class="next-card muted" data-test="christmas-next">
+        <template v-if="nextRemaining > 0">
+          Card {{ state.current + 1 }} opens on {{ nextLabel }}, in
+          <span class="next-countdown" role="timer" aria-live="off" data-test="christmas-next-countdown">{{ nextCountdown }}</span>
+        </template>
+        <template v-else>Card {{ state.current + 1 }} has opened.</template>
+      </p>
     </section>
   </div>
 </template>
@@ -162,12 +174,27 @@ export default {
       remaining: 0,
       ticker: null,
       lastLoad: 0,
+      // The next card's countdown (#13666): ms left, on the same clock.
+      nextRemaining: 0,
+      nextTicker: null,
     };
   },
   computed: {
     opensLabel() {
       const at = this.state?.card?.opens_at;
       return at ? berlinLabel(at) : '';
+    },
+    // The next card's opening time, while an open card is in play and no
+    // right word's sequence is running (#13666, design ack c86584 1).
+    nextShown() {
+      const s = this.state;
+      return Boolean(s && !s.done && s.card?.open && s.next_opens_at && !this.moving);
+    },
+    nextLabel() {
+      return this.state?.next_opens_at ? berlinLabel(this.state.next_opens_at) : '';
+    },
+    nextCountdown() {
+      return countdownText(this.nextRemaining);
     },
     // At zero, until the server answers: "Opening…", never "00:00:00".
     countdown() {
@@ -204,6 +231,26 @@ export default {
     stopTicker() {
       if (this.ticker) clearInterval(this.ticker);
       this.ticker = null;
+      if (this.nextTicker) clearInterval(this.nextTicker);
+      this.nextTicker = null;
+    },
+    // The next card's countdown. At zero it stops and the line says the card
+    // has opened: nothing on this page changes then, so nothing is fetched.
+    startNextTicker() {
+      if (this.nextTicker) clearInterval(this.nextTicker);
+      this.nextTicker = null;
+      const at = this.state && !this.state.done && this.state.card?.open ? this.state.next_opens_at : null;
+      if (!at) return;
+      const opensAt = Date.parse(at);
+      const tick = () => {
+        this.nextRemaining = opensAt - (Date.now() + this.skew);
+        if (this.nextRemaining <= 0 && this.nextTicker) {
+          clearInterval(this.nextTicker);
+          this.nextTicker = null;
+        }
+      };
+      tick();
+      if (this.nextRemaining > 0) this.nextTicker = setInterval(tick, 1000);
     },
     // Counts down to the current card's opening each second; at zero it asks
     // the server again, which decides whether the card is open.
@@ -261,6 +308,7 @@ export default {
         const layer = this.layerFor(data, url, !url);
         this.layers = layer ? [layer] : [];
         if (!data.card.open) this.startTicker();
+        this.startNextTicker();
       }
       await this.$nextTick();
       this.fit();
@@ -280,6 +328,7 @@ export default {
       // The box takes the new card's ratio as the fade starts.
       this.state = data;
       if (!data.card.open) this.startTicker();
+      this.startNextTicker();
       await this.$nextTick();
       this.fit();
       await twoFrames();
@@ -571,6 +620,12 @@ img.layer {
 .status {
   min-height: 1.5em;
   margin: var(--space-xs) 0 0;
+}
+.next-card {
+  margin: var(--space-xs) 0 0;
+}
+.next-countdown {
+  font-variant-numeric: tabular-nums;
 }
 .finale {
   text-align: center;

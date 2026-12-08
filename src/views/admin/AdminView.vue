@@ -117,11 +117,11 @@
       icon: 'card_editor_icon',
     },
     {
-      // The Christmas cards (system_3 #12582): admin-only; the server gates
-      // every /christmas route too.
+      // The Christmas cards (system_3 #12582): since #13666 the player's
+      // Personal app; the admin's tile opens it there, with Control.
       title: 'Christmas cards',
       description: 'Seven picture cards; each word opens the next',
-      route: '/admin/christmas',
+      route: '/member/personal/christmas',
       icon: 'christmas_cards_icon',
     },
     {

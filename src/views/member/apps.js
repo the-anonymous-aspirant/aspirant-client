@@ -29,6 +29,8 @@
 //   luddeOwnerUsername   = "jenny"   (routes.go:33, gate at :198-201)
 //   invoicesOwnerUsername = "vinoly" (system_3 #8367, #8633; one gate on the
 //                                     whole /invoicing group, vinoly + Admin)
+//   ChristmasPlayerUsername = "vinoly" (system_3 #13666; Play's routes are
+//                                     vinoly + Admin, Control's Admin only)
 // Värdeutlåtande has no username gate (per-user scoped inside the commander
 // service by `owner_user_id`) and Den Stökiga Väggen has no server surface at
 // all; both are `jenny` by the operator's #3617 rulings.
@@ -55,6 +57,7 @@ export const PERSONAL_APPS = [
   { title: 'Pappas sit-ups', description: '57 dagar — 60 situps om dagen', route: 'pappas-sit-ups', icon: 'situps_icon', person: 'father', owner: 'robert' },
   { title: 'Jobs', description: 'Berlin part-time English-job feed across scraped boards', route: 'jobs', icon: 'jobs_icon', person: 'Viktor', owner: 'vinoly' },
   { title: 'Invoices', description: 'Record payments and issue invoices for your work', route: 'invoicing', icon: 'invoices_icon', person: 'Flower (freelance invoices)', owner: 'vinoly' },
+  { title: 'Christmas cards', description: 'Seven picture cards; each word opens the next', route: 'christmas', icon: 'christmas_cards_icon', person: 'Flower (Christmas cards)', owner: 'vinoly' },
 ];
 
 // The personal cards one identity may see. Admin sees the whole estate, which
