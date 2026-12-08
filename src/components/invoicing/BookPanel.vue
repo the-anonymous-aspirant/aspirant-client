@@ -1256,17 +1256,6 @@
     margin: 0 0 var(--space-sm);
   }
 
-  /* The footer wraps: the line takes its own row above the buttons. */
-  /* The Export group, with the same rules as InvoicesPanel's: a heading,
-     then the button and its caption as one column. */
-  .export__stale {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    gap: var(--space-xs);
-    margin: 0;
-  }
-
   .unread {
     display: flex;
     flex-wrap: wrap;
@@ -1274,6 +1263,19 @@
     gap: var(--space-xs);
   }
 
+  /* While the page may be out of date: the reason and its Try again under
+     the Export heading, as clear of the month select as the heading is. */
+  .export__stale {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--space-xs);
+    margin: 0 0 var(--space-sm);
+  }
+
+  /* The footer wraps: the line takes its own row above the buttons. */
+  /* The Export group, with the same rules as InvoicesPanel's: a heading,
+     then the button and its caption as one column. */
   .export-group {
     margin-top: var(--space-lg);
   }
