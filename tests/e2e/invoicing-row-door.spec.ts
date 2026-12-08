@@ -361,6 +361,9 @@ test.describe('#11022 phone: every card says at rest that it opens', () => {
 
       await page.getByRole('tab', { name: 'Invoices', exact: true }).click();
       const invoices = page.locator('[data-test="invoice-row"]');
+      // The list says "Loading invoices…" until its read answers (system_3
+      // #12316 ruling 6), so wait for the rows before counting them.
+      await expect(invoices.first()).toBeVisible();
       expect(await invoices.count()).toBeGreaterThan(0);
       for (const card of await invoices.all()) {
         await expect(doorOf(card)).toHaveText('Open');
