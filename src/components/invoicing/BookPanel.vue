@@ -5,6 +5,17 @@
          part of the tab (§3.159 Decisions 1 and 2, system_3 #11500). -->
     <h2 class="visually-hidden">Book</h2>
 
+    <!-- A list that has not arrived is not an empty list (system_3 #12316
+         ruling 1): while the expenses have never loaded in this visit the
+         Book shows no totals, rows, chart or export, only this, in the form
+         the Book has when the selection cannot be read. -->
+    <p v-if="expensesUnread" class="error refusal unread" role="alert" data-test="book-expenses-unread">
+      <span>The Book could not be loaded: your expenses did not arrive.</span>
+      {{ ' ' }}<AspButton variant="secondary" size="sm" data-test="book-expenses-retry" @click="$emit('retry')">Try again</AspButton>
+    </p>
+
+    <template v-else>
+
     <p v-if="rowError" class="error refusal" role="alert" data-test="book-error">{{ rowError }}</p>
     <p v-if="bookError" class="error refusal" role="alert" data-test="book-selection-error">{{ bookError }}</p>
 
@@ -270,8 +281,20 @@
          Outside the branches above, so it renders with no book loaded and
          with nothing counted yet. The caption names the selection because the
          file's totals depend on it (§3.143 Decision 7). -->
+    <!-- Not offered while the page may be out of date (system_3 #12316,
+         review point 1): the PDF is made from the lists on the page, and
+         the CSV would disagree with what the page shows. They come back
+         with the next refresh that arrives. -->
+    <!-- While the page may be out of date the group stays where ze found it,
+         its two files disabled with the reason under the heading and the
+         same "Try again" as the line above the tabs (system_3 #12316
+         amendment 1, design c86169 items 2 and 3; §3.127 Decision 7). -->
     <section class="export-group" aria-labelledby="book-export-heading" data-test="book-export">
       <h3 id="book-export-heading">Export</h3>
+      <p v-if="stale" id="book-export-stale" class="export__stale muted" data-test="book-export-stale">
+        The exports are not offered while this page may be out of date.
+        {{ ' ' }}<AspButton variant="secondary" size="sm" data-test="book-export-retry" @click="$emit('retry')">Try again</AspButton>
+      </p>
       <div class="export">
         <!-- One month or the whole book (system_3 #11635, #11497 item 12;
              operator c70883 on #10985; design ack on #11635). It scopes the
@@ -285,7 +308,8 @@
           variant="secondary"
           class="export__button"
           :loading="reportDownloading"
-          :aria-describedby="book ? 'book-report-caption' : undefined"
+          :disabled="stale"
+          :aria-describedby="describedBy(book ? 'book-report-caption' : '')"
           ref="reportButton"
           data-test="book-report-csv"
           @click="downloadBookReport"
@@ -304,8 +328,8 @@
           variant="secondary"
           class="export__button export__button--next"
           :loading="pdfDownloading"
-          :disabled="!book"
-          aria-describedby="book-pdf-caption"
+          :disabled="!book || stale"
+          :aria-describedby="describedBy('book-pdf-caption')"
           ref="pdfButton"
           data-test="book-pdf"
           @click="downloadBookPdf"
@@ -320,6 +344,7 @@
            status, not an error (system_3 #12323 ruling 3). -->
       <p v-else-if="pdfUnprintable" class="export__note muted" role="status" data-test="book-pdf-unprintable">{{ pdfUnprintable }}</p>
     </section>
+    </template>
 
     <!-- Every exit asks first when a name is typed (system_3 #11669,
          §3.166; A1's guard, unsentGuard.js). -->
@@ -364,13 +389,24 @@
       @changed="onExpenseChanged"
     />
     <!-- The rows' edit dialogs, the same as Transactions' (§3.143 Decisions 5
-         and 7, system_3 #10729). Save or Remove refetches the Book. -->
-    <ManualPaymentDialog v-model:open="paymentEditOpen" :payment="editPayment" :clients="clients" @changed="changed" />
+         and 7, system_3 #10729). Save or Remove refetches the Book, and the
+         write's own answer is applied first, so the row shows it whether or
+         not the refresh arrives (system_3 #12316 amendment 3). -->
+    <ManualPaymentDialog
+      v-model:open="paymentEditOpen"
+      :payment="editPayment"
+      :clients="clients"
+      @edited="(was, saved) => $emit('saved', { payments: [saved] })"
+      @removed="$emit('saved', { removedPayments: [$event.id] })"
+      @changed="changed"
+    />
     <ManualExpenseDialog
       v-model:open="expenseEditOpen"
       :expense="editExpense"
       :categories="expenseCategories"
       :book="book"
+      @edited="(was, saved) => $emit('saved', { expenses: [saved] })"
+      @removed="$emit('saved', { removedExpenses: [$event.id] })"
       @changed="changed"
       @category-updated="onCategoryUpdated"
       @categories-changed="reloadExpenseCategories"
@@ -503,8 +539,12 @@
       // Book counts nothing rather than guess.
       book: { type: Object, default: null },
       bookError: { type: String, default: '' },
+      // The expenses have not arrived once in this visit (#12316 ruling 1).
+      expensesUnread: { type: Boolean, default: false },
+      // The last refresh failed: the exports are not offered (#12316).
+      stale: { type: Boolean, default: false },
     },
-    emits: ['changed', 'book-changed', 'review-uncategorised'],
+    emits: ['changed', 'book-changed', 'review-uncategorised', 'retry', 'saved'],
     data() {
       return {
         narrow: false,
@@ -979,6 +1019,10 @@
       // A Remove or Restore in the expense dialog: the category as the server
       // now has it, in place, so every select on the page follows at once
       // (§3.161 Decision 4).
+      // A file's caption, led by the stale line while it stands.
+      describedBy(caption) {
+        return [this.stale ? 'book-export-stale' : '', caption].filter(Boolean).join(' ') || undefined;
+      },
       onCategoryUpdated(category) {
         this.expenseCategories = withCategory(this.expenseCategories, category);
       },
@@ -1215,6 +1259,21 @@
   /* The footer wraps: the line takes its own row above the buttons. */
   /* The Export group, with the same rules as InvoicesPanel's: a heading,
      then the button and its caption as one column. */
+  .export__stale {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--space-xs);
+    margin: 0;
+  }
+
+  .unread {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--space-xs);
+  }
+
   .export-group {
     margin-top: var(--space-lg);
   }

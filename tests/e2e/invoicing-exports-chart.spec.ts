@@ -36,6 +36,7 @@ async function open(page: Page, fake: Fake, now = new Date('2026-09-15T12:00:00Z
     const path = url.pathname.replace(/^\/api/, '');
     fake.requests.push(path + url.search);
     if (path === '/invoicing/profile') return json(route, 200, { saved: true, profile: { full_name: 'F', address: 'A', steuernummer: '1', is_kleinunternehmer: true, invoice_number_prefix: '2026', next_invoice_number: 4 } });
+    if (path === '/invoicing/expenses') return json(route, 200, { expenses: [] });
     if (path === '/invoicing/clients' || path === '/invoicing/payments') return json(route, 200, { clients: fake.clients || [], payments: [] });
     if (path === '/invoicing/invoices') {
       // Honour ?status= the way the server does, so a filtered list differs from the unfiltered one.

@@ -25,6 +25,7 @@ async function open(page: Page): Promise<void> {
     const path = new URL(r.request().url()).pathname.replace(/^\/api/, '');
     if (path === '/invoicing/profile') return json(r, 200, { saved: true, profile: { full_name: 'F', address: 'A', steuernummer: '1', email: '', is_kleinunternehmer: true, invoice_number_prefix: '2026', next_invoice_number: 1 } });
     if (path === '/invoicing/clients') return json(r, 200, { clients: [{ id: 1, name: 'Galerie Nord', address: 'Nordweg 2', email: '', paypal_email: '' }] });
+    if (path === '/invoicing/expenses') return json(r, 200, { expenses: [] });
     if (path === '/invoicing/payments') return json(r, 200, { payments: [pay(10, 'TX1', 'paid_work'), pay(11, 'TX2', 'uncategorised')] });
     if (path === '/invoicing/invoices') return json(r, 200, { invoices: [] });
     return json(r, 404, { error: { code: 'not_found', message: `unmocked ${path}` } });

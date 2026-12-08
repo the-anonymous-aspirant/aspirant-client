@@ -63,6 +63,7 @@ async function mockAll(page: Page, fake: Fake): Promise<void> {
       if (fake.clientFailure) return json(route, fake.clientFailure.status, fake.clientFailure.body);
       return json(route, 201, { client: { id: 2, ...JSON.parse(body) } });
     }
+    if (path === '/invoicing/expenses') return json(route, 200, { expenses: [] });
     if (path === '/invoicing/payments') return json(route, 200, { payments: fake.payments });
     if (path === '/invoicing/audit-events') return json(route, 200, { events: [] });
     if (path === '/invoicing/validation') return json(route, 200, { violations: [], warnings: [] });

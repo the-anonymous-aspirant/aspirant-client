@@ -480,8 +480,9 @@ test.describe('#12278 the month says which month, and nothing waiting is hidden'
     let release!: () => void;
     fake.holdList = new Promise<void>((r) => (release = r));
     await open(page, fake);
-    // Until the list arrives, no list and no empty state.
-    await expect(page.locator('[data-test="invoices-settling"]')).toBeAttached();
+    // Until the list arrives, no list and no empty state: it says it is
+    // loading (system_3 #12316 ruling 6).
+    await expect(page.locator('[data-test="invoices-loading"]')).toHaveText('Loading invoices…');
     await expect(page.locator('[data-test="invoices-month-empty"], [data-test="invoices-empty"], [data-test="invoice-group"]')).toHaveCount(0);
     await chooseMonth(page, 'September 2026');
     release();

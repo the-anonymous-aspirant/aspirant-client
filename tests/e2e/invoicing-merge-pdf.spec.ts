@@ -49,6 +49,7 @@ async function open(page: Page, fake: Fake): Promise<void> {
     const path = url.pathname.replace(/^\/api/, '');
     fake.requests.push(path + url.search);
     if (path === '/invoicing/profile') return json(route, 200, { saved: true, profile: { full_name: 'F', address: 'A', steuernummer: '1', is_kleinunternehmer: true, invoice_number_prefix: '2026', next_invoice_number: 5 } });
+    if (path === '/invoicing/expenses') return json(route, 200, { expenses: [] });
     if (path === '/invoicing/clients' || path === '/invoicing/payments') return json(route, 200, { clients: [], payments: [] });
     if (path === '/invoicing/invoices') {
       const status = url.searchParams.get('status');

@@ -18,6 +18,13 @@
           <p v-else class="muted receipt-preview__none" data-test="receipt-preview-unavailable">Preview not available. Use Download to open it.</p>
         </div>
         <p v-else-if="state === 'none'" class="muted" data-test="receipt-none">No receipt attached.</p>
+        <!-- A failed read is said as failed, with "Try again" and no "Attach
+             receipt": a pick would replace a file the dialog never showed
+             (system_3 #12316 rulings 6 and 7). -->
+        <div v-else-if="state === 'error'" class="receipt-dialog__unread">
+          <p class="receipt-dialog__error refusal" role="alert" data-test="receipt-read-error">The receipt could not be loaded.</p>
+          <AspButton variant="secondary" size="sm" type="button" data-test="receipt-retry" @click="load">Try again</AspButton>
+        </div>
 
         <input
           ref="fileInput"
@@ -29,7 +36,7 @@
           data-test="receipt-file-input"
           @change="onFileSelected"
         />
-        <div class="receipt-dialog__actions">
+        <div v-if="state !== 'error'" class="receipt-dialog__actions">
           <AspButton
             variant="secondary"
             size="sm"
@@ -46,6 +53,7 @@
             variant="secondary"
             size="sm"
             type="button"
+            :loading="downloading"
             data-test="receipt-download"
             @click="download"
           >
@@ -64,8 +72,10 @@
             {{ confirmingRemove ? 'Remove this receipt' : 'Remove' }}
           </AspButton>
         </div>
-        <p class="receipt-dialog__hint">PDF, PNG or JPEG, up to 5 MB.</p>
-        <p v-if="errorMsg" class="receipt-dialog__error refusal" role="alert" data-test="receipt-error">{{ errorMsg }}</p>
+        <!-- A download that fails says so beside its button (#12316 ruling 7). -->
+        <p v-if="downloadError" class="receipt-dialog__error refusal" role="alert" data-test="receipt-download-error">{{ downloadError }}</p>
+        <p v-if="state !== 'error'" class="receipt-dialog__hint">PDF, PNG or JPEG, up to 5 MB.</p>
+        <p v-if="errorMsg && state !== 'error'" class="receipt-dialog__error refusal" role="alert" data-test="receipt-error">{{ errorMsg }}</p>
       </template>
     </div>
     <template #footer>
@@ -120,6 +130,8 @@
         removing: false,
         confirmingRemove: false,
         errorMsg: '',
+        downloading: false,
+        downloadError: '',
       };
     },
     created() {
@@ -143,6 +155,7 @@
       async load() {
         this.state = 'loading';
         this.errorMsg = '';
+        this.downloadError = '';
         this.confirmingRemove = false;
         this.clearPreview();
         try {
@@ -229,14 +242,31 @@
           this.confirmingRemove = false;
         }
       },
-      download() {
-        downloadBlob(expenseReceiptUrl(this.expenseId), 'Beleg');
+      // Awaited, so a failure is said (system_3 #12316 ruling 7).
+      async download() {
+        if (this.downloading) return;
+        this.downloading = true;
+        this.downloadError = '';
+        try {
+          await downloadBlob(expenseReceiptUrl(this.expenseId), 'Beleg');
+        } catch {
+          this.downloadError = 'The receipt could not be downloaded. Try again.';
+        } finally {
+          this.downloading = false;
+        }
       },
     },
   };
 </script>
 
 <style scoped>
+  .receipt-dialog__unread {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: var(--space-xs);
+  }
+
   .receipt-dialog {
     display: flex;
     flex-direction: column;

@@ -35,6 +35,8 @@
       data-test="invoicing-forbidden"
     />
 
+    <!-- The first load only (system_3 #12316 ruling 4): a refresh that fails
+         keeps the page and says so in the line above the tabs. -->
     <ReadState
       v-else-if="loading || loadError"
       :state="loading ? 'loading' : 'failed'"
@@ -45,7 +47,7 @@
       skeleton="row"
       :rows="4"
       :columns="3"
-      @retry="fetchAll"
+      @retry="firstLoad"
     />
 
     <template v-else>
@@ -86,6 +88,18 @@
         </div>
       </AspCard>
 
+      <!-- A refresh that failed (system_3 #12316 ruling 2, as its review's
+           points 1 and 2 amend it): said at once and above the tabs, so on
+           every tab. "Refreshing…" while the app tries once more by itself;
+           then the failure with "Try again". What the page holds stays. -->
+      <p v-if="refresh" class="refresh-line" role="status" data-test="invoicing-refresh-line">
+        <template v-if="refresh === 'retrying'">Refreshing…</template>
+        <template v-else>
+          <span data-test="invoicing-refresh-failed">The last refresh failed, so this page may be out of date.</span>
+          {{ ' ' }}<AspButton variant="secondary" size="sm" data-test="invoicing-refresh-retry" @click="retryRefresh">Try again</AspButton>
+        </template>
+      </p>
+
       <AspSegmented v-model="tab" :options="tabs" as="tabs" aria-label="Invoices sections" class="tabs" />
 
       <ClientsPanel v-if="tab === 'clients'" :clients="clients" @changed="fetchAll" />
@@ -108,6 +122,10 @@
         :clients="clients"
         :book="book"
         :book-error="bookError"
+        :expenses-unread="expensesUnread"
+        :stale="refresh !== ''"
+        @retry="retryRefresh"
+        @saved="applySaved"
         @changed="fetchAll"
         @book-changed="book = $event"
         @review-uncategorised="reviewUncategorised"
@@ -126,6 +144,9 @@
         :generate-error="reviewOrigin === 'transactions' ? generateError : ''"
         :review-summary="reviewOrigin === 'transactions' ? reviewSummary : ''"
         :invoice-open="editorOpen"
+        :expenses-unread="expensesUnread"
+        @retry="retryRefresh"
+        @saved="applySaved"
         @changed="fetchAll"
         @open-invoice="openInvoice"
         @generate="generate({ paymentIds: $event })"
@@ -141,6 +162,7 @@
         :next-number="nextNumberLabel"
         :year-line="issueYearLine"
         :steuernummer-missing="!profile.steuernummer"
+        :stale="refresh !== ''"
         :review="review ? { index: review.index + 1, total: review.ids.length } : null"
         @changed="fetchAll"
         @reviewed="onReviewed"
@@ -200,6 +222,15 @@
         deletedDraft: null,
         loading: true,
         loadError: false,
+        // True once the first load has put the page up. From then on a read
+        // that fails never takes it away (system_3 #12316 ruling 2).
+        loaded: false,
+        // '' | 'retrying' | 'failed': the line above the tabs (#12316).
+        refresh: '',
+        // 'pending' | 'ok' | 'never': whether the expenses have arrived once
+        // in this visit. 'never' is a list that has not arrived, which is not
+        // an empty list (#12316 ruling 1).
+        expensesRead: 'pending',
         forbidden: false,
         profile: {},
         profileSaved: false,
@@ -245,6 +276,9 @@
       };
     },
     computed: {
+      expensesUnread() {
+        return this.expensesRead === 'never';
+      },
       // The loaded page of someone who is not the app's owner (apps.js), read
       // from the identity Login.vue stores. Never over the refusal, the
       // loading state or a failed read: only a book that loaded is "yours".
@@ -320,7 +354,7 @@
       },
     },
     mounted() {
-      this.fetchAll();
+      this.firstLoad();
     },
     methods: {
       // c69874 item 4: nothing recorded means no transaction (removed ones
@@ -338,17 +372,19 @@
           return false;
         }
       },
+      // Every save ends here (`@changed`). Before the page is up it is the
+      // first load; after, a refresh that keeps the page (system_3 #12316).
       async fetchAll() {
+        if (!this.loaded) return this.firstLoad();
+        return this.refreshAll();
+      },
+      // The first load (ruling 4): the full-page state while nothing has
+      // arrived, and its "Try again".
+      async firstLoad() {
         this.loadError = false;
+        this.loading = true;
         try {
-          const [p, clients, payments] = await Promise.all([getProfile(), listClients(), listPayments()]);
-          this.profile = p.profile || {};
-          this.profileSaved = !!p.saved;
-          this.hasLogo = !!p.has_logo;
-          this.nextNumbers = p.next_numbers || {};
-          this.clients = clients;
-          this.payments = payments;
-          this.refreshKey += 1;
+          await this.readCore();
         } catch (err) {
           if (errorOf(err).status === 403) this.forbidden = true;
           else this.loadError = true;
@@ -356,28 +392,99 @@
           return;
         }
         this.loading = false;
-        // Fetched separately and never fatal to the rest of the page: every
-        // other Invoicing spec's mock fixture predates this endpoint and
-        // does not stub it, so a hard dependency here 404s and blanks every
-        // tab, not just Book (system_3 #10430-adjacent regression, caught
-        // by the manager reading verify-aspirant-428's log live).
+        this.loaded = true;
+        await this.readRest();
+      },
+      // A refresh (ruling 2, as review points 1 and 2 amend it): nothing on
+      // the page is cleared. A failed one is said at once, "Refreshing…",
+      // while the app tries once more; then the failure line with "Try
+      // again". It goes with the next refresh that arrives.
+      async refreshAll() {
+        if (await this.tryRefresh()) {
+          this.refresh = '';
+          return;
+        }
+        this.refresh = 'retrying';
+        this.refresh = (await this.tryRefresh()) ? '' : 'failed';
+      },
+      // "Try again" on the refresh line, or on a line of a read that never
+      // answered. "Refreshing…" is the refresh line's first form, so it shows
+      // only while the page may already be out of date; a never-answered read's
+      // Try again is an ordinary refresh, which puts the line up only if a
+      // read already on the page fails (design c86191).
+      async retryRefresh() {
+        if (!this.refresh) return this.refreshAll();
+        this.refresh = 'retrying';
+        this.refresh = (await this.tryRefresh()) ? '' : 'failed';
+      },
+      // True when the page holds nothing a failed read left out of date.
+      async tryRefresh() {
+        try {
+          await this.readCore();
+        } catch (err) {
+          if (errorOf(err).status === 403) this.forbidden = true;
+          return false;
+        }
+        return this.readRest();
+      },
+      // The profile, the clients and the payments, set together and only
+      // when all three answered.
+      async readCore() {
+        const [p, clients, payments] = await Promise.all([getProfile(), listClients(), listPayments()]);
+        this.profile = p.profile || {};
+        this.profileSaved = !!p.saved;
+        this.hasLogo = !!p.has_logo;
+        this.nextNumbers = p.next_numbers || {};
+        this.clients = clients;
+        this.payments = payments;
+        this.refreshKey += 1;
+      },
+      // The expenses and what the Book counts, each read on its own so one
+      // failing does not stop the other. True unless a read whose earlier
+      // answer is on the page failed: only then may the page be out of date.
+      // A read that has never answered says so in its own place, with its
+      // own "Try again" (rulings 1 and 4), not on the refresh line.
+      async readRest() {
         let expensesOk = true;
+        let shownWentStale = false;
         try {
           this.expenses = await listExpenses();
+          this.expensesRead = 'ok';
         } catch {
-          this.expenses = [];
+          // A list that has not arrived is not an empty list (ruling 1): the
+          // Book and Transactions say so. One that arrived before stays, under
+          // the refresh line (ruling 5 as review point 1 amends it).
           expensesOk = false;
+          if (this.expensesRead === 'ok') shownWentStale = true;
+          else {
+            this.expenses = [];
+            this.expensesRead = 'never';
+          }
         }
         this.firstUse = await this.readFirstUse(expensesOk);
-        // Also never fatal: unread, the Book says so and counts nothing, and
-        // Transactions flags no row, rather than guessing at what counts.
+        // Unread on the first load, the Book says so and counts nothing, and
+        // Transactions flags no row, rather than guessing at what counts. A
+        // selection read before stays through a failed refresh.
         try {
           this.book = await getBookSelection();
           this.bookError = '';
         } catch (err) {
-          this.book = null;
-          this.bookError = `What the Book counts could not be loaded: ${errorOf(err).message}`;
+          if (this.book) shownWentStale = true;
+          else this.bookError = `What the Book counts could not be loaded: ${errorOf(err).message}`;
         }
+        return !shownWentStale;
+      },
+      // A write's own answer, shown whether or not the refresh after it
+      // arrives (ruling 3, as review point 3 narrows it): a category change
+      // or an edit replaces its row; a remove drops the rows it names.
+      applySaved({ payments = [], expenses = [], removedPayments = [], removedExpenses = [] } = {}) {
+        const merge = (list, rows, gone) => {
+          const byId = new Map(rows.filter(Boolean).map((r) => [r.id, r]));
+          const drop = new Set(gone);
+          return list.filter((r) => !drop.has(r.id)).map((r) => (byId.has(r.id) ? { ...r, ...byId.get(r.id) } : r));
+        };
+        if (payments.length || removedPayments.length) this.payments = merge(this.payments, payments, removedPayments);
+        if (expenses.length || removedExpenses.length) this.expenses = merge(this.expenses, expenses, removedExpenses);
       },
       reviewUncategorised() {
         this.transactionsFilter = { direction: 'in', category: 'in:uncategorised' };
@@ -492,6 +599,16 @@
     max-width: 1100px;
     margin: 0;
     color: var(--text-on-light);
+  }
+
+  /* The refresh line (system_3 #12316): body ink on the page, with its
+     button, so it reads as the page's state and not as a passing note. */
+  .refresh-line {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--space-xs);
+    margin: 0;
   }
 
   .page-head h1 {

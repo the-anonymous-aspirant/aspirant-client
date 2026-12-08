@@ -710,10 +710,12 @@
         this.saving = true;
         this.categoryError = '';
         try {
-          await patchExpense(this.expense.id, patch);
+          const saved = await patchExpense(this.expense.id, patch);
           if (patch.create_category) this.$emit('categories-changed');
           this.$emit('update:open', false);
-          this.$emit('edited', this.expense);
+          // The stored row, from the write's own answer (system_3 #12316
+          // ruling 3), as the second argument.
+          this.$emit('edited', this.expense, saved);
           this.$emit('changed');
         } catch (err) {
           this.showRefusal(err);

@@ -56,6 +56,7 @@ async function mock(page: Page, fake: Fake): Promise<void> {
     fake.requests.push({ method, path, body: req.postData() || '' });
     if (path === '/invoicing/profile') return json(route, 200, { saved: true, profile: { full_name: 'Flower Example', address: 'A', steuernummer: '12/345/67890', is_kleinunternehmer: true, invoice_number_prefix: '2026', next_invoice_number: 1 } });
     if (path === '/invoicing/clients') return json(route, 200, { clients: fake.clients });
+    if (path === '/invoicing/expenses') return json(route, 200, { expenses: [] });
     if (path === '/invoicing/payments' && method === 'GET') return json(route, 200, { payments: fake.payments });
     if (path === '/invoicing/paypal-rows' && method === 'GET') return json(route, 200, { rows: fake.paypalRows || [] });
     if (path === '/invoicing/payments/manual' && method === 'POST') {

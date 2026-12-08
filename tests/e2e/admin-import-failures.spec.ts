@@ -108,6 +108,7 @@ test.describe('#10672 Transactions — no before-upload caption', () => {
       const path = new URL(r.request().url()).pathname.replace(/^\/api/, '');
       if (path === '/invoicing/profile') return json(r, 200, { saved: true, profile: { full_name: 'F', address: 'A', steuernummer: '1', is_kleinunternehmer: true, invoice_number_prefix: '2026', next_invoice_number: 1 } });
       if (path === '/invoicing/clients') return json(r, 200, { clients: [] });
+      if (path === '/invoicing/expenses') return json(r, 200, { expenses: [] });
       if (path === '/invoicing/payments') return json(r, 200, { payments: [] });
       if (path === '/invoicing/invoices') return json(r, 200, { invoices: [] });
       if (path === '/invoicing/audit-events') return json(r, 200, { events: [] });

@@ -8,7 +8,15 @@
     :data-income="incomeEuros.join(',')"
   >
     <h3>Statistics</h3>
-    <p v-if="!labels.length" class="muted" data-test="invoices-chart-empty">No issued invoices yet.</p>
+    <!-- Loading is said as loading and a failed read as failed, never as
+         "No issued invoices yet." (system_3 #12316 ruling 6). A refresh that
+         fails after a read arrived keeps what it showed. -->
+    <p v-if="read === 'pending'" class="muted" role="status" data-test="invoices-chart-loading">Loading statistics…</p>
+    <p v-else-if="read === 'failed'" class="error refusal unread" role="alert" data-test="invoices-chart-error">
+      <span>The statistics could not be loaded.</span>
+      {{ ' ' }}<AspButton variant="secondary" size="sm" data-test="invoices-chart-retry" @click="load">Try again</AspButton>
+    </p>
+    <p v-else-if="!labels.length" class="muted" data-test="invoices-chart-empty">No issued invoices yet.</p>
     <!-- Three charts on one month axis, so a month lines up across all three
          (operator c61586: "# of clients by date (cumulative). EUR income.
          # invoices"; system_3 #9972). -->
@@ -33,7 +41,7 @@
 </template>
 
 <script>
-  import { AspChart } from '@aspirant/design-system';
+  import { AspButton, AspChart } from '@aspirant/design-system';
   import { MONTHS_SHORT as MONTHS, berlinMonthKey, formatMoney, listInvoices } from './api.js';
   import { axisProbe, monthAxis, moneyTick } from './chartAxis.js';
 
@@ -104,14 +112,15 @@
   // it); the issue month stands in only if a row ever lacks one.
   export default {
     name: 'InvoicesChart',
-    components: { AspChart },
+    components: { AspButton, AspChart },
     props: {
       refreshKey: { type: Number, default: 0 },
       // Injected in tests; defaults to the browser clock.
       now: { type: Date, default: null },
     },
     data() {
-      return { invoices: [], plotAreaProbe, axisProbe };
+      // read: 'pending' | 'ok' | 'failed' (system_3 #12316 ruling 6).
+      return { invoices: [], read: 'pending', plotAreaProbe, axisProbe };
     },
     computed: {
       issued() {
@@ -289,10 +298,12 @@
         return curI >= 0 && curI !== hiI && curI !== loI ? `${extremes} ${current}` : extremes;
       },
       async load() {
+        if (this.read === 'failed') this.read = 'pending';
         try {
           this.invoices = await listInvoices({});
+          this.read = 'ok';
         } catch {
-          this.invoices = [];
+          if (this.read !== 'ok') this.read = 'failed';
         }
       },
     },
@@ -300,6 +311,13 @@
 </script>
 
 <style scoped>
+  .unread {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--space-xs);
+  }
+
   .invoices-chart {
     margin-bottom: var(--space-md);
   }

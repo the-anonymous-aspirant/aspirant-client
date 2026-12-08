@@ -709,9 +709,11 @@
         }
         this.saving = true;
         try {
-          await patchPayment(this.payment.id, patch);
+          const saved = await patchPayment(this.payment.id, patch);
           this.$emit('update:open', false);
-          this.$emit('edited', this.payment);
+          // The stored row, from the write's own answer (system_3 #12316
+          // ruling 3), as the second argument.
+          this.$emit('edited', this.payment, saved);
           this.$emit('changed');
         } catch (err) {
           this.refuseAnswer(err);

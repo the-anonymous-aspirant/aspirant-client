@@ -98,6 +98,13 @@
       </div>
     </div>
 
+    <!-- A list that has not arrived is not an empty list (system_3 #12316
+         ruling 1): the payments are listed, and this says what is missing. -->
+    <p v-if="expensesUnread" class="error refusal unread" role="alert" data-test="transactions-expenses-unread">
+      <span>Your expenses could not be loaded, so only payments are listed.</span>
+      {{ ' ' }}<AspButton variant="secondary" size="sm" data-test="transactions-expenses-retry" @click="$emit('retry')">Try again</AspButton>
+    </p>
+
     <p v-if="importError" class="error refusal" role="alert" data-test="import-error">{{ importError }}</p>
 
     <AspCard v-if="summary" class="summary" padding="sm" data-test="import-summary">
@@ -783,7 +790,7 @@
       :clients="clients"
       @changed="changed"
       @removed="onRowsRemoved([rowOf('p', $event.id)])"
-      @edited="onRowEdited(rowOf('p', $event.id))"
+      @edited="(was, saved) => onDialogEdited('p', was, saved)"
     />
     <ManualExpenseDialog
       v-model:open="expenseOpen"
@@ -802,7 +809,7 @@
       :book="bookForDialogs"
       @changed="changed"
       @removed="onRowsRemoved([rowOf('e', $event.id)])"
-      @edited="onRowEdited(rowOf('e', $event.id))"
+      @edited="(was, saved) => onDialogEdited('e', was, saved)"
       @category-updated="onCategoryUpdated"
       @categories-changed="loadExpenseCategories"
     />
@@ -942,8 +949,13 @@
       invoiceOpen: { type: Boolean, default: false },
       generateError: { type: String, default: '' },
       reviewSummary: { type: String, default: '' },
+      // The expenses have not arrived once in this visit (#12316 ruling 1).
+      expensesUnread: { type: Boolean, default: false },
     },
-    emits: ['changed', 'open-invoice', 'generate', 'status-seen', 'clear-generate-error'],
+    // `saved` carries a write's own answer to the page, so a change that was
+    // stored shows as stored whether or not the refresh after it arrives
+    // (system_3 #12316 ruling 3, as review point 3 narrows it).
+    emits: ['changed', 'saved', 'retry', 'open-invoice', 'generate', 'status-seen', 'clear-generate-error'],
     data() {
       return {
         importing: false,
@@ -2107,7 +2119,7 @@
         const key = `e${expense.id}`;
         this.saving = new Set([...this.saving, key]);
         try {
-          await patchExpense(expense.id, { category });
+          this.emitSaved('expenses', await patchExpense(expense.id, { category }));
         } catch (err) {
           this.rowError = refusalOf(errorOf(err), { form: 'expense' }).text;
         } finally {
@@ -2487,6 +2499,10 @@
       onRowsRemoved(rows) {
         const gone = rows.filter(Boolean);
         if (!gone.length) return;
+        this.$emit('saved', {
+          removedPayments: gone.filter((r) => r.key.startsWith('p')).map((r) => r.id),
+          removedExpenses: gone.filter((r) => r.key.startsWith('e')).map((r) => r.id),
+        });
         const keys = new Set(gone.map((r) => r.key));
         const made = gone.map((r) => lineRow(r, { kind: 'removed', text: removedText(r), amount: this.signedAmount(r), restorable: true }));
         this.lines = [...this.lines.filter((l) => !keys.has(l.rowKey)), ...made];
@@ -2496,6 +2512,18 @@
       // (placeSavedLine, from the `rows` watcher).
       onRowEdited(row) {
         this.editedFrom = row ? { ...row } : null;
+      },
+      // An edit dialog saved: its line as before, and the stored row to the
+      // page (#12316 ruling 3).
+      onDialogEdited(prefix, was, saved) {
+        this.onRowEdited(this.rowOf(prefix, was.id));
+        this.emitSaved(prefix === 'p' ? 'payments' : 'expenses', saved);
+      },
+      // Only a row the server answered with: an answer without one leaves
+      // the page to the refresh.
+      emitSaved(list, rows) {
+        const stored = (Array.isArray(rows) ? rows : [rows]).filter((r) => r && r.id != null);
+        if (stored.length) this.$emit('saved', { [list]: stored });
       },
       // Ruling 5: no line while the row stays where it is. Its old place says
       // where it went: hidden by a filter, or under another month. The
@@ -2640,8 +2668,8 @@
         for (const row of rows) {
           this.saving = new Set([...this.saving, row.key]);
           try {
-            if (row.direction === 'out') await patchExpense(row.id, { category });
-            else await patchPayment(row.id, { category });
+            if (row.direction === 'out') this.emitSaved('expenses', await patchExpense(row.id, { category }));
+            else this.emitSaved('payments', await patchPayment(row.id, { category }));
           } catch (err) {
             const failure = errorOf(err);
             const reason = failure.code === 'payment_on_issued_invoice' ? 'on an issued invoice; cancel it first' : failure.message;
@@ -2771,7 +2799,7 @@
         this.rowError = '';
         this.saving = new Set([...this.saving, `p${row.id}`]);
         try {
-          await patchPayment(row.id, change);
+          this.emitSaved('payments', await patchPayment(row.id, change));
           this.changed();
         } catch (err) {
           // The server refused (for example a payment already on an issued
@@ -2789,6 +2817,14 @@
 </script>
 
 <style scoped>
+  /* The expenses-unread line and its "Try again" (system_3 #12316). */
+  .unread {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--space-xs);
+  }
+
   /* Layout per the #8399 spec (§3.114): on a phone the panel reads actions →
      filters → list, every control full width at the page edge; wide, the
      actions sit right and the filter left on one row. */

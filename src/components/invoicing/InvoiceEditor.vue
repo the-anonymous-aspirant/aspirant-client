@@ -204,7 +204,10 @@
              press. Outside a review issuing keeps its two presses. -->
         <div v-if="reviewing" class="confirm" data-test="review-accept-note">
           <p>
-            Accept issues it as {{ nextNumber }} with today's date.
+            <!-- While the page may be out of date the number is not named:
+                 it comes from the same refresh (system_3 #12316 review
+                 point 4). -->
+            {{ stale ? "Accept issues it with the next number and today's date." : `Accept issues it as ${nextNumber} with today's date.` }}
             <template v-if="yearLine"><span data-test="issue-year-line">{{ yearLine }}</span></template>
             It can't be changed or deleted afterwards.
             Reject deletes this draft: the payment stays without an invoice and is offered again next time.
@@ -218,7 +221,7 @@
              (§3.173 Decision 6, system_3 #12313 ruling 4). -->
         <div v-else-if="confirmingIssue" ref="confirm" class="confirm" role="status" data-test="issue-confirm">
           <p id="issue-confirm-text">
-            Issuing gives it number {{ nextNumber }} and today's date.
+            {{ stale ? "Issuing gives it the next number and today's date." : `Issuing gives it number ${nextNumber} and today's date.` }}
             <template v-if="difference">{{ difference }}</template>
             <template v-if="yearLine"><span data-test="issue-year-line">{{ yearLine }}</span></template>
             It can't be changed or deleted afterwards.
@@ -401,6 +404,8 @@
       clients: { type: Array, default: () => [] },
       kleinunternehmer: { type: Boolean, default: true },
       nextNumber: { type: String, default: '' },
+      // The last refresh failed: no number is named (system_3 #12316).
+      stale: { type: Boolean, default: false },
       // "Your numbers still start with 2026. …" from 1 January while the
       // prefix is an earlier year, else '' (system_3 #12306 ruling 2).
       yearLine: { type: String, default: '' },
