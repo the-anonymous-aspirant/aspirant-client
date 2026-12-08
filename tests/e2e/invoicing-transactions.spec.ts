@@ -683,6 +683,20 @@ test.describe('#10631 Transactions: selection actions for both directions', () =
     await expect(select(page, 'M-e2')).not.toBeChecked();
   });
 
+  // system_3 #12318 review point 6: one payment on a draft, armed, names the
+  // way back. Its own test: a tick while armed disarms first, and the bar
+  // that gives way moves the next checkbox under the press.
+  test('one payment on a draft: the armed Remove says it comes off and that Restore puts it back', async ({ page }) => {
+    const fake = mixedFake();
+    await open(page, fake);
+    await openAllMonths(page);
+    await select(page, 'PP-P2').check();
+    await bulkRemove(page).click();
+    await expect(bulkRemove(page)).toHaveText('Remove 1 transaction');
+    await expect(page.locator('[data-test="bulk-remove-consequence"]')).toHaveText('It is also taken off its draft invoice. Restore puts it back.');
+    expect(sent(fake, 'POST', /\/remove$/)).toHaveLength(0);
+  });
+
   test('Remove (N) arms to "Remove N transactions", then removes both directions in one go', async ({ page, isMobile }) => {
     const fake = mixedFake();
     await open(page, fake);
@@ -697,9 +711,6 @@ test.describe('#10631 Transactions: selection actions for both directions', () =
     // PP-P2 is on a draft: the armed button says it comes off, and the way
     // back (system_3 #12318 review point 6).
     await select(page, 'PP-P2').check();
-    await bulkRemove(page).click();
-    await expect(bulkRemove(page)).toHaveText('Remove 1 transaction');
-    await expect(page.locator('[data-test="bulk-remove-consequence"]')).toHaveText('It is also taken off its draft invoice. Restore puts it back.');
     await select(page, 'M-e2').check();
     await expect(bulkRemove(page)).toHaveText('Remove (2)');
     await bulkRemove(page).click();
