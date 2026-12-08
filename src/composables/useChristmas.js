@@ -1,8 +1,9 @@
 import axios from 'axios';
 
 // system_3 #12582: the Christmas cards' API module, one function per server
-// route under /api/christmas (aspirant-server PR 258). Every route is
-// Admin-only on the server. Play's routes never carry a word; Control's do.
+// route under /api/christmas (aspirant-server PR 258). Play's routes let the
+// player's account and an Admin through, Control's only an Admin (system_3
+// #13666). Play's routes never carry a word; Control's do.
 // Each function returns `{ data, error }` and never throws: `error` is
 // `{ status, code }` (status 0 when the server was not reached), and the
 // views word it themselves.

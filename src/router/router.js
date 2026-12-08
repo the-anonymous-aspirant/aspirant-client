@@ -120,9 +120,10 @@ const routes = [
   // :id (#8753, §3.52) addresses one template or card inside the templates /
   // cards sections, so an editor survives a reload and a link can land on it.
   { path: '/admin/cardgen/:tab?/:id?', component: CardgenApp, meta: { ...ADMIN, title: 'Card Editor' } },
-  // The Christmas cards (system_3 #12582): admin-only, "so only I can see it".
-  // :tab is Play (absent) or control; the server gates every /christmas route.
-  { path: '/admin/christmas/:tab(control)?', component: ChristmasApp, meta: { ...ADMIN, title: 'Christmas cards' } },
+  // The Christmas cards moved to the player's Personal apps (system_3 #13666);
+  // old links land on the same section there.
+  { path: '/admin/christmas', redirect: '/member/personal/christmas' },
+  { path: '/admin/christmas/control', redirect: '/member/personal/christmas/control' },
 
   // /about was the starter template's swatch board; retired (system_3 #9254,
   // operator ruling c57325). Old links land on the home page, not the 404.
@@ -186,6 +187,10 @@ const routes = [
   { path: '/member/personal/pappas-sit-ups', component: PappasSitups, meta: MEMBER_ROLES },
   { path: '/member/personal/jobs', component: JobsView, meta: MEMBER_ROLES },
   { path: '/member/personal/invoicing', component: InvoicingView, meta: MEMBER_ROLES },
+  // The Christmas cards (system_3 #12582, #13666): the player plays; an admin
+  // also has Control. :tab is Play (absent) or control. The server gates Play
+  // to the player and Admin, and Control to Admin.
+  { path: '/member/personal/christmas/:tab(control)?', component: ChristmasApp, meta: { ...MEMBER_ROLES, title: 'Christmas cards' } },
 
   // Redirects for the old /trusted/* bookmarks (and remarkable-pdfs, which moved
   // out of /applications). One per moved route so existing links keep working;

@@ -102,11 +102,14 @@ async function install(page: Page, f: Fake): Promise<void> {
         });
       }
       const c = f.solved + 1;
+      // #13666: when the next card opens, while that is still to come.
+      const next = c < 7 ? f.opensAt[c] : null;
       return json(route, 200, {
         total: 7,
         done: false,
         current: c,
         card: { number: c, ready: true, open: isOpen(f, c), opens_at: f.opensAt[c - 1], width: 400, height: 300 },
+        next_opens_at: next && Date.parse(next) > Date.parse(f.now) ? next : null,
         now: f.now,
       });
     }
@@ -160,37 +163,101 @@ const tryButton = (page: Page) => page.locator('[data-test="christmas-try"]');
 const status = (page: Page) => page.locator('[data-test="christmas-status"]');
 const cardLine = (page: Page) => page.locator('[data-test="christmas-card-line"]');
 
-test.describe('/admin/christmas: admin-only', () => {
-  test('a Viewer is sent to the admin sign-in', async ({ page }) => {
+const PATH = '/member/personal/christmas';
+const nextLine = (page: Page) => page.locator('[data-test="christmas-next"]');
+const huntLine = (page: Page) => page.locator('[data-test="christmas-hunt-line"]');
+
+/** system_3 #13666 (operator c86538, design ack c86584): flowah plays from zir
+ *  own Personal apps and sees Play alone; the admin keeps Play and Control. */
+test.describe('/member/personal/christmas: the player, and who else may open it', () => {
+  test('vinoly opens Christmas cards from the Personal apps and sees Play alone', async ({ page }) => {
+    await seedTrustedSessionAs(page, 'vinoly');
+    await install(page, newFake());
+    await page.goto('/member');
+    await dismissMobileSidebarIfPresent(page);
+    await page.locator('.application-card', { hasText: 'Christmas cards' }).click();
+    await expect(page).toHaveURL(/\/member\/personal\/christmas$/);
+    await expect(cardLine(page)).toHaveText('Card 1 of 7');
+    await expect(page.locator('[data-test="christmas-picture"]')).toBeVisible();
+    // One tab is not a choice: no tab row, and Play is not a tab panel.
+    await expect(page.locator('[data-test="christmas-app"] [role="tablist"]')).toHaveCount(0);
+    await expect(page.locator('[data-test="christmas-tab-control"]')).toHaveCount(0);
+    await expect(page.locator('[data-test="christmas-panel-play"]')).not.toHaveAttribute('role', 'tabpanel');
+    await expect(huntLine(page)).toHaveCount(0);
+  });
+
+  test('vinoly at /control is put on Play in place, so Back does not return to it', async ({ page }) => {
+    await seedTrustedSessionAs(page, 'vinoly');
+    await install(page, newFake());
+    await page.goto('/member');
+    await page.goto(`${PATH}/control`);
+    await expect(page).toHaveURL(/\/member\/personal\/christmas$/);
+    await expect(cardLine(page)).toHaveText('Card 1 of 7');
+    await expect(page.locator('[data-test="christmas-panel-control"]')).toHaveCount(0);
+    await page.goBack();
+    await expect(page).toHaveURL(/\/member$/);
+  });
+
+  test('a Member who is not the player is told the app is not theirs, and nothing is asked of the server', async ({ page }) => {
+    await seedTrustedSessionAs(page, 'robert');
+    const asked: string[] = [];
+    page.on('request', (r) => {
+      if (r.url().includes('/api/christmas/')) asked.push(r.url());
+    });
+    await install(page, newFake());
+    await page.goto(PATH);
+    await expect(page.locator('[data-test="christmas-forbidden"]')).toContainText('The Christmas cards are not available to your account');
+    await expect(page.locator('[data-test="christmas-play"]')).toHaveCount(0);
+    await expect(page.locator('[data-test="christmas-tab-control"]')).toHaveCount(0);
+    expect(asked).toEqual([]);
+  });
+
+  test('a Viewer is sent home', async ({ page }) => {
     await seedViewerSession(page);
     await install(page, newFake());
-    await page.goto('/admin/christmas');
-    await expect(page).toHaveURL('/admin/login?redirect=/admin/christmas');
+    await page.goto(PATH);
+    await expect(page).toHaveURL(/\/$/);
     await expect(page.locator('[data-test="christmas-app"]')).toHaveCount(0);
   });
 
-  test('vinoly, a Member, is sent to the admin sign-in from Play and from Control', async ({ page }) => {
-    await seedTrustedSessionAs(page, 'vinoly');
+  test('the old admin addresses land on the same section', async ({ page }) => {
+    await seedAdminSession(page);
     await install(page, newFake());
     await page.goto('/admin/christmas');
-    await expect(page).toHaveURL('/admin/login?redirect=/admin/christmas');
+    await expect(page).toHaveURL(/\/member\/personal\/christmas$/);
+    await expect(cardLine(page)).toHaveText('Card 1 of 7');
     await page.goto('/admin/christmas/control');
-    await expect(page).toHaveURL('/admin/login?redirect=/admin/christmas/control');
-    await expect(page.locator('[data-test="christmas-app"]')).toHaveCount(0);
+    await expect(page).toHaveURL(/\/member\/personal\/christmas\/control$/);
+    await expect(page.locator('[data-test="christmas-panel-control"]')).toBeVisible();
+  });
+
+  test("the admin is told it is flowah's one hunt, on Play and on Control", async ({ page }) => {
+    await seedAdminSession(page);
+    await install(page, newFake());
+    await page.goto(PATH);
+    const line = "This is flowah's hunt. A card you solve in Play is solved for zir too.";
+    await expect(huntLine(page)).toHaveText(line);
+    await expect(page.locator('[data-test="christmas-tab-control"]')).toBeVisible();
+    await page.locator('[data-test="christmas-tab-control"]').click();
+    await expect(page).toHaveURL(/\/member\/personal\/christmas\/control$/);
+    await expect(huntLine(page)).toHaveText(line);
+    await expect(huntLine(page)).not.toHaveAttribute('aria-live', /.+/);
   });
 });
 
-test.describe('/admin/christmas: Play', () => {
+test.describe('/member/personal/christmas: Play', () => {
   test('from the tile to card 1; a wrong word keeps the card; a right one moves on', async ({ page }) => {
     await seedAdminSession(page);
     await install(page, newFake());
     await page.goto('/admin');
     await dismissMobileSidebarIfPresent(page);
     await page.locator('.application-card', { hasText: 'Christmas cards' }).click();
-    await expect(page).toHaveURL(/\/admin\/christmas$/);
+    await expect(page).toHaveURL(/\/member\/personal\/christmas$/);
     await expect(cardLine(page)).toHaveText('Card 1 of 7');
     await expect(page.locator('[data-test="christmas-picture"]')).toBeVisible();
     await expect(field(page)).toHaveAttribute('maxlength', '20');
+    // #13666: no opening time is set, so there is no next card's line.
+    await expect(nextLine(page)).toHaveCount(0);
 
     await field(page).fill('Bravo');
     await tryButton(page).click();
@@ -214,7 +281,7 @@ test.describe('/admin/christmas: Play', () => {
     const fake = newFake();
     await seedAdminSession(page);
     await install(page, fake);
-    await page.goto('/admin/christmas');
+    await page.goto(PATH);
     await dismissMobileSidebarIfPresent(page);
     await expect(cardLine(page)).toHaveText('Card 1 of 7');
 
@@ -238,10 +305,14 @@ test.describe('/admin/christmas: Play', () => {
     test(`the picture and Try fit the first screen at ${viewport.width}x${viewport.height}`, async ({ page }) => {
       await page.setViewportSize(viewport);
       await seedAdminSession(page);
-      await install(page, newFake());
-      await page.goto('/admin/christmas');
+      // #13666 (design ack c86584 B): with the next card's line present.
+      const f = newFake();
+      f.opensAt[1] = '2026-12-19T23:00:00Z';
+      await install(page, f);
+      await page.goto(PATH);
       await dismissMobileSidebarIfPresent(page);
       await expect(page.locator('[data-test="christmas-picture"]')).toBeVisible();
+      await expect(nextLine(page)).toBeAttached();
       await expect
         .poll(() => tryButton(page).evaluate((el) => el.getBoundingClientRect().bottom <= window.innerHeight))
         .toBe(true);
@@ -251,7 +322,7 @@ test.describe('/admin/christmas: Play', () => {
   test('the last right word shows the sentence and the cards; a reload stays there', async ({ page }) => {
     await seedAdminSession(page);
     await install(page, newFake(6));
-    await page.goto('/admin/christmas');
+    await page.goto(PATH);
     await dismissMobileSidebarIfPresent(page);
     await expect(cardLine(page)).toHaveText('Card 7 of 7');
     await field(page).fill('golf');
@@ -262,6 +333,7 @@ test.describe('/admin/christmas: Play', () => {
     await expect(page.locator('[data-test="christmas-sentence"]')).toBeFocused();
     await expect(status(page)).toHaveCount(0);
     await expect(page.locator('[data-test="christmas-thumb"]')).toHaveCount(7);
+    await expect(nextLine(page)).toHaveCount(0);
     // The thumbnails are pictures, not controls.
     await expect(page.locator('[data-test="christmas-finale"]').locator('button, a')).toHaveCount(0);
     await page.reload();
@@ -269,11 +341,11 @@ test.describe('/admin/christmas: Play', () => {
   });
 });
 
-test.describe('/admin/christmas/control', () => {
+test.describe('/member/personal/christmas/control', () => {
   test('words are masked until Show answers; states read in words', async ({ page }) => {
     await seedAdminSession(page);
     await install(page, newFake(2));
-    await page.goto('/admin/christmas/control');
+    await page.goto(`${PATH}/control`);
     await dismissMobileSidebarIfPresent(page);
     const row = (n: number) => page.locator(`[data-test="christmas-row-${n}"]`);
     await expect(row(1).locator('[data-test="christmas-row-state"]')).toContainText(/Solved \d{1,2} Nov, \d{2}:\d{2}/);
@@ -297,7 +369,7 @@ test.describe('/admin/christmas/control', () => {
     const fake = newFake();
     await seedAdminSession(page);
     await install(page, fake);
-    await page.goto('/admin/christmas/control');
+    await page.goto(`${PATH}/control`);
     await dismissMobileSidebarIfPresent(page);
     await page.locator('[data-test="christmas-show-answers"]').getByRole('checkbox').check();
     await page.locator('[data-test="christmas-word-edit-4"]').click();
@@ -321,7 +393,7 @@ test.describe('/admin/christmas/control', () => {
     const fake = newFake(4);
     await seedAdminSession(page);
     await install(page, fake);
-    await page.goto('/admin/christmas/control');
+    await page.goto(`${PATH}/control`);
     await dismissMobileSidebarIfPresent(page);
     await page.locator('[data-test="christmas-go-back-select"]').click();
     await page.getByRole('option', { name: 'Card 3' }).click();
@@ -347,7 +419,7 @@ test.describe('/admin/christmas/control', () => {
     f.opensAt[2] = '2026-12-21T23:00:00Z';
     await seedAdminSession(page);
     await install(page, f);
-    await page.goto('/admin/christmas/control');
+    await page.goto(`${PATH}/control`);
     await dismissMobileSidebarIfPresent(page);
     const row = (n: number) => page.locator(`[data-test="christmas-row-${n}"]`);
     const state = (n: number) => row(n).locator('[data-test="christmas-row-state"]');
@@ -376,7 +448,7 @@ test.describe('/admin/christmas/control', () => {
     f.words[4] = '';
     await seedAdminSession(page);
     await install(page, f);
-    await page.goto('/admin/christmas/control');
+    await page.goto(`${PATH}/control`);
     await dismissMobileSidebarIfPresent(page);
     const row = page.locator('[data-test="christmas-row-5"]');
     const none = row.locator('[data-test="christmas-row-no-picture"]');
@@ -406,7 +478,7 @@ test.describe('#12780 the cards open one at a time', () => {
     f.opensAt[1] = '2026-12-19T23:00:00Z';
     f.now = '2026-12-19T22:58:55Z';
     await install(page, f);
-    await page.goto('/admin/christmas');
+    await page.goto(PATH);
 
     await expect(cardLine(page)).toHaveText('Card 2 of 7');
     await expect(page.locator('[data-test="christmas-opens-at"]')).toHaveText('Opens on Sun 20 Dec, 00:00');
@@ -438,7 +510,7 @@ test.describe('#12780 the cards open one at a time', () => {
     f.opensAt[0] = '2026-12-18T23:00:00Z';
     f.now = '2026-12-16T18:47:51Z';
     await install(page, f);
-    await page.goto('/admin/christmas');
+    await page.goto(PATH);
     await expect(cardLine(page)).toHaveText('Card 1 of 7');
     await expect(page.locator('[data-test="christmas-opens-at"]')).toHaveText('Opens on Sat 19 Dec, 00:00');
     await expect(page.locator('[data-test="christmas-countdown"]')).toHaveText(/^2 days 04:12:0\d$/);
@@ -449,7 +521,7 @@ test.describe('#12780 the cards open one at a time', () => {
     const f = newFake();
     f.opensAt[1] = '2026-12-19T23:00:00Z';
     await install(page, f);
-    await page.goto('/admin/christmas/control');
+    await page.goto(`${PATH}/control`);
 
     const opens = page.locator('[data-test="christmas-row-opens"]');
     await expect(opens.nth(0)).toContainText('No set time');
@@ -475,6 +547,95 @@ test.describe('#12780 the cards open one at a time', () => {
   });
 });
 
+/** #13666 (design ack c86584 1): under an open card, when the next card
+ *  opens, counting down on the server's clock. */
+test.describe("#13666 the next card's opening time", () => {
+  test('under an open card it names the next card, its time and a countdown; at zero it says the card has opened', async ({ page }) => {
+    await page.clock.install({ time: new Date('2026-12-18T08:59:00Z') });
+    await page.clock.pauseAt(new Date('2026-12-18T09:00:00Z'));
+    await seedTrustedSessionAs(page, 'vinoly');
+    const f = newFake();
+    f.opensAt[1] = '2026-12-19T23:00:00Z';
+    f.now = '2026-12-19T22:58:55Z';
+    let plays = 0;
+    page.on('request', (r) => {
+      if (r.url().endsWith('/api/christmas/play')) plays += 1;
+    });
+    await install(page, f);
+    await page.goto(PATH);
+    await expect(cardLine(page)).toHaveText('Card 1 of 7');
+    await expect(nextLine(page)).toHaveText('Card 2 opens on Sun 20 Dec, 00:00, in 00:01:05');
+    const countdown = page.locator('[data-test="christmas-next-countdown"]');
+    await expect(countdown).toHaveAttribute('role', 'timer');
+    await expect(countdown).toHaveAttribute('aria-live', 'off');
+    expect(await countdown.evaluate((el) => getComputedStyle(el).fontVariantNumeric)).toBe('tabular-nums');
+    // It sits below the status line, which keeps its height.
+    const statusBox = (await status(page).boundingBox())!;
+    const lineBox = (await nextLine(page).boundingBox())!;
+    expect(lineBox.y).toBeGreaterThanOrEqual(statusBox.y + statusBox.height);
+
+    await page.clock.fastForward(5000);
+    await expect(countdown).toHaveText('00:01:00');
+    const asked = plays;
+    await page.clock.fastForward(61000);
+    await expect(nextLine(page)).toHaveText('Card 2 has opened.');
+    await expect(nextLine(page)).not.toContainText('Opening');
+    // Nothing changes on this page then: card 1 is still the one in play.
+    await expect(cardLine(page)).toHaveText('Card 1 of 7');
+    expect(plays).toBe(asked);
+  });
+
+  test('a wrong word does not move it', async ({ page }) => {
+    await seedTrustedSessionAs(page, 'vinoly');
+    const f = newFake();
+    f.opensAt[1] = '2026-12-19T23:00:00Z';
+    await install(page, f);
+    await page.goto(PATH);
+    await expect(nextLine(page)).toContainText('Card 2 opens on Sun 20 Dec, 00:00, in ');
+    const before = (await nextLine(page).boundingBox())!.y;
+    await field(page).fill('Bravo');
+    await tryButton(page).click();
+    await expect(status(page)).toHaveText('Not this one. Try again.');
+    expect((await nextLine(page).boundingBox())!.y).toBe(before);
+  });
+
+  test('not under a locked card, which has its own countdown', async ({ page }) => {
+    await seedTrustedSessionAs(page, 'vinoly');
+    const f = newFake(1);
+    f.opensAt[1] = '2026-12-19T23:00:00Z';
+    f.opensAt[2] = '2026-12-20T23:00:00Z';
+    await install(page, f);
+    await page.goto(PATH);
+    await expect(cardLine(page)).toHaveText('Card 2 of 7');
+    await expect(page.locator('[data-test="christmas-countdown"]')).toBeVisible();
+    await expect(nextLine(page)).toHaveCount(0);
+  });
+
+  test("not during a right word's sequence; it comes back with the new card's", async ({ page }) => {
+    await seedTrustedSessionAs(page, 'vinoly');
+    const f = newFake();
+    f.now = '2026-12-19T12:00:00Z';
+    f.opensAt[1] = '2026-12-19T13:00:00Z';
+    f.opensAt[2] = '2026-12-20T23:00:00Z';
+    await install(page, f);
+    await page.goto(PATH);
+    await expect(nextLine(page)).toContainText('Card 2 opens on Sat 19 Dec, 14:00, in ');
+
+    let release = () => {};
+    f.playHold = new Promise<void>((r) => (release = r));
+    // Card 2 has opened by the time the server answers.
+    f.now = '2026-12-19T13:30:00Z';
+    await field(page).fill('Alpha');
+    await tryButton(page).click();
+    await expect(status(page)).toHaveText('Right! On to card 2.');
+    await expect(nextLine(page)).toHaveCount(0);
+    release();
+    await expect(cardLine(page)).toHaveText('Card 2 of 7');
+    await expect(cardLine(page)).toBeFocused();
+    await expect(nextLine(page)).toContainText('Card 3 opens on Mon 21 Dec, 00:00, in ');
+  });
+});
+
 /** #12780, design c79778 and c79810: the right word's sequence, and the
  *  pictures inverted onto the dark card in both themes. */
 const picture = (page: Page) => page.locator('[data-test="christmas-picture"]');
@@ -497,7 +658,7 @@ test.describe('#12780 a right word, then the next card', () => {
     await seedAdminSession(page);
     const f = newFake();
     await install(page, f);
-    await page.goto('/admin/christmas');
+    await page.goto(PATH);
     await expect(picture(page)).toBeVisible();
 
     // The server's next state is held, so the solved card stays however long
@@ -546,7 +707,7 @@ test.describe('#12780 a right word, then the next card', () => {
     await page.emulateMedia({ reducedMotion: 'reduce' });
     await seedAdminSession(page);
     await install(page, newFake());
-    await page.goto('/admin/christmas');
+    await page.goto(PATH);
     await expect(picture(page)).toBeVisible();
     await field(page).fill('Alpha');
     await tryButton(page).click();
@@ -561,7 +722,7 @@ test.describe('#12780 a right word, then the next card', () => {
     await seedAdminSession(page);
     const f = newFake();
     await install(page, f);
-    await page.goto('/admin/christmas');
+    await page.goto(PATH);
     await expect(picture(page)).toBeVisible();
     f.pictureDelay = 6000;
     await field(page).fill('Alpha');
@@ -580,7 +741,7 @@ test.describe('#12780 a right word, then the next card', () => {
     const f = newFake();
     f.opensAt[1] = '2026-12-02T23:00:00Z';
     await install(page, f);
-    await page.goto('/admin/christmas');
+    await page.goto(PATH);
     await expect(picture(page)).toBeVisible();
     await field(page).fill('Alpha');
     await tryButton(page).click();
@@ -604,7 +765,7 @@ test.describe('#12780 the pictures are drawn inverted on the dark card', () => {
       await seedAdminSession(page);
       const f = newFake();
       await install(page, f);
-      await page.goto('/admin/christmas');
+      await page.goto(PATH);
       await expect(picture(page)).toBeVisible();
       const box = await onCard(page, '.picture-box');
       expect(box.got).toBe(box.want);
@@ -625,7 +786,7 @@ test.describe('#12780 the pictures are drawn inverted on the dark card', () => {
   test('Control keeps the original and shows it as Play does beside it', async ({ page }) => {
     await seedAdminSession(page);
     await install(page, newFake());
-    await page.goto('/admin/christmas/control');
+    await page.goto(`${PATH}/control`);
     const row = page.locator('[data-test="christmas-row-1"]');
     const original = row.locator('[data-test="christmas-row-thumb"]');
     await expect(original).toBeVisible();
@@ -652,7 +813,7 @@ test.describe('#12811 Control\'s times are the shared date field', () => {
         await page.emulateMedia({ colorScheme: theme });
         await seedAdminSession(page);
         await install(page, newFake());
-        await page.goto('/admin/christmas/control');
+        await page.goto(`${PATH}/control`);
         await dismissMobileSidebarIfPresent(page);
         await page.locator('[data-test="christmas-opens-edit"]').click();
 
