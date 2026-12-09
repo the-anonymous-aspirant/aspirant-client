@@ -70,6 +70,7 @@
   import ModalActions from './ModalActions.vue';
   import { unsentGuard } from './unsentGuard.js';
   import { downloadBlob, errorOf, getValidation } from './api.js';
+  import { latestRead } from './latestRead.js';
   import { refusalOf } from './refusals.js';
 
   // The export/image route's own refusals (aspirant-server #13292).
@@ -102,13 +103,22 @@
     data() {
       return { state: 'idle', report: null, error: '', downloading: false, downloaded: false, downloadError: '' };
     },
+    // Made before the immediate `open` watcher first runs (system_3 #13701).
+    beforeCreate() {
+      this.checkRead = latestRead();
+    },
     watch: {
       open: {
         immediate: true,
         handler(isOpen) {
           if (isOpen) this.check();
+          // A check still on its way belongs to a screen no longer open.
+          else this.checkRead.cancel();
         },
       },
+    },
+    beforeUnmount() {
+      this.checkRead.cancel();
     },
     methods: {
       closeNow() {
@@ -117,16 +127,23 @@
       unsentValue() {
         return null;
       },
+      // Only the newest check's answer is used: a late one for a screen that
+      // was closed, or opened again, sets nothing and never starts a download
+      // (system_3 #13701).
       async check() {
+        const current = this.checkRead.start();
         this.state = 'checking';
         this.report = null;
         this.downloaded = false;
         this.downloadError = '';
         try {
-          this.report = await getValidation();
+          const report = await getValidation();
+          if (!current()) return;
+          this.report = report;
           this.state = 'done';
           if (!this.report.violations.length && !this.report.warnings.length) await this.download();
         } catch (err) {
+          if (!current()) return;
           this.state = 'failed';
           this.error = errorOf(err).message;
         }

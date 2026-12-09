@@ -445,6 +445,7 @@
     saveBlob,
     updateBookPreset,
   } from './api.js';
+  import { latestRead } from './latestRead.js';
   import ExportFormat from './ExportFormat.vue';
   import { fileNameFor, formatLabel, rememberedChoice, wireOf, withTail } from './exportFormat.js';
   import { focusAfterRefusal, focusIfDropped } from './refusalFocus.js';
@@ -867,6 +868,13 @@
     },
     created() {
       this.presetDeleteArm = new ArmedPress(() => (this.confirmingDelete = false));
+      // The expense categories: only the newest read is used (system_3
+      // #13701). See `readCategories`.
+      this.categoriesRead = latestRead();
+      this.categoriesPending = false;
+      this.categoriesFirst = false;
+      this.categoriesSay = false;
+      this.categoriesLatest = null;
     },
     watch: {
       // A new Format, Size or "Paid in" clears what was said about the last
@@ -917,6 +925,7 @@
       this.narrowQuery.addEventListener('change', this.onNarrowChange);
     },
     beforeUnmount() {
+      this.categoriesRead.cancel();
       this.presetDeleteArm.disarm();
       if (this.narrowQuery) this.narrowQuery.removeEventListener('change', this.onNarrowChange);
     },
@@ -1024,9 +1033,8 @@
           // opens; when that read failed, the press reads them, and a press
           // that cannot draws nothing rather than a file without the check.
           if (!this.categoriesLoaded) {
-            this.expenseCategories = await listExpenseCategories();
-            this.categoriesLoaded = true;
-            this.categoriesError = '';
+            const read = await this.readCategories({ first: true });
+            if (!read.ok) throw read.err || new Error('Your expense categories could not be loaded.');
           }
           const { doc, lost, fileName } = this.bookPdfParts(has);
           // What is about to be drawn, for anything that wants to read the
@@ -1065,31 +1073,65 @@
       describedBy(caption) {
         return [this.stale ? 'book-export-stale' : '', caption].filter(Boolean).join(' ') || undefined;
       },
+      // The write's answer is newer than a category read still on its way,
+      // so a fresh read takes that one's place (design c87046 on #13701).
       onCategoryUpdated(category) {
         this.expenseCategories = withCategory(this.expenseCategories, category);
+        if (this.categoriesPending) this.readCategories();
       },
-      async reloadExpenseCategories() {
-        try {
-          this.expenseCategories = await listExpenseCategories();
-        } catch {
-          // The next dialog open or "Change what counts" loads it again.
-        }
+      // A failure is silent: the next dialog open or "Change what counts"
+      // loads the list again.
+      reloadExpenseCategories() {
+        return this.readCategories();
+      },
+      // Every read of the expense categories (system_3 #13701). Only the
+      // newest one's answer or failure is used. `first`: the read that marks
+      // the list loaded ("Change what counts", the PDF press); `say`: a
+      // failure is said under "Change what counts". A read that takes the
+      // place of one still on its way takes over both, so a dropped first
+      // read never leaves the list unloaded or `categoriesLoading` up. A
+      // dropped read resolves to the newest read's outcome, { ok, err }.
+      readCategories({ first = false, say = false } = {}) {
+        const pending = this.categoriesPending;
+        const isFirst = first || (pending && this.categoriesFirst);
+        const sayIt = say || (pending && this.categoriesSay);
+        const current = this.categoriesRead.start();
+        this.categoriesPending = true;
+        this.categoriesFirst = isFirst;
+        this.categoriesSay = sayIt;
+        if (isFirst) this.categoriesLoading = true;
+        let read = null;
+        const newest = () => (this.categoriesLatest && this.categoriesLatest !== read ? this.categoriesLatest : { ok: false, stale: true });
+        read = (async () => {
+          try {
+            const list = await listExpenseCategories();
+            if (!current()) return newest();
+            this.expenseCategories = list;
+            if (isFirst) {
+              this.categoriesLoaded = true;
+              this.categoriesError = '';
+            }
+            return { ok: true };
+          } catch (err) {
+            if (!current()) return newest();
+            if (sayIt) this.categoriesError = `Your expense categories could not be loaded: ${errorOf(err).message}`;
+            return { ok: false, err };
+          } finally {
+            if (current()) {
+              this.categoriesPending = false;
+              this.categoriesLoading = false;
+            }
+          }
+        })();
+        this.categoriesLatest = read;
+        return read;
       },
       onChangeToggle(event) {
         if (event.target.open && !this.categoriesLoaded) this.loadCategories();
       },
       async loadCategories() {
         if (this.categoriesLoading) return;
-        this.categoriesLoading = true;
-        try {
-          this.expenseCategories = await listExpenseCategories();
-          this.categoriesLoaded = true;
-          this.categoriesError = '';
-        } catch (err) {
-          this.categoriesError = `Your expense categories could not be loaded: ${errorOf(err).message}`;
-        } finally {
-          this.categoriesLoading = false;
-        }
+        await this.readCategories({ first: true, say: true });
       },
       // The expense categories that count, as a list: the server takes
       // `expense_all` only for Work only unchanged (aspirant-server
@@ -1266,12 +1308,9 @@
         }
         this.editExpense = row.expense;
         this.expenseEditOpen = true;
-        try {
-          this.expenseCategories = await listExpenseCategories();
-        } catch {
-          // The select still shows the row's own category; the server refuses
-          // an unknown one, so nothing wrong can be stored.
-        }
+        // On a failure the select still shows the row's own category; the
+        // server refuses an unknown one, so nothing wrong can be stored.
+        await this.readCategories();
       },
       // A phone card's body opens its row's dialog; its Receipt button keeps
       // its own job.

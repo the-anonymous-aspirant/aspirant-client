@@ -43,6 +43,7 @@
 <script>
   import { AspButton, AspChart } from '@aspirant/design-system';
   import { MONTHS_SHORT as MONTHS, berlinMonthKey, formatMoney, listInvoices } from './api.js';
+  import { latestRead } from './latestRead.js';
   import { axisProbe, monthAxis, moneyTick } from './chartAxis.js';
 
   // An invoice holds one currency; a missing one reads as EUR.
@@ -227,6 +228,10 @@
     watch: {
       refreshKey: 'load',
     },
+    created() {
+      // Only the newest list draws the chart (system_3 #13701).
+      this.chartRead = latestRead();
+    },
     mounted() {
       this.load();
     },
@@ -297,12 +302,18 @@
         const extremes = `Lowest ${fmt(values[loI])} in ${this.monthShort(loI)}${soFar(loI)}, highest ${fmt(values[hiI])} in ${this.monthShort(hiI)}${soFar(hiI)}.`;
         return curI >= 0 && curI !== hiI && curI !== loI ? `${extremes} ${current}` : extremes;
       },
+      // Every save reads the list again: an older read's late answer, or its
+      // late failure, is dropped (system_3 #13701).
       async load() {
+        const current = this.chartRead.start();
         if (this.read === 'failed') this.read = 'pending';
         try {
-          this.invoices = await listInvoices({});
+          const invoices = await listInvoices({});
+          if (!current()) return;
+          this.invoices = invoices;
           this.read = 'ok';
         } catch {
+          if (!current()) return;
           if (this.read !== 'ok') this.read = 'failed';
         }
       },
