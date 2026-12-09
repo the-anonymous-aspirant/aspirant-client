@@ -436,3 +436,68 @@ test.describe('#12316 a read that did not answer is said, and a failed refresh k
     await expect(page.locator('[data-test="receipt-download-error"]')).toHaveText('The receipt could not be downloaded. Try again.');
   });
 });
+
+// system_3 #13701, design ack c86964: a refresh that a newer refresh overtakes
+// counts as nothing. Only the newest refresh's outcome sets the refresh line
+// and the page; an overtaken one makes no second try.
+test.describe('#13701 an overtaken refresh counts as nothing', () => {
+  const clientsGets = (fake: Fake) => sent(fake, 'GET', /^\/invoicing\/clients$/).length;
+  const category = (page: Page, txn: string) => row(page, txn).locator('[data-test="payment-category"]');
+  const choose = async (page: Page, txn: string, name: string) => {
+    await category(page, txn).click();
+    await page.getByRole('option', { name, exact: true }).click();
+  };
+  async function notInvoiced(page: Page, fake: Fake): Promise<void> {
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await open(page, fake);
+    await page.locator('[data-test="invoice-filter"]').click();
+    await page.getByRole('option', { name: 'Not invoiced (2)', exact: true }).click();
+    await expect(row(page, 'M-p6')).toBeVisible();
+  }
+
+  test('a held refresh that fails after a newer save\'s refresh answered puts up no refresh line and makes no second try', async ({ page }) => {
+    const fake = newFake();
+    await notInvoiced(page, fake);
+    // The first save's refresh is held and fails; the second save's refresh
+    // answers; a third clients read, the old refresh's second try, would fail.
+    const old = gate();
+    fake.steps['/invoicing/clients'] = [{ status: 500, gate: old.p }, { status: 200 }, { status: 500 }];
+    const before = clientsGets(fake);
+    await choose(page, 'M-p6', 'Paid work');
+    await expect.poll(() => clientsGets(fake)).toBe(before + 1);
+    await choose(page, 'M-p6', 'Uncategorised');
+    await expect.poll(() => clientsGets(fake)).toBe(before + 2);
+    await expect(category(page, 'M-p6')).toContainText('Uncategorised');
+    await expect(refreshLine(page)).toHaveCount(0);
+
+    const late = page.waitForResponse((r) => new URL(r.url()).pathname === '/api/invoicing/clients' && r.status() === 500);
+    old.open();
+    await late;
+    await page.waitForTimeout(500);
+    await expect(refreshLine(page)).toHaveCount(0);
+    expect(clientsGets(fake)).toBe(before + 2);
+    await expect(category(page, 'M-p6')).toContainText('Uncategorised');
+  });
+
+  test('a held refresh that answers after a newer save\'s refresh does not put back the rows it read before that save', async ({ page }) => {
+    const fake = newFake();
+    await notInvoiced(page, fake);
+    // The first save's refresh is held on its clients read; its payments read
+    // answered at once, with M-p6 as Paid work.
+    const old = gate();
+    fake.steps['/invoicing/clients'] = [{ status: 200, gate: old.p }];
+    const before = clientsGets(fake);
+    await choose(page, 'M-p6', 'Paid work');
+    await expect.poll(() => clientsGets(fake)).toBe(before + 1);
+    await choose(page, 'M-p6', 'Uncategorised');
+    await expect.poll(() => clientsGets(fake)).toBe(before + 2);
+    await expect(category(page, 'M-p6')).toContainText('Uncategorised');
+
+    const late = page.waitForResponse((r) => new URL(r.url()).pathname === '/api/invoicing/clients' && r.status() === 200);
+    old.open();
+    await late;
+    await page.waitForTimeout(500);
+    await expect(category(page, 'M-p6')).toContainText('Uncategorised');
+    await expect(refreshLine(page)).toHaveCount(0);
+  });
+});

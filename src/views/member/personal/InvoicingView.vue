@@ -191,6 +191,7 @@
   import InvoiceEditor from '../../../components/invoicing/InvoiceEditor.vue';
   import ProfileEditor from '../../../components/invoicing/ProfileEditor.vue';
   import { issueYearSentence, issuerYearSentence, stalePrefixYear } from '../../../components/invoicing/yearPrefix.js';
+  import { latestRead } from '../../../components/invoicing/latestRead.js';
   import { errorOf, generateInvoices, getBookSelection, getProfile, listClients, listExpenses, listInvoices, listPayments, listRemovedExpenses, listRemovedPayments } from '../../../components/invoicing/api.js';
   import { monthLabel, workMonth } from '../../../components/invoicing/listGroups.js';
   import { PERSONAL_APPS } from '../apps.js';
@@ -353,6 +354,12 @@
         if (!open && this.review) this.finishReview();
       },
     },
+    created() {
+      // One ticket for the page's reads: each first load and each refresh
+      // takes one, and only the newest one's answers, failures and refresh
+      // line reach the page (system_3 #13701, design ack c86964).
+      this.pageRead = latestRead();
+    },
     mounted() {
       this.firstLoad();
     },
@@ -380,32 +387,45 @@
       },
       // The first load (ruling 4): the full-page state while nothing has
       // arrived, and its "Try again".
+      // An older first load that a newer one overtook sets nothing: neither
+      // its failure over a page the newer one put up, nor its success over
+      // the newer one's failure (c86964 point 3).
       async firstLoad() {
+        const current = this.pageRead.start();
         this.loadError = false;
         this.loading = true;
         try {
-          await this.readCore();
+          await this.readCore(current);
         } catch (err) {
+          if (!current()) return;
           if (errorOf(err).status === 403) this.forbidden = true;
           else this.loadError = true;
           this.loading = false;
           return;
         }
+        if (!current()) return;
         this.loading = false;
         this.loaded = true;
-        await this.readRest();
+        await this.readRest(current);
       },
       // A refresh (ruling 2, as review points 1 and 2 amend it): nothing on
       // the page is cleared. A failed one is said at once, "Refreshing…",
       // while the app tries once more; then the failure line with "Try
       // again". It goes with the next refresh that arrives.
+      // A refresh that a newer one overtakes counts as nothing: it leaves the
+      // line as it is, sets nothing on the page and makes no second try; the
+      // newest refresh's outcome sets the line (c86964 points 1 and 2).
       async refreshAll() {
-        if (await this.tryRefresh()) {
+        const current = this.pageRead.start();
+        const ok = await this.tryRefresh(current);
+        if (!current()) return;
+        if (ok) {
           this.refresh = '';
           return;
         }
         this.refresh = 'retrying';
-        this.refresh = (await this.tryRefresh()) ? '' : 'failed';
+        const again = await this.tryRefresh(current);
+        if (current()) this.refresh = again ? '' : 'failed';
       },
       // "Try again" on the refresh line, or on a line of a read that never
       // answered. "Refreshing…" is the refresh line's first form, so it shows
@@ -414,23 +434,27 @@
       // read already on the page fails (design c86191).
       async retryRefresh() {
         if (!this.refresh) return this.refreshAll();
+        const current = this.pageRead.start();
         this.refresh = 'retrying';
-        this.refresh = (await this.tryRefresh()) ? '' : 'failed';
+        const ok = await this.tryRefresh(current);
+        if (current()) this.refresh = ok ? '' : 'failed';
       },
       // True when the page holds nothing a failed read left out of date.
-      async tryRefresh() {
+      // `current` is the refresh's ticket: once it is stale, nothing is set.
+      async tryRefresh(current) {
         try {
-          await this.readCore();
+          await this.readCore(current);
         } catch (err) {
-          if (errorOf(err).status === 403) this.forbidden = true;
+          if (current() && errorOf(err).status === 403) this.forbidden = true;
           return false;
         }
-        return this.readRest();
+        return this.readRest(current);
       },
       // The profile, the clients and the payments, set together and only
       // when all three answered.
-      async readCore() {
+      async readCore(current) {
         const [p, clients, payments] = await Promise.all([getProfile(), listClients(), listPayments()]);
+        if (!current()) return;
         this.profile = p.profile || {};
         this.profileSaved = !!p.saved;
         this.hasLogo = !!p.has_logo;
@@ -444,13 +468,17 @@
       // answer is on the page failed: only then may the page be out of date.
       // A read that has never answered says so in its own place, with its
       // own "Try again" (rulings 1 and 4), not on the refresh line.
-      async readRest() {
+      // Each answer is used only while `current` holds (c86964 point 1).
+      async readRest(current) {
         let expensesOk = true;
         let shownWentStale = false;
         try {
-          this.expenses = await listExpenses();
+          const expenses = await listExpenses();
+          if (!current()) return false;
+          this.expenses = expenses;
           this.expensesRead = 'ok';
         } catch {
+          if (!current()) return false;
           // A list that has not arrived is not an empty list (ruling 1): the
           // Book and Transactions say so. One that arrived before stays, under
           // the refresh line (ruling 5 as review point 1 amends it).
@@ -461,14 +489,19 @@
             this.expensesRead = 'never';
           }
         }
-        this.firstUse = await this.readFirstUse(expensesOk);
+        const firstUse = await this.readFirstUse(expensesOk);
+        if (!current()) return false;
+        this.firstUse = firstUse;
         // Unread on the first load, the Book says so and counts nothing, and
         // Transactions flags no row, rather than guessing at what counts. A
         // selection read before stays through a failed refresh.
         try {
-          this.book = await getBookSelection();
+          const book = await getBookSelection();
+          if (!current()) return false;
+          this.book = book;
           this.bookError = '';
         } catch (err) {
+          if (!current()) return false;
           if (this.book) shownWentStale = true;
           else this.bookError = `What the Book counts could not be loaded: ${errorOf(err).message}`;
         }
