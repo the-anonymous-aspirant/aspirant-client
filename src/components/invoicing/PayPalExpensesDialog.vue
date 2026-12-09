@@ -65,6 +65,12 @@
       return { state: {}, categories: [EXPENSE_CATEGORY_DEFAULT], categoryList: [], confirming: false, error: '' };
     },
     computed: {
+      // While the confirm is in flight no exit closes the dialog and none
+      // asks (§3.166 Decision 4); the shared guard reads this (system_3
+      // #12322 ruling 2).
+      unsentBusy() {
+        return this.confirming;
+      },
       items() {
         return this.candidates.map((row, i) => ({ key: String(i), row, ...this.stateOf(i) }));
       },

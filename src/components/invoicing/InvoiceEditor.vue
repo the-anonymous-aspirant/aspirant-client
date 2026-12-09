@@ -167,14 +167,14 @@
               <p v-if="needed.lines[i].price" class="needed" data-test="draft-needed-price">Needed to issue: a price above zero.</p>
             </div>
             <span class="line__total">{{ lineTotalLabel(line) }}</span>
-            <AspButton variant="ghost" size="sm" class="line__remove" :aria-label="`Remove line ${i + 1}`" @click="form.lines.splice(i, 1)">Remove</AspButton>
+            <AspButton variant="ghost" size="sm" class="line__remove" :aria-label="`Remove line ${i + 1}`" :disabled="busy" @click="form.lines.splice(i, 1)">Remove</AspButton>
             <!-- A refusal about this line, under it, across the whole row
                  (system_3 #12298 ruling 1). The field it names is marked. -->
             <p v-if="lineErrors[line.key]" class="error line__error refusal" role="alert" data-test="draft-line-error">{{ lineErrors[line.key].text }}</p>
           </div>
           <p v-if="!form.lines.length" class="needed" data-test="draft-needed-lines">Needed to issue: at least one line.</p>
           <span :data-needed="form.lines.length ? undefined : ''" class="line__add-wrap">
-            <AspButton variant="secondary" size="sm" class="line__add" data-test="draft-add-line" @click="addLine()">Add line</AspButton>
+            <AspButton variant="secondary" size="sm" class="line__add" data-test="draft-add-line" :disabled="busy" @click="addLine()">Add line</AspButton>
           </span>
         </div>
 
@@ -316,22 +316,31 @@
              Decision 6): "Delete this draft", with what is lost and what
              stays, in the note's place (Decision 8). -->
         <template #destructive>
-          <AspButton ref="deleteButton" variant="destructive" :disabled="busy" data-test="draft-delete" :data-armed="confirmingDelete || undefined" @click="remove">
+          <AspButton
+            ref="deleteButton"
+            variant="destructive"
+            :loading="pressedNow('deleteButton')"
+            :disabled="busy"
+            data-test="draft-delete" :data-armed="confirmingDelete || undefined" @click="remove">
             {{ confirmingDelete ? 'Delete this draft' : 'Delete draft' }}
           </AspButton>
         </template>
         <template v-if="confirmingDelete" #note>
           <p class="draft-delete-effect" role="status" data-test="draft-delete-effect">The draft's lines and wording are lost. Its payments stay and can be invoiced again.</p>
         </template>
-        <AspButton ref="saveButton" variant="secondary" :loading="busy && !confirmingIssue" data-test="draft-save" @click="save">Save draft</AspButton>
+        <!-- While any write of the draft runs, only the pressed button shows
+             it working and every other one that sends is disabled (system_3
+             #12322 ruling 1): a save during an issue closed the dialog with
+             the issue still running behind it. -->
+        <AspButton ref="saveButton" variant="secondary" :loading="pressedNow('saveButton')" :disabled="busy" data-test="draft-save" @click="save">Save draft</AspButton>
         <!-- Not drawn for a draft that covers no payment (system_3 #12318).
              One button that arms: "Issue invoice…" becomes "Issue now" in
              place, so focus stays on it (system_3 #12313 ruling 4). -->
         <AspButton
           v-if="confirmingIssue || coveredPayments.length"
           ref="issueButton"
-          :loading="busy && confirmingIssue"
-          :disabled="busy && !confirmingIssue"
+          :loading="pressedNow('issueButton')"
+          :disabled="busy"
           :data-test="confirmingIssue ? 'issue-confirm-button' : 'draft-issue'"
           @click="confirmingIssue ? issue($event) : armIssue($event)"
         >
@@ -396,7 +405,7 @@
   import { amountValue, readAmount, showAmount } from './amounts.js';
   import { issueRefusalText, saveRefusalText } from './issueRefusals.js';
   import { focusAfterRefusal } from './refusalFocus.js';
-  import { ownEntry, refusalOf } from './refusals.js';
+  import { ownEntry, refusalOf, withoutRowIds } from './refusals.js';
   import { showRemovedLabel } from './removedLabel.js';
   import ExportFormat from './ExportFormat.vue';
   import { captionTail, fileNameFor, formatLabel, rememberedChoice, wireOf } from './exportFormat.js';
@@ -466,6 +475,9 @@
         removedRowCount: null,
         form: { client_id: 0, service_date_from: '', service_date_to: '', vat_percent: '19', lines: [] },
         busy: false,
+        // The ref of the button whose write is running, so that only it shows
+        // loading (system_3 #12322 ruling 1).
+        running: '',
         // True while a review loads its next draft over the one just decided.
         switching: false,
         error: '',
@@ -825,6 +837,10 @@
       },
     },
     methods: {
+      // Whether the write running now is the one this button started.
+      pressedNow(ref) {
+        return this.busy && this.running === ref;
+      },
       formatBerlinDay,
       writtenBerlinDay,
       formatDay,
@@ -1194,8 +1210,13 @@
       // `pressed` is the ref of the button that ran it, where focus goes
       // back after a refusal that names no field (system_3 #12298 ruling 3).
       // In a review focus stays with the dialog instead; see holdFocus.
+      // A press that lands while a write of this dialog is still in flight is
+      // dropped here, whatever the buttons look like (system_3 #12322 ruling
+      // 3): a second write must never start beside the first.
       async run(action, pressed) {
+        if (this.busy) return;
         this.busy = true;
+        this.running = pressed || '';
         this.error = '';
         // The pressed button is about to be disabled; see holdFocus.
         if (this.reviewing) this.$nextTick(() => this.holdFocus());
@@ -1206,6 +1227,7 @@
           this.refuse(err, pressed);
         } finally {
           this.busy = false;
+          this.running = '';
         }
       },
       refuse(err, pressed) {
@@ -1241,7 +1263,9 @@
           }
           // The issue and cancel refusals are worded by #12274; until a
           // code has a line here, its own sentence stays.
-          this.error = r.known ? r.text : answer.message;
+          // A code with no line of its own keeps the server's sentence, with
+          // no row id in it (#12322 ruling 4).
+          this.error = r.known ? r.text : withoutRowIds(answer.message, { id: this.invoice.id, number: this.invoice.invoice_number });
         } else {
           this.error = (err && err.toString().replace(/^Error: /, '')) || '';
         }

@@ -442,6 +442,8 @@
         // Ids of ticked issued rows; only rows on screen (see the rows watch).
         selected: [],
         mergeDownloading: false,
+        // The merged PDF's address, as last asked for.
+        mergeUrl: '',
         // The merged file's format and size, remembered in this browser (#13293).
         mergeChoice: rememberedChoice('invoices'),
         mergeError: '',
@@ -892,13 +894,18 @@
         this.mergeError = '';
         const ids = [...this.selected].sort((a, b) => a - b);
         this.exportTarget = { url: invoicesMergedPdfUrl(ids), filename: 'Rechnungen.pdf', merge: true, as: wireOf(this.mergeChoice) ? { ...this.mergeChoice } : null };
+        this.mergeUrl = this.exportTarget.url;
         this.exportOpen = true;
       },
-      onDownloading(on) {
-        if (this.exportTarget.merge) this.mergeDownloading = on;
+      // By the file the event names, not by the export on screen when it
+      // ends: closed while the merged PDF downloads and then opened for the
+      // CSV, the screen still ends the PDF's download (system_3 #12322
+      // ruling 6).
+      onDownloading(on, url) {
+        if (url && url === this.mergeUrl) this.mergeDownloading = on;
       },
-      onDownloadFailed(message) {
-        if (this.exportTarget.merge) this.mergeError = message;
+      onDownloadFailed(message, url) {
+        if (url && url === this.mergeUrl) this.mergeError = message;
       },
       toggle(id, on) {
         if (this.mergeDownloading) return;
