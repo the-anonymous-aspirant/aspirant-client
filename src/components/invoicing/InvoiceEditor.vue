@@ -400,6 +400,7 @@
   import { showRemovedLabel } from './removedLabel.js';
   import ExportFormat from './ExportFormat.vue';
   import { captionTail, fileNameFor, formatLabel, rememberedChoice, wireOf } from './exportFormat.js';
+  import { latestRead } from './latestRead.js';
 
   // A line's server field, as the editor's part of that line.
   const LINE_PARTS = { quantity_milli: 'quantity', unit_price_cents: 'price' };
@@ -500,6 +501,13 @@
         narrow: typeof window !== 'undefined' && window.matchMedia('(max-width: 640px)').matches,
       };
     },
+    // Only the latest read's answer or failure is used (system_3 #12320). Made
+    // here, not in created(): the immediate `open` watcher loads before it.
+    beforeCreate() {
+      this.detailRead = latestRead();
+      this.previewRead = latestRead();
+      this.historyRead = latestRead();
+    },
     created() {
       // armedPress.js (system_3 #12313, §3.173 Decisions 6 and 7). Each
       // armed button's piece sets its own flag back when it disarms.
@@ -520,6 +528,7 @@
     },
     beforeUnmount() {
       for (const arm of [this.issueArm, this.deleteArm, this.acceptArm, this.reviewWait, this.cancelWait]) arm.disarm();
+      this.dropReads();
       this.clearPreview();
       if (this.narrowQuery) this.narrowQuery.removeEventListener('change', this.onNarrowChange);
     },
@@ -801,7 +810,10 @@
       open: {
         immediate: true,
         handler(isOpen) {
-          if (isOpen) this.load();
+          // Opened from closed, the dialog starts empty, in its loading state
+          // (system_3 #12320 ruling 2 as review point 1 amends it).
+          if (isOpen) this.load({ fresh: true });
+          else this.dropReads();
         },
       },
       // A review moves to the next draft while the dialog stays open. Declared
@@ -818,13 +830,19 @@
       formatMoney,
       paymentSummary,
       decimalFromMinor,
-      async load() {
+      // `fresh`: the dialog was just opened from closed. Anything else (a
+      // review moving on, or Try again) passes nothing; Try again passes its
+      // click event, which is not `{ fresh: true }`.
+      async load(opts) {
+        const fresh = !!(opts && opts.fresh === true);
         this.clearPreview();
         // Moving on inside a review keeps the draft just decided on screen
         // until the next one arrives: with the form taken away in between, the
         // footer was replaced under the button that had focus, and a keyboard
-        // user was left outside the dialog (Escape no longer closed it).
-        const keep = this.reviewing && !!this.detail && !!this.invoiceId;
+        // user was left outside the dialog (Escape no longer closed it). A
+        // dialog opened from closed never keeps what it showed before: that
+        // was another invoice (system_3 #12320).
+        const keep = !fresh && this.reviewing && !!this.detail && !!this.invoiceId;
         if (!keep) this.detail = null;
         this.switching = keep;
         this.loadError = false;
@@ -838,12 +856,14 @@
         this.cancelReason = '';
         const id = this.invoiceId;
         this.loadingId = id;
+        const current = this.detailRead.start();
         if (!id) return;
         try {
           const detail = await getInvoice(id);
-          // The review moved on while this was in flight: the answer is for a
-          // draft no longer on screen.
-          if (id !== this.invoiceId) return;
+          // The review moved on, the dialog closed, or a newer read of the
+          // same invoice was sent while this was in flight: the answer is not
+          // for what is on screen (system_3 #12320 rulings 1 and 3).
+          if (!current()) return;
           this.setDetail(detail);
           this.switching = false;
           // The next draft's Accept, Reject and Later stand where the last
@@ -854,7 +874,7 @@
             this.$nextTick(() => this.holdFocus());
           }
         } catch (err) {
-          if (id !== this.invoiceId) return;
+          if (!current()) return;
           this.detail = null;
           this.switching = false;
           this.loadError = true;
@@ -1024,11 +1044,15 @@
       // inline. Phones get only the download link.
       async loadPreview(id) {
         this.clearPreview();
+        const current = this.previewRead.start();
         if (this.narrow) return;
         try {
           const res = await axios.get(invoicePdfUrl(id), { responseType: 'blob' });
+          // Another invoice's PDF, or this one's overtaken, is not shown.
+          if (!current()) return;
           this.previewUrl = URL.createObjectURL(new Blob([res.data], { type: 'application/pdf' }));
         } catch (err) {
+          if (!current()) return;
           this.previewUrl = '';
           if (this.invoice.status === 'cancelled') this.markFailed = true;
         }
@@ -1089,11 +1113,21 @@
         if (this.previewUrl) URL.revokeObjectURL(this.previewUrl);
         this.previewUrl = '';
       },
+      // A closed dialog takes no answer from a read sent while it was open.
+      dropReads() {
+        this.detailRead.cancel();
+        this.previewRead.cancel();
+        this.historyRead.cancel();
+      },
       async loadHistory(id) {
         this.historyError = '';
+        const current = this.historyRead.start();
         try {
-          this.history = await listAuditEvents('invoice', id);
+          const history = await listAuditEvents('invoice', id);
+          if (!current()) return;
+          this.history = history;
         } catch (err) {
+          if (!current()) return;
           this.historyError = 'The history could not be loaded.';
         }
       },

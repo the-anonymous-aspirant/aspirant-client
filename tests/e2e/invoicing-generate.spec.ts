@@ -89,6 +89,13 @@ interface Fake {
   noPaymentCount?: boolean;
   // The invoice list's GETs held until released (#12278 review point 2).
   holdList?: Promise<void>;
+  // system_3 #12320: one read held until released: an invoice's detail by
+  // id, the list by its search text, a stored PDF by id. The PDF is served
+  // only when asked for, so the other tests keep no preview.
+  holdDetail?: Record<number, Promise<void>>;
+  holdSearch?: Record<string, Promise<void>>;
+  holdPdf?: Record<number, Promise<void>>;
+  servePdf?: boolean;
 }
 
 const issuedSeptember = () => ({
@@ -170,6 +177,8 @@ async function mock(page: Page, fake: Fake): Promise<void> {
     if (path === '/invoicing/book/selection') return json(route, 200, { selection: { preset: 'work_only', changed: false, income: ['paid_work'], expense_all: true, expense: [] }, presets: [] });
     if (path === '/invoicing/invoices' && method === 'GET') {
       if (fake.holdList) await fake.holdList;
+      const searchHold = fake.holdSearch?.[url.searchParams.get('q') || ''];
+      if (searchHold) await searchHold;
       if (fake.failUnfiltered && !url.search) return json(route, 500, { error: { code: 'internal', message: 'down' } });
       const status = url.searchParams.get('status');
       const q = (url.searchParams.get('q') || '').toLowerCase();
@@ -182,10 +191,18 @@ async function mock(page: Page, fake: Fake): Promise<void> {
       const out = generate(fake, body);
       return json(route, out.invoices.length ? 201 : 200, out);
     }
+    const pdf = path.match(/^\/invoicing\/invoices\/(\d+)\/pdf$/);
+    if (pdf && method === 'GET' && fake.servePdf) {
+      const hold = fake.holdPdf?.[Number(pdf[1])];
+      if (hold) await hold;
+      return route.fulfill({ status: 200, contentType: 'application/pdf', body: `%PDF-1.4 invoice ${pdf[1]}` });
+    }
     const m = path.match(/^\/invoicing\/invoices\/(\d+)(\/issue|\/cancel)?$/);
     if (m) {
       const inv = fake.invoices.find((i) => i.id === Number(m[1]));
       if (!inv) return json(route, 404, { error: { code: 'not_found', message: 'Invoice not found' } });
+      const detailHold = method === 'GET' && !m[2] ? fake.holdDetail?.[inv.id] : undefined;
+      if (detailHold) await detailHold;
       if (method !== 'GET' && fake.hold) await new Promise<void>((r) => (fake.release = r));
       if (m[2] === '/cancel' && method === 'POST') {
         Object.assign(inv, { status: 'cancelled', cancel_reason: JSON.parse(req.postData() || '{}').reason, cancelled_at: '2026-11-16T10:00:00Z' });
@@ -1865,3 +1882,101 @@ for (const size of [{ width: 390, height: 844 }, { width: 1440, height: 900 }]) 
     });
   });
 }
+
+// system_3 #12320: what is on screen belongs to what was asked for last. Each
+// case holds one answer back and releases it after a newer read.
+test.describe('#12320 a late answer is dropped', () => {
+  const held = () => {
+    let release!: () => void;
+    const promise = new Promise<void>((r) => (release = r));
+    return { promise, release };
+  };
+  const rowOf = (page: Page, number: string) =>
+    page.locator('[data-test="invoice-row"]', { hasText: number }).first().getByText('Galerie Nord');
+
+  test('a review opened after another invoice starts in its loading state, with no button of that invoice', async ({ page }) => {
+    const fake = newFake();
+    const draft = held();
+    // The month's first draft is invoice 10.
+    fake.holdDetail = { 10: draft.promise };
+    await open(page, fake);
+    await chooseMonth(page, 'September 2026');
+    await rowOf(page, '2026-001').click();
+    await expect(page.locator('[data-test="invoice-cancel"]')).toBeVisible();
+    await page.keyboard.press('Escape');
+    await expect(dialog(page)).toHaveCount(0);
+
+    await chooseMonth(page, 'October 2026');
+    await generateButton(page).click();
+    await expect(dialog(page)).toBeVisible();
+    await expect(dialog(page)).toContainText('Loading');
+    await expect(dialog(page)).not.toContainText('2026-001');
+    await expect(page.locator('[data-test="invoice-cancel"]')).toHaveCount(0);
+    // The review's own not-loaded footer: Close, and Next, which passes over
+    // a draft that does not arrive. Nothing of invoice 2026-001.
+    await expect(dialog(page).getByRole('button')).toHaveText(['✕', 'Close', 'Next']);
+
+    draft.release();
+    await expect(dialog(page)).toContainText('Invoice 1 / 3 · Galerie Nord');
+    await expect(description(page)).toHaveValue('Work 1');
+  });
+
+  test('a slower answer to an earlier search does not replace the newer one', async ({ page }) => {
+    const fake = newFake();
+    const october = (id: number, name: string) => ({
+      ...issuedSeptember(), id, client_name: name, invoice_number: `2026-0${id}`, number: id, payment_ids: [],
+      issue_date: '2026-10-25T00:00:00Z', service_date_from: '2026-10-05T00:00:00Z', service_date_to: '2026-10-05T00:00:00Z',
+    });
+    fake.invoices.push(october(21, 'Anna Muster'), october(22, 'Hans Berger'));
+    const first = held();
+    fake.holdSearch = { an: first.promise };
+    await open(page, fake);
+    const rows = page.locator('[data-test="invoice-row"]');
+    await expect(rows).toHaveCount(2);
+    const box = page.getByRole('searchbox', { name: 'Search by client name' });
+    const answeredFor = (q: string) => page.waitForResponse((r) => new URL(r.url()).pathname === '/api/invoicing/invoices' && new URL(r.url()).searchParams.get('q') === q);
+
+    const sentAn = page.waitForRequest((r) => new URL(r.url()).searchParams.get('q') === 'an');
+    await box.fill('an');
+    await sentAn;
+    const anna = answeredFor('anna');
+    await box.fill('anna');
+    await anna;
+    await expect(rows).toHaveCount(1);
+    await expect(rows.first()).toContainText('Anna Muster');
+
+    const late = answeredFor('an');
+    first.release();
+    await late;
+    await page.waitForTimeout(300);
+    await expect(rows).toHaveCount(1);
+    await expect(rows.first()).toContainText('Anna Muster');
+  });
+
+  test("a late PDF of one invoice is not shown as another's preview", async ({ page }, info) => {
+    test.skip(info.project.name !== 'chromium', 'a phone shows no preview');
+    const fake = newFake();
+    fake.servePdf = true;
+    fake.invoices.push({ ...issuedSeptember(), id: 2, invoice_number: '2026-002', number: 2, payment_ids: [] });
+    const late = held();
+    fake.holdPdf = { 1: late.promise };
+    await open(page, fake);
+    await chooseMonth(page, 'September 2026');
+    await rowOf(page, '2026-001').click();
+    await expect(page.locator('[data-test="invoice-cancel"]')).toBeVisible();
+    await page.keyboard.press('Escape');
+    await expect(dialog(page)).toHaveCount(0);
+
+    await rowOf(page, '2026-002').click();
+    const preview = page.locator('[data-test="invoice-pdf-preview"]');
+    await expect(preview).toHaveAttribute('title', 'PDF of invoice 2026-002');
+    const shown = () => preview.evaluate((el: HTMLIFrameElement) => fetch(el.src).then((r) => r.text()));
+    await expect.poll(shown).toBe('%PDF-1.4 invoice 2');
+
+    const answered = page.waitForResponse((r) => new URL(r.url()).pathname === '/api/invoicing/invoices/1/pdf');
+    late.release();
+    await answered;
+    await page.waitForTimeout(300);
+    await expect.poll(shown).toBe('%PDF-1.4 invoice 2');
+  });
+});

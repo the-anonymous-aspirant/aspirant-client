@@ -92,6 +92,7 @@
   import { unsentGuard } from './unsentGuard.js';
   import { focusAfterRefusal, focusIfDropped } from './refusalFocus.js';
   import { deleteExpenseReceipt, downloadBlob, errorOf, expenseReceiptUrl, getExpenseReceiptBlob, uploadExpenseReceipt } from './api.js';
+  import { latestRead } from './latestRead.js';
   import { refusalOf } from './refusals.js';
   import { ArmedPress } from './armedPress.js';
   import { pickRefusal } from './pickedFile.js';
@@ -137,6 +138,8 @@
     created() {
       // The armed Remove (armedPress.js, system_3 #12313).
       this.removeArm = new ArmedPress(() => (this.confirmingRemove = false));
+      // Only the latest read's answer or failure is used (system_3 #12320).
+      this.receiptRead = latestRead();
     },
     watch: {
       confirmingRemove(on) {
@@ -144,11 +147,19 @@
       },
       open(isOpen) {
         if (isOpen) this.load();
-        else this.clearPreview();
+        else {
+          // A read or a remove still on its way is for an expense no longer
+          // open: it may finish, but it no longer speaks on this screen, and
+          // its spinner does not stay on the next expense's Remove.
+          this.receiptRead.cancel();
+          this.removing = false;
+          this.clearPreview();
+        }
       },
     },
     beforeUnmount() {
       this.removeArm.disarm();
+      this.receiptRead.cancel();
       this.clearPreview();
     },
     methods: {
@@ -158,13 +169,20 @@
         this.downloadError = '';
         this.confirmingRemove = false;
         this.clearPreview();
+        const current = this.receiptRead.start();
         try {
           const { blob, contentType } = await getExpenseReceiptBlob(this.expenseId);
+          // An answer for an expense closed since, or overtaken by a newer
+          // read, is dropped (system_3 #12320 ruling 1).
+          if (!current()) return;
           const type = String(contentType || '').split(';')[0].trim().toLowerCase();
           this.previewKind = PREVIEW_KINDS[type] || '';
           if (this.previewKind) this.previewUrl = URL.createObjectURL(new Blob([blob], { type }));
           this.state = 'set';
         } catch (err) {
+          // A late failure is dropped the same way: a late 404 for another
+          // expense must not read "No receipt attached." here (review point 3).
+          if (!current()) return;
           if (err && err.response && err.response.status === 404) {
             this.state = 'none';
           } else {
@@ -224,22 +242,31 @@
         }
         if (!this.removeArm.answers(event)) return;
         this.removeArm.disarm();
+        // The remove is now the newest word on this receipt: any read sent
+        // before it is stale, and so is the remove once the dialog closes or
+        // reads again (system_3 #12320, design ack c86924).
+        const current = this.receiptRead.start();
         this.removing = true;
         this.errorMsg = '';
         try {
           await deleteExpenseReceipt(this.expenseId);
+          // The write counts whatever is on screen now: the list refreshes.
           this.$emit('changed');
+          if (!current()) return;
           this.state = 'none';
           this.clearPreview();
           // "Remove" is gone with the receipt; focus goes to "Attach
           // receipt" (system_3 #12303 ruling 4).
           focusAfterRefusal(this, 'attachButton');
         } catch (err) {
+          if (!current()) return;
           this.errorMsg = refusalOf(errorOf(err), { form: 'receipt' }).text;
           focusIfDropped(this, ['removeButton', 'attachButton']);
         } finally {
-          this.removing = false;
-          this.confirmingRemove = false;
+          if (current()) {
+            this.removing = false;
+            this.confirmingRemove = false;
+          }
         }
       },
       // Awaited, so a failure is said (system_3 #12316 ruling 7).
