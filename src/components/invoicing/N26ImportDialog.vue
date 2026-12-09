@@ -166,6 +166,7 @@
     n26FileErrorReason,
     priorFlag,
   } from './api.js';
+  import { latestRead } from './latestRead.js';
   import { liveNames } from './expenseCategories.js';
   import { n26FileLine, refusalOf, reviewRowName } from './refusals.js';
 
@@ -295,6 +296,13 @@
         return 'Nothing to import: no payment could be read from these files.';
       },
     },
+    // Made before the immediate watchers first run (system_3 #13701).
+    beforeCreate() {
+      this.categoriesRead = latestRead();
+    },
+    beforeUnmount() {
+      this.categoriesRead.cancel();
+    },
     watch: {
       // A new set of files starts from the defaults.
       files: {
@@ -399,17 +407,22 @@
         this.checked = { ...this.checked, [`${f}:${r}`]: on };
         this.error = '';
       },
+      // Only the newest read's answer or failure is used: an older read's
+      // late failure must not cut the list down to the catch-all (#13701).
       async loadCategories() {
+        const current = this.categoriesRead.start();
         try {
           // Live categories only: a removed one is not offered for a new choice
           // (§3.161 Decision 5, system_3 #11580).
           const list = await listExpenseCategories();
+          if (!current()) return;
           const names = liveNames(list).filter(Boolean);
           if (names.length) {
             this.categories = names;
             this.categoryList = list;
           }
         } catch (err) {
+          if (!current()) return;
           // The picker still offers the catch-all; the server checks the rest.
           this.categories = [EXPENSE_CATEGORY_DEFAULT];
         }

@@ -169,6 +169,7 @@
   import { unsentGuard } from './unsentGuard.js';
   import { FIELD_HINTS } from './fieldHints.js';
   import { deleteLogo, errorOf, getLogoBlob, getProfile, saveProfile, uploadLogo } from './api.js';
+  import { latestRead } from './latestRead.js';
   import { focusAfterRefusal } from './refusalFocus.js';
   import { refusalOf } from './refusals.js';
   import { pickRefusal } from './pickedFile.js';
@@ -322,12 +323,22 @@
           this.loadLogo();
           this.loadDraftCount();
         } else {
+          // What is still on its way belongs to a dialog no longer open.
+          this.logoRead.cancel();
+          this.draftsRead.cancel();
           this.logoStaged = null;
           this.setLogoSrc('');
         }
       },
     },
+    created() {
+      // Only the newest read of each is used (system_3 #13701).
+      this.logoRead = latestRead();
+      this.draftsRead = latestRead();
+    },
     beforeUnmount() {
+      this.logoRead.cancel();
+      this.draftsRead.cancel();
       this.setLogoSrc('');
     },
     methods: {
@@ -342,23 +353,33 @@
       // Read fresh on every open: drafts are made and deleted on other tabs
       // of the page. Unread, no line is drawn.
       async loadDraftCount() {
+        const current = this.draftsRead.start();
         this.draftCount = 0;
         try {
           const res = await getProfile();
+          if (!current()) return;
           this.draftCount = Number(res.draft_count) || 0;
         } catch {
+          if (!current()) return;
           this.draftCount = 0;
         }
       },
+      // A late answer, or a late 404, from an earlier open, or from before
+      // this visit's own upload or removal, is dropped: it must not say the
+      // logo is gone after a newer one was stored (system_3 #13701).
       async loadLogo() {
         if (!this.logoSet) {
+          this.logoRead.cancel();
           this.setLogoSrc('');
           return;
         }
+        const current = this.logoRead.start();
         try {
           const blob = await getLogoBlob();
+          if (!current()) return;
           if (!this.logoStaged) this.setLogoSrc(URL.createObjectURL(blob));
         } catch (err) {
+          if (!current()) return;
           if (errorOf(err).status === 404) {
             this.setLogoState(false);
           } else {
@@ -401,9 +422,12 @@
         try {
           if (staged.action === 'upload') {
             await uploadLogo(staged.file);
+            // The write's own answer is newer than any read still on its way.
+            this.logoRead.cancel();
             this.setLogoState(true);
           } else {
             await deleteLogo();
+            this.logoRead.cancel();
             this.setLogoState(false);
           }
           this.logoStaged = null;

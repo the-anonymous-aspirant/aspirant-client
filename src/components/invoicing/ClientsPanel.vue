@@ -414,6 +414,7 @@
   import { focusAfterRefusal, focusIfDropped } from './refusalFocus.js';
   import { refusalOf } from './refusals.js';
   import { clientsCsvUrl, createClient, deleteClient, downloadBlob, errorOf, formatBerlinDay, formatDay, formatMoney, groupIban, listInvoices, listPayerCandidates, mailtoHref, payersSavedLine, safeSocialUrl, socialHandle, updateClient, writtenDay } from './api.js';
+  import { latestRead } from './latestRead.js';
 
   // The longest book shown flat (§3.145 Decision 3, amended 2026-11-14).
   const FLAT_MAX = 10;
@@ -640,8 +641,14 @@
       // raised it was released.
       this.deleteArm = new ArmedPress(() => (this.confirmingDelete = false));
       this.askWait = new ArmedPress();
+      // Only the newest read of each is used (system_3 #13701): the payer
+      // offer and the open client's figures.
+      this.payersRead = latestRead();
+      this.statsRead = latestRead();
     },
     beforeUnmount() {
+      this.payersRead.cancel();
+      this.statsRead.cancel();
       if (this.narrowQuery) this.narrowQuery.removeEventListener('change', this.onNarrowChange);
       this.deleteArm.disarm();
       this.askWait.disarm();
@@ -796,13 +803,18 @@
           if (el) el.scrollIntoView({ block: 'nearest' });
         });
       },
-      // The offer is optional: a failed read shows no button.
+      // The offer is optional: a failed read shows no button. It is read
+      // again whenever the clients change; only the newest answer is used,
+      // so an older one cannot offer a payer who is a client now (#13701).
       async refreshPayerCandidates() {
+        const current = this.payersRead.start();
         try {
           const { payers, leftOut } = await listPayerCandidates();
+          if (!current()) return;
           this.payerCandidates = payers;
           this.payerLeftOut = leftOut;
         } catch (err) {
+          if (!current()) return;
           this.payerCandidates = [];
           this.payerLeftOut = {};
         }
@@ -846,6 +858,7 @@
       },
       startAdd() {
         this.payersSummary = null;
+        this.statsRead.cancel();
         this.editing = null;
         this.form = blank();
         this.error = '';
@@ -859,13 +872,15 @@
       // A client's figures (#10006): issued invoices only (a Storno's
       // replacement is counted, the cancelled one is not, as in #9972's
       // charts); the gross total per currency, EUR first; the latest issue
-      // date. A late answer for a client no longer open is dropped.
+      // date. Only the newest read's answer is used: one for a client no
+      // longer open, or an older read of this one, is dropped (#13701).
       async loadStats(clientId) {
+        const current = this.statsRead.start();
         this.stats = null;
         this.statsState = 'loading';
         try {
           const all = await listInvoices({});
-          if (!this.editing || this.editing.id !== clientId) return;
+          if (!current()) return;
           const issued = all.filter((i) => i.status === 'issued' && i.client_id === clientId);
           const sums = {};
           for (const i of issued) sums[i.currency || 'EUR'] = (sums[i.currency || 'EUR'] || 0) + (Number(i.total_cents) || 0);
@@ -875,7 +890,7 @@
           this.stats = { count: issued.length, totalLabel: currencies.map((c) => formatMoney(sums[c], c)).join(' + '), last };
           this.statsState = issued.length ? 'ready' : 'none';
         } catch {
-          if (this.editing && this.editing.id === clientId) this.statsState = 'failed';
+          if (current()) this.statsState = 'failed';
         }
       },
       // A phone card's body opens Edit client; a link or a button inside it
@@ -921,6 +936,7 @@
         this.disarmNameAsk();
         this.confirmingDelete = false;
         this.editorOpen = false;
+        this.statsRead.cancel();
         // "Open" on the namesake: the editor shows that client instead.
         if (next) this.startEdit(next);
       },

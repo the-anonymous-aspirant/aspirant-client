@@ -507,6 +507,8 @@
       this.detailRead = latestRead();
       this.previewRead = latestRead();
       this.historyRead = latestRead();
+      // The removed-row count under a draft (system_3 #13701).
+      this.removedCountRead = latestRead();
     },
     created() {
       // armedPress.js (system_3 #12313, §3.173 Decisions 6 and 7). Each
@@ -900,8 +902,10 @@
           })),
           taken_off: [],
         };
+        // A count still on its way is another detail's.
+        this.removedCountRead.cancel();
         this.removedRowCount = null;
-        if (inv.status === 'draft' && !detail.payments.length && (detail.restorable_payment_ids || []).length) this.loadRemovedRowCount(inv.id);
+        if (inv.status === 'draft' && !detail.payments.length && (detail.restorable_payment_ids || []).length) this.loadRemovedRowCount();
         // What is on screen now is what the server holds: after a load, a
         // save, an issue, a cancel, and for each draft of a review.
         this.takeUnsentBaseline();
@@ -1009,9 +1013,12 @@
       // The count Transactions' "Show N removed transactions" names: removed
       // payments and expenses, read as that page reads them. A failed read
       // leaves the line without the way back.
-      async loadRemovedRowCount(id) {
+      // Only the newest read's count is used, even for the same invoice
+      // (system_3 #13701, #12320 review point 2).
+      async loadRemovedRowCount() {
+        const current = this.removedCountRead.start();
         const [p, e] = await Promise.allSettled([listRemovedPayments(), listRemovedExpenses()]);
-        if (!this.detail || this.detail.invoice.id !== id) return;
+        if (!current()) return;
         if (p.status !== 'fulfilled' || e.status !== 'fulfilled') return;
         this.removedRowCount = p.value.filter((r) => r.removed_at).length + e.value.filter((r) => r.removed_at).length;
       },
@@ -1118,6 +1125,7 @@
         this.detailRead.cancel();
         this.previewRead.cancel();
         this.historyRead.cancel();
+        this.removedCountRead.cancel();
       },
       async loadHistory(id) {
         this.historyError = '';

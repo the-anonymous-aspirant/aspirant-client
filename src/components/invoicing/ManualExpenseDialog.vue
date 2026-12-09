@@ -207,6 +207,7 @@
     restoreExpenseCategory,
     uploadExpenseReceipt,
   } from './api.js';
+  import { latestRead } from './latestRead.js';
   import { focusAfterRefusal } from './refusalFocus.js';
   import { ownEntry, refusalOf } from './refusals.js';
   import { pickRefusal } from './pickedFile.js';
@@ -271,10 +272,13 @@
       // armed Remove, and the wait on the question's second Save.
       this.removeArm = new ArmedPress(() => (this.confirmingRemove = false));
       this.twinArm = new ArmedPress();
+      // Only the newest history read is shown (system_3 #13701, after #12320).
+      this.historyRead = latestRead();
     },
     beforeUnmount() {
       this.removeArm.disarm();
       this.twinArm.disarm();
+      this.historyRead.cancel();
     },
     data() {
       return {
@@ -470,21 +474,29 @@
           this.historyError = '';
           if (this.expense) this.loadHistory(this.expense.id);
           this.takeUnsentBaseline();
+        } else {
+          // A history still on its way belongs to a dialog no longer open.
+          this.historyRead.cancel();
         }
       },
     },
     methods: {
       writtenDay,
       formatMoney,
+      // Only the newest read's answer or failure is used: one for another
+      // expense, or an older read of this one, is dropped, its failure too
+      // (system_3 #13701, #12320 rulings 1 and 3, review points 2 and 3).
       async loadHistory(id) {
+        const current = this.historyRead.start();
         try {
           const events = await listAuditEvents('expense', id);
-          if (!this.expense || this.expense.id !== id) return;
+          if (!current()) return;
           this.history = historyLines(events, [], 'expense');
         } catch (err) {
+          if (!current()) return;
           this.historyError = `The history could not be loaded: ${errorOf(err).message}`;
         } finally {
-          this.historyLoaded = true;
+          if (current()) this.historyLoaded = true;
         }
       },
       // The add row hands over the trimmed text; nothing is sent until Save.

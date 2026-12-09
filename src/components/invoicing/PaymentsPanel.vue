@@ -812,7 +812,7 @@
       :book="bookForDialogs"
       @changed="onExpenseSaved"
       @category-updated="onCategoryUpdated"
-      @categories-changed="loadExpenseCategories"
+      @categories-changed="loadExpenseCategories()"
       @open-expense="openExpenseLookAlike"
     />
     <!-- The same dialog edits an expense (§3.143 Decision 5, system_3 #10695). -->
@@ -825,7 +825,7 @@
       @removed="onRowsRemoved([rowOf('e', $event.id)])"
       @edited="(was, saved) => onDialogEdited('e', was, saved)"
       @category-updated="onCategoryUpdated"
-      @categories-changed="loadExpenseCategories"
+      @categories-changed="loadExpenseCategories()"
     />
     <!-- An expense's receipt, the dialog the Book opens (§3.159 Decision 3,
          system_3 #11501). -->
@@ -881,6 +881,7 @@
     removePayments,
     createDraft,
   } from './api.js';
+  import { latestRead } from './latestRead.js';
   import { showRemovedLabel } from './removedLabel.js';
   import { invoiceState, receiptButtonLabel, rowName, transactionRows } from './ledgerRows.js';
   import { groupByMonth, landedRows, monthKey, monthSpanLabel, openGroupKeys } from './listGroups.js';
@@ -1717,6 +1718,12 @@
     created() {
       // The armed "Remove (N)" (armedPress.js, system_3 #12313).
       this.removeArm = new ArmedPress(() => (this.confirmingRemove = false));
+      // Only the newest read of each is used (system_3 #13701): the removed
+      // rows, the payer offer and the expense categories.
+      this.removedRead = latestRead();
+      this.payersRead = latestRead();
+      this.categoriesRead = latestRead();
+      this.categoriesPending = false;
     },
     watch: {
       confirmingRemove(on) {
@@ -1948,8 +1955,12 @@
       // removed rows as they were, so an open view is never emptied, or
       // closed, by a read that failed (system_3 #12289 amendment 1). The view
       // closes itself when it holds nothing (`closeRemovedEmpty`).
+      // Every refetch starts one, often two at once: only the newest answer
+      // is used, so an older one cannot put a restored row back (#13701).
       async loadRemoved() {
+        const current = this.removedRead.start();
         const [p, e] = await Promise.allSettled([listRemovedPayments(), listRemovedExpenses()]);
+        if (!current()) return;
         if (p.status === 'fulfilled') this.removedPayments = p.value.filter((r) => r.removed_at);
         if (e.status === 'fulfilled') this.removedExpenses = e.value.filter((r) => r.removed_at);
         this.removedReadFailed = p.status !== 'fulfilled' || e.status !== 'fulfilled';
@@ -1959,6 +1970,8 @@
       // The rows a restore or a delete went through for leave the removed
       // view at once, whether or not the reread after it succeeds.
       dropRemoved(keys) {
+        // The write's own answer is newer than a read still on its way.
+        this.removedRead.cancel();
         const gone = new Set(keys);
         this.removedPayments = this.removedPayments.filter((r) => !gone.has(`p${r.id}`));
         this.removedExpenses = this.removedExpenses.filter((r) => !gone.has(`e${r.id}`));
@@ -2147,11 +2160,18 @@
       async ensureExpenseCategories() {
         if (this.expenseCategoriesRequested) return;
         this.expenseCategoriesRequested = true;
+        const current = this.categoriesRead.start();
+        this.categoriesPending = true;
         try {
-          this.expenseCategories = await listExpenseCategories();
+          const list = await listExpenseCategories();
+          if (!current()) return;
+          this.expenseCategories = list;
         } catch {
+          if (!current()) return;
           this.expenseCategoriesRequested = false;
           this.rowError = 'Your categories could not be loaded. Try again by opening the list.';
+        } finally {
+          if (current()) this.categoriesPending = false;
         }
       },
       // As a payment's: saved on change, the row's select disabled while it
@@ -2330,6 +2350,7 @@
         this.n26Summary = null;
         this.manualSummary = null;
         this.payersSummary = null;
+        this.payersRead.cancel();
         this.payerCandidates = [];
         if (files.length > N26_MAX_FILES) {
           // The server's per-request cap counts CSVs the same as PDFs
@@ -2372,18 +2393,27 @@
         // The summary is about this import: one that stored no payment
         // offers no payers (system_3 #12294). Clients' "Add from payments"
         // stays the standing way in (§3.160 Decision 2).
-        if (summary.imported) this.refreshPayerCandidates();
-        else this.payerCandidates = [];
+        if (summary.imported) {
+          this.refreshPayerCandidates();
+        } else {
+          this.payersRead.cancel();
+          this.payerCandidates = [];
+        }
         if (summary.imported || summary.expenses_added) this.importChanged();
       },
       // The offer is optional: a failed read shows no clause and no button,
       // and the list itself is unaffected.
+      // Only the newest read is used; a new import, or a save of the payers,
+      // clears the offer and drops a read still on its way (#13701).
       async refreshPayerCandidates() {
+        const current = this.payersRead.start();
         try {
           const { payers, leftOut } = await listPayerCandidates();
+          if (!current()) return;
           this.payerCandidates = payers;
           this.payerLeftOut = leftOut;
         } catch (err) {
+          if (!current()) return;
           this.payerCandidates = [];
           this.payerLeftOut = {};
         }
@@ -2393,6 +2423,7 @@
         this.n26Summary = null;
         this.manualSummary = null;
         this.payersSummary = { clients_added: result.clients_added || 0, payments_linked: result.payments_linked || 0 };
+        this.payersRead.cancel();
         this.payerCandidates = [];
         this.changed();
       },
@@ -2410,16 +2441,31 @@
       // A Remove or Restore in the expense dialog: the category as the server
       // now has it, in place, so every select on the page follows at once
       // (§3.161 Decision 4).
+      //
+      // The write's answer is newer than a category read still on its way,
+      // so that read is dropped, and a fresh one takes its place: it may have
+      // been the list's first (design c87046 on #13701).
       onCategoryUpdated(category) {
         this.expenseCategories = withCategory(this.expenseCategories, category);
+        if (this.categoriesPending) this.loadExpenseCategories({ replacing: true });
       },
-      async loadExpenseCategories() {
+      // `replacing`: a read in place of one a write dropped. If it fails, the
+      // next open of a select reads again.
+      async loadExpenseCategories({ replacing = false } = {}) {
+        const current = this.categoriesRead.start();
+        this.categoriesPending = true;
         try {
-          this.expenseCategories = await listExpenseCategories();
+          const list = await listExpenseCategories();
+          if (!current()) return;
+          this.expenseCategories = list;
         } catch {
+          if (!current()) return;
+          if (replacing) this.expenseCategoriesRequested = false;
           // The dialog's category select is empty, and Set category offers
           // the categories zir rows carry; the server still refuses an
           // unknown category, so nothing wrong can be stored.
+        } finally {
+          if (current()) this.categoriesPending = false;
         }
       },
       // `outcome` says what became of a receipt picked at entry (system_3
@@ -2475,6 +2521,7 @@
         this.n26Summary = null;
         this.manualSummary = null;
         this.payersSummary = null;
+        this.payersRead.cancel();
         this.payerCandidates = [];
         this.paypalExpensesAdded = 0;
         this.paypalExpensePrior = { removed: 0, deleted: 0 };
