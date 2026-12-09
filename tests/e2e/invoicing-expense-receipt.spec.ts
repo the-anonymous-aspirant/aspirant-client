@@ -36,6 +36,9 @@ interface Fake {
   // system_3 #11791: answer the list with has_receipt, as aspirant-server
   // does since #11790. Off by default: an older server's list carries none.
   sendsHasReceipt?: boolean;
+  // system_3 #12320: a receipt's GET held, per expense, until released.
+  holdGet?: Record<number, Promise<void>>;
+  holdDelete?: Promise<void>;
   requests: Array<{ method: string; path: string }>;
 }
 
@@ -132,6 +135,8 @@ async function mock(page: Page, fake: Fake): Promise<void> {
     if (receiptMatch) {
       const id = Number(receiptMatch[1]);
       if (method === 'GET') {
+        const hold = fake.holdGet?.[id];
+        if (hold) await hold;
         const r = fake.receipts.get(id);
         if (!r) return json(route, 404, { error: { code: 'not_found', message: 'No receipt is attached' } });
         return route.fulfill({
@@ -159,6 +164,7 @@ async function mock(page: Page, fake: Fake): Promise<void> {
         return json(route, 200, { receipt: { content_type: uploaded.contentType, filename: 'receipt', sha256: 'deadbeef', size_bytes: uploaded.content.length }, saved: true });
       }
       if (method === 'DELETE') {
+        if (fake.holdDelete) await fake.holdDelete;
         if (fake.refuseNextDelete) {
           const err = fake.refuseNextDelete;
           fake.refuseNextDelete = undefined;
@@ -752,3 +758,104 @@ for (const size of [{ width: 390, height: 844 }, { width: 1440, height: 900 }]) 
     expect(fake.receipts.has(101)).toBe(false);
   });
 }
+
+// system_3 #12320: only the answer to the latest read is used. An answer, or a
+// failure, for an expense closed since never lands in another expense's dialog.
+test.describe('#12320 a late answer for another expense is dropped', () => {
+  const held = () => {
+    let release!: () => void;
+    const promise = new Promise<void>((r) => (release = r));
+    return { promise, release };
+  };
+  const receiptAnswered = (page: Page, id: number) =>
+    page.waitForResponse((r) => new URL(r.url()).pathname === `/api/invoicing/expenses/${id}/receipt` && r.request().method() === 'GET');
+
+  test("A's receipt, answering after B's dialog opened, is not shown under B", async ({ page }) => {
+    const a = held();
+    const fake = newFake({
+      expenses: [expenseRow(101), expenseRow(102, { id: 102, note: 'Strings, round two' })],
+      receipts: new Map([[101, { content: blackPng(60, 30), contentType: 'image/png' }]]),
+      holdGet: { 101: a.promise },
+    });
+    await open(page, fake);
+    await expect(page.locator('[data-test="book-row"]')).toHaveCount(2);
+    // Row 1 is expense 101 (A), row 0 is 102 (B); see the scoping test above.
+    await openReceiptFor(page, 1);
+    await expect(page.locator('[data-test="receipt-loading"]')).toBeVisible();
+    await page.getByRole('button', { name: 'Close', exact: true }).click();
+    await expect(page.locator('[data-test="receipt-dialog"]')).toHaveCount(0);
+
+    await openReceiptFor(page, 0);
+    await expect(page.locator('[data-test="receipt-none"]')).toHaveText('No receipt attached.');
+    const late = receiptAnswered(page, 101);
+    a.release();
+    await late;
+    await page.waitForTimeout(300);
+    await expect(page.locator('[data-test="receipt-none"]')).toHaveText('No receipt attached.');
+    await expect(page.locator('[data-test="receipt-preview-image"]')).toHaveCount(0);
+    await expect(page.locator('[data-test="receipt-download"]')).toHaveCount(0);
+  });
+
+  test("A's late 404 does not turn B's receipt into 'No receipt attached.'", async ({ page }) => {
+    const a = held();
+    const fake = newFake({
+      expenses: [expenseRow(101), expenseRow(102, { id: 102, note: 'Strings, round two' })],
+      receipts: new Map([[102, { content: blackPng(60, 30), contentType: 'image/png' }]]),
+      holdGet: { 101: a.promise },
+    });
+    await open(page, fake);
+    await expect(page.locator('[data-test="book-row"]')).toHaveCount(2);
+    await openReceiptFor(page, 1);
+    await expect(page.locator('[data-test="receipt-loading"]')).toBeVisible();
+    await page.getByRole('button', { name: 'Close', exact: true }).click();
+    await expect(page.locator('[data-test="receipt-dialog"]')).toHaveCount(0);
+
+    await openReceiptFor(page, 0);
+    await expectImagePreview(page, 60);
+    const late = receiptAnswered(page, 101);
+    a.release();
+    expect((await late).status()).toBe(404);
+    await page.waitForTimeout(300);
+    await expectImagePreview(page, 60);
+    await expect(page.locator('[data-test="receipt-none"]')).toHaveCount(0);
+    await expect(page.locator('[data-test="receipt-download"]')).toBeVisible();
+  });
+
+  // Design ack c86924: a write's answer is dropped on screen as a read's is.
+  test("A's remove, answering after B's dialog opened, leaves B's receipt on screen", async ({ page }) => {
+    const del = held();
+    const fake = newFake({
+      expenses: [expenseRow(101), expenseRow(102, { id: 102, note: 'Strings, round two' })],
+      receipts: new Map([
+        [101, { content: blackPng(60, 30), contentType: 'image/png' }],
+        [102, { content: blackPng(40, 20), contentType: 'image/png' }],
+      ]),
+      holdDelete: del.promise,
+    });
+    await open(page, fake);
+    await expect(page.locator('[data-test="book-row"]')).toHaveCount(2);
+    await openReceiptFor(page, 1);
+    await expectImagePreview(page, 60);
+    const removeBtn = page.locator('[data-test="receipt-remove"]');
+    await removeBtn.click();
+    await expect(removeBtn).toHaveText('Remove this receipt');
+    await page.waitForTimeout(700); // past the 600 ms an armed button waits (system_3 #12313)
+    const sent = page.waitForRequest((r) => r.method() === 'DELETE' && new URL(r.url()).pathname === '/api/invoicing/expenses/101/receipt');
+    await removeBtn.click();
+    await sent;
+    await page.getByRole('button', { name: 'Close', exact: true }).click();
+    await expect(page.locator('[data-test="receipt-dialog"]')).toHaveCount(0);
+
+    await openReceiptFor(page, 0);
+    await expectImagePreview(page, 40);
+    const answered = page.waitForResponse((r) => r.request().method() === 'DELETE' && new URL(r.url()).pathname === '/api/invoicing/expenses/101/receipt');
+    del.release();
+    await answered;
+    await page.waitForTimeout(300);
+    // The remove did happen, and B's dialog still shows B's receipt.
+    expect(fake.receipts.has(101)).toBe(false);
+    await expectImagePreview(page, 40);
+    await expect(page.locator('[data-test="receipt-none"]')).toHaveCount(0);
+    await expect(removeBtn).toHaveText('Remove');
+  });
+});

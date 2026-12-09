@@ -384,6 +384,7 @@
     formatMoney,
     listInvoices,
   } from './api.js';
+  import { latestRead } from './latestRead.js';
   import { DRAFTS_GROUP, candidateMonths, groupInvoicesByMonth, invoiceCandidates, monthLabel, monthOf, openingMonth, workMonth } from './listGroups.js';
 
   // Every export goes through the validation screen first (spec §5).
@@ -734,6 +735,11 @@
         this.searchTimer = setTimeout(() => this.load(), 250);
       },
     },
+    created() {
+      // One per read: the list and its counts (system_3 #12320).
+      this.listRead = latestRead();
+      this.countsRead = latestRead();
+    },
     mounted() {
       this.load();
       this.loadCounts().then(() => this.openMonth());
@@ -837,16 +843,23 @@
         if (button) button.focus({ preventScroll: true });
       },
       async load() {
+        // Only the newest read's answer or failure is used: a slower answer
+        // to an earlier search must not replace a newer one, and the rows on
+        // screen stay until the newest arrives (system_3 #12320 rulings 1, 3).
+        const current = this.listRead.start();
         const params = {};
         if (this.status) params.status = this.status;
         if (this.issuedFrom) params.issued_from = this.issuedFrom;
         if (this.issuedTo) params.issued_to = this.issuedTo;
         if (this.search.trim()) params.q = this.search.trim();
         try {
-          this.rows = await listInvoices(params);
+          const rows = await listInvoices(params);
+          if (!current()) return;
+          this.rows = rows;
           this.listArrived = true;
           this.loadError = '';
         } catch (err) {
+          if (!current()) return;
           this.loadError = errorOf(err).message;
         }
       },
@@ -857,9 +870,13 @@
       // The captions fall back to their count-free wording if this read
       // fails; the list's own error line already reports a broken server.
       async loadCounts() {
+        const current = this.countsRead.start();
         try {
-          this.allRows = await listInvoices({});
+          const all = await listInvoices({});
+          if (!current()) return;
+          this.allRows = all;
         } catch {
+          if (!current()) return;
           this.allRows = null;
         }
       },
