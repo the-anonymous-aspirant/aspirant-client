@@ -108,7 +108,8 @@ async function install(page: Page, f: Fake): Promise<void> {
         total: 7,
         done: false,
         current: c,
-        card: { number: c, ready: true, open: isOpen(f, c), opens_at: f.opensAt[c - 1], width: 400, height: 300 },
+        // #13677: a card with no picture is not set up, as the server says.
+        card: { number: c, ready: !f.noPicture.includes(c), open: isOpen(f, c), opens_at: f.opensAt[c - 1], width: 400, height: 300 },
         next_opens_at: next && Date.parse(next) > Date.parse(f.now) ? next : null,
         now: f.now,
       });
@@ -840,4 +841,36 @@ test.describe('#12811 Control\'s times are the shared date field', () => {
       });
     }
   }
+});
+
+test.describe("#13677 a card that isn't set up yet", () => {
+  // Card 1 is open but has no picture, so the server calls it not ready.
+  const unset = () => {
+    const f = newFake();
+    f.noPicture = [1];
+    return f;
+  };
+  const line = (page: Page) => page.locator('[data-test="christmas-not-ready"]');
+
+  test('the player is told it is not ready, and not sent to Control, which ze does not have', async ({ page }) => {
+    await seedTrustedSessionAs(page, 'vinoly');
+    await install(page, unset());
+    await page.goto(PATH);
+    await dismissMobileSidebarIfPresent(page);
+    await expect(cardLine(page)).toHaveText('Card 1 of 7');
+    await expect(line(page)).toHaveText("This card isn't ready yet.");
+    // Design ack c86896 3: nothing anywhere on the player's Play names Control.
+    await expect(page.locator('[data-test="christmas-panel-play"]')).not.toContainText('Control');
+    await expect(field(page)).toHaveCount(0);
+  });
+
+  test('the admin is still told to set it up on Control', async ({ page }) => {
+    await seedAdminSession(page);
+    await install(page, unset());
+    await page.goto(PATH);
+    await dismissMobileSidebarIfPresent(page);
+    await expect(cardLine(page)).toHaveText('Card 1 of 7');
+    await expect(line(page)).toHaveText("This card isn't set up yet. Add its picture and its word on Control.");
+    await expect(field(page)).toHaveCount(0);
+  });
 });
