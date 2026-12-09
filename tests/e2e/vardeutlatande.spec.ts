@@ -376,9 +376,12 @@ test.describe('Värdeutlåtande BR-flow regression', () => {
   });
 
   test('#991 extracting-step progress bar renders with size and animates', async ({ page }) => {
-    // Reinstall mocks with a delay so the extracting step stays on screen
-    // long enough to capture the fill band's computed `left` across frames.
-    await installCommanderMocks(page, { extractDelayMs: 2500 });
+    // Reinstall mocks with the extract held open, so the extracting step
+    // stays on screen until the fill band's `left` has been sampled across
+    // frames. A fixed 2.5 s hold closed first on a loaded run (system_3 #13719).
+    let release!: () => void;
+    const extractGate = new Promise<void>((r) => (release = r));
+    await installCommanderMocks(page, { extractGate });
 
     await page.goto('/member/personal/valuation-statement');
     await dismissMobileSidebarIfPresent(page);
@@ -411,6 +414,10 @@ test.describe('Värdeutlåtande BR-flow regression', () => {
     await page.waitForTimeout(400);
     const l2 = await fill.evaluate(el => getComputedStyle(el).left);
     expect(l1).not.toBe(l2);
+
+    // Sampled: let the extract answer, and the step moves on to the review.
+    release();
+    await expect(page.getByRole('heading', { name: new RegExp(REVIEW_LEGEND) })).toBeVisible({ timeout: 15_000 });
   });
 
   test('#936 done-step action buttons sit in a flex row with a visible gap', async ({ page }) => {
@@ -1333,13 +1340,16 @@ test.describe('#5915 OCR announcement + estimate on the extract step', () => {
 
   test('an OCR upload announces scanning and an estimate, not the generic phases', async ({ page }) => {
     await seedTrustedSession(page);
+    // The extract is held open until the status has been read (system_3 #13719).
+    let release!: () => void;
+    const extractGate = new Promise<void>((r) => (release = r));
     await installCommanderMocks(page, {
       decideResponse: {
         documents: [{ filename: 'scan.pdf', ocr_required: true, no_text_subkind: 'reprinted_vector', page_count: 3, estimated_ocr_seconds: 24 }],
         any_ocr_required: true,
         estimated_seconds: 24,
       },
-      extractDelayMs: 2500, // hold the extracting step so the status is readable
+      extractGate,
       extractResponse: {
         documents: [{ filename: 'scan.pdf', outcome: 'partial', diagnostics: { ocr_used: true, no_text_subkind: 'reprinted_vector' }, fields: [{ key: 'adress', value: 'X', confidence: 'uncertain', source_page: 1 }] }],
         operator_defaults: {},
@@ -1356,6 +1366,7 @@ test.describe('#5915 OCR announcement + estimate on the extract step', () => {
     await expect(status).toContainText(/\d+\s*s/); // an estimate in seconds
     await expect(status).not.toContainText(/Läser PDF-filer/);
 
+    release();
     await expect(page.getByRole('heading', { name: /Granska och justera/ })).toBeVisible({ timeout: 10_000 });
   });
 

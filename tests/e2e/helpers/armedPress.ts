@@ -34,9 +34,11 @@ export async function pressSeries(
   await page.evaluate(() => {
     const w = window as any;
     w.__presses = [];
+    w.__pressClicks = [];
     if (!w.__pressWatch) {
       w.__pressWatch = true;
       document.addEventListener('pointerdown', (e) => w.__presses.push(e.timeStamp), true);
+      document.addEventListener('click', (e) => w.__pressClicks.push(e.timeStamp), true);
     }
   });
   const chromium = page.context().browser()?.browserType().name() === 'chromium';
@@ -75,15 +77,25 @@ export async function pressSeries(
     }
   }
   const stamps: number[] = await page.evaluate(() => (window as any).__presses);
+  const clicks: number[] = await page.evaluate(() => (window as any).__pressClicks);
   expect(stamps.length, 'every press reached the page').toBe(offsetsMs.length);
   // Without press times a loaded box can space the presses past the 600 ms
   // an armed button waits. They are then no double tap, and the test proves
   // nothing either way, so it says so instead of passing or failing.
-  const spread = stamps[stamps.length - 1] - stamps[0];
+  //
+  // The armed button times the clicks, not the pointerdowns (armedPress.js
+  // reads the event it is handed). On WebKit a tap's click is stamped when the
+  // page makes it, so a busy box can space the clicks past 600 ms while the
+  // pointerdowns stayed close: the button then rightly answers, and the test
+  // would fail on a pair that was no double tap (system_3 #13719: pointerdowns
+  // 183 ms apart, clicks 824 ms). Either spread reaching 600 ms skips.
+  const spreadOf = (s: number[]) => s[s.length - 1] - s[0];
+  const spread = spreadOf(stamps);
+  const clickSpread = clicks.length === offsetsMs.length ? spreadOf(clicks) : 0;
   const meant = offsetsMs[offsetsMs.length - 1] - offsetsMs[0];
   test.skip(
-    chromium === false && meant < 600 && spread >= 600,
-    `the presses arrived ${Math.round(spread)} ms apart on a busy box, which is no double tap; Chromium sends them with their own times`
+    chromium === false && meant < 600 && (spread >= 600 || clickSpread >= 600),
+    `the presses arrived ${Math.round(spread)} ms apart and their clicks ${Math.round(clickSpread)} ms apart on a busy box, which is no double tap; Chromium sends them with their own times`
   );
   return stamps;
 }

@@ -106,6 +106,10 @@ export interface InstallOpts {
   pdfReturns503?: boolean;
   /** Delay /extract response in ms, holding the per-file spinner on screen. */
   extractDelayMs?: number;
+  /** Hold /extract and /extract-async unanswered until this settles, so a test
+   *  that samples the extracting step opens it only once it has looked. A
+   *  fixed delay can close before a loaded run has sampled (system_3 #13719). */
+  extractGate?: Promise<void>;
   /** Replace the whole /extract body (e.g. a run that recognised nothing). */
   extractResponse?: unknown;
   /** Force the /extract status (default 200). 504 = commander timed out (#5919);
@@ -181,6 +185,7 @@ export async function installCommanderMocks(page: Page, opts: InstallOpts = {}):
     if (opts.extractDelayMs) {
       await new Promise(resolve => setTimeout(resolve, opts.extractDelayMs));
     }
+    if (opts.extractGate) await opts.extractGate;
     const status = opts.extractStatus ?? 200;
     if (status !== 200) {
       await route.fulfill({
@@ -208,6 +213,7 @@ export async function installCommanderMocks(page: Page, opts: InstallOpts = {}):
     if (opts.extractDelayMs) {
       await new Promise(resolve => setTimeout(resolve, opts.extractDelayMs));
     }
+    if (opts.extractGate) await opts.extractGate;
     if (opts.asyncUnsupported) {
       await route.fulfill({ status: 404, contentType: 'application/json', body: JSON.stringify({ detail: 'Not Found' }) });
       return;
