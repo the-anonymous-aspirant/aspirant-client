@@ -65,3 +65,23 @@ export function reviewSentences(review) {
   else if (c > 1) out.push(`${c} clients look like card payments or online services.`);
   return out;
 }
+
+// How many flags are hidden on this device that would show now (system_3
+// #12325 ruling 1): the pairs and card flags of the book with nothing hidden,
+// less those shown. A stored key that no longer matches a flag (a client
+// deleted, or renamed apart) is not counted: an action that would bring
+// nothing back is not drawn (§3.133 Decision 5).
+export function hiddenFlagCount(clients, dismissed) {
+  const all = reviewOf(clients, { pairs: [], cards: [] });
+  const shown = reviewOf(clients, dismissed);
+  return all.pairs.length - shown.pairs.length + (all.cardLike.length - shown.cardLike.length);
+}
+
+// The action that shows them again, naming the store (§3.133 Decision 4;
+// wording settled in #12315).
+export function hiddenFlagsAction(n) {
+  return n === 1 ? 'Show 1 flag hidden on this device' : `Show ${n} flags hidden on this device`;
+}
+
+// Nothing hidden: what the action saves.
+export const NOTHING_DISMISSED = Object.freeze({ pairs: [], cards: [] });

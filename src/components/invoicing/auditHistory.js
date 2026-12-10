@@ -82,3 +82,50 @@ export function historyLines(events, clients = [], entityType = 'payment') {
       return { id: e.id, text: `${historyDay(e.created_at)} · ${what}` };
     });
 }
+
+// A client's History (system_3 #12325 ruling 2; what a line may show is
+// security's answer to ruling 3, c87799). The server records a client whole,
+// before and after, less its IBAN, with `iban_changed` beside it
+// (aspirant-server invoicing_client_audit.go). Only the name is written as
+// values ("Name: Mara Esempio → Mara Esempio-Rossi"): it is printed on every
+// invoice issued under it. Every other field is named, never shown: its old
+// and new values are compared to tell whether it changed, and nothing else is
+// done with them, so no value of theirs reaches the page. Several in one
+// change make one line: "Postal address, phone changed".
+const CLIENT_NAMED_FIELDS = [
+  ['address', 'Postal address', 'postal address'],
+  ['email', 'Email', 'email'],
+  ['paypal_email', 'PayPal email', 'PayPal email'],
+  ['phone', 'Phone', 'phone'],
+  ['notes', 'Notes', 'notes'],
+  ['instagram_url', 'Instagram', 'Instagram'],
+  ['telegram_url', 'Telegram', 'Telegram'],
+];
+
+const textOf = (v) => (v === null || v === undefined ? '' : String(v));
+
+function clientChange(before, after, ibanChanged) {
+  const parts = [];
+  if (textOf(before.name) !== textOf(after.name)) parts.push(`Name: ${textOf(before.name) || '—'} → ${textOf(after.name) || '—'}`);
+  const named = CLIENT_NAMED_FIELDS.filter(([k]) => textOf(before[k]) !== textOf(after[k]));
+  const labels = named.map(([, first, inner], i) => (i === 0 ? first : inner));
+  if (ibanChanged === true) labels.push('IBAN');
+  if (labels.length) parts.push(`${labels.join(', ')} changed`);
+  return parts.length ? parts.join('; ') : 'Saved with no change';
+}
+
+export function clientHistoryLines(events) {
+  return [...events]
+    .sort((a, b) => (a.created_at < b.created_at ? 1 : a.created_at > b.created_at ? -1 : b.id - a.id))
+    .map((e) => {
+      const d = parseDetails(e.details);
+      const isObj = (v) => v && typeof v === 'object';
+      let what;
+      if (isObj(d.before) && isObj(d.after)) what = clientChange(d.before, d.after, d.iban_changed);
+      else {
+        const a = String(e.action || '');
+        what = ACTION_LABELS[a] || (a ? a.charAt(0).toUpperCase() + a.slice(1) : 'Changed');
+      }
+      return { id: e.id, text: `${historyDay(e.created_at)} · ${what}` };
+    });
+}

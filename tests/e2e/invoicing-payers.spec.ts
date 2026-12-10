@@ -468,7 +468,9 @@ test.describe('#11507 payers and clients worth a second look', () => {
     await expect(sentences(page)).toHaveText(['1 client looks like a card payment or an online service: Musterplatz.io 7c4e1a9b.']);
 
     await page.locator('[data-test="client-row"][data-client-id="4"] [data-test="client-real"]').click();
-    await expect(review(page)).toHaveCount(0);
+    // Nothing is left to review: the line holds only the way back (#12325).
+    await expect(sentences(page)).toHaveCount(0);
+    await expect(review(page)).toHaveText('Show 2 flags hidden on this device');
     await expect(clientRows(page)).toHaveCount(4);
     expect(writes(fake), 'clearing a guess writes nothing to the server').toEqual([]);
     expect(fake.clients.map((c) => c.name)).toEqual(book.map((c) => c.name));
@@ -490,6 +492,61 @@ test.describe('#11507 payers and clients worth a second look', () => {
     await openClients(page, fake);
     await expect(clientRows(page)).toHaveCount(3);
     await expect(review(page)).toHaveCount(0);
+  });
+
+  // system_3 #12325 ruling 1: a flag hidden by a slip can be shown again.
+  const unhide = (page: Page) => page.locator('[data-test="clients-review-unhide"]');
+  const BOTH = [
+    '2 clients look like the same person: Renée Fittizio and Renee Carla Fittizio.',
+    '1 client looks like a card payment or an online service: Musterplatz.io 7c4e1a9b.',
+  ];
+
+  test('#12325: a hidden flag is counted on the line, and the action shows it again, for good', async ({ page }) => {
+    const fake = newFake({ clients: book, payers: [] });
+    await openClients(page, fake);
+    await expect(unhide(page), 'nothing hidden, no action').toHaveCount(0);
+
+    // A pair is one flag, though it shows on two rows.
+    await page.locator('[data-test="client-row"][data-client-id="1"] [data-test="client-not-same"]').click();
+    await expect(unhide(page)).toHaveText('Show 1 flag hidden on this device');
+    await expect(review(page)).toContainText('7c4e1a9b. Show them Show 1 flag hidden on this device');
+
+    await unhide(page).click();
+    await expect(sentences(page)).toHaveText(BOTH);
+    await expect(page.locator('[data-test="client-look-alike"]')).toHaveCount(2);
+    await expect(unhide(page)).toHaveCount(0);
+    await expect(page.locator('[data-test="clients-review-show"]'), 'focus is not lost with the pressed action').toBeFocused();
+
+    await page.reload();
+    await dismissMobileSidebarIfPresent(page);
+    await page.getByRole('tab', { name: 'Clients' }).click();
+    await expect(sentences(page)).toHaveText(BOTH);
+    await expect(unhide(page)).toHaveCount(0);
+    expect(writes(fake), 'showing flags writes nothing to the server').toEqual([]);
+  });
+
+  test('#12325: with every flag hidden the action stands alone, and the plural counts pairs and card flags together', async ({ page }) => {
+    const fake = newFake({ clients: book, payers: [] });
+    await openClients(page, fake);
+    await page.locator('[data-test="client-row"][data-client-id="4"] [data-test="client-real"]').click();
+    await page.locator('[data-test="client-row"][data-client-id="1"] [data-test="client-not-same"]').click();
+    await expect(sentences(page)).toHaveCount(0);
+    await expect(page.locator('[data-test="clients-review-show"]')).toHaveCount(0);
+    await expect(review(page)).toHaveText('Show 2 flags hidden on this device');
+
+    await unhide(page).click();
+    await expect(sentences(page)).toHaveText(BOTH);
+    await expect(page.locator('[data-test="clients-review-show"]')).toBeFocused();
+  });
+
+  test('#12325: a stored key that no longer matches a flag is not counted', async ({ page }) => {
+    // Hidden on an earlier visit: a pair of clients since deleted (8-9), a
+    // card-like client since deleted (99), and the real card flag (4).
+    await page.addInitScript(() => localStorage.setItem('invoicing.clientReview.v1', JSON.stringify({ pairs: ['8-9'], cards: [99, 4] })));
+    const fake = newFake({ clients: book, payers: [] });
+    await openClients(page, fake);
+    await expect(sentences(page)).toHaveText([BOTH[0]]);
+    await expect(unhide(page)).toHaveText('Show 1 flag hidden on this device');
   });
 });
 
