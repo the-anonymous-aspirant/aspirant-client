@@ -1,0 +1,574 @@
+[
+  {
+    "id": "S1",
+    "what": "only the current month",
+    "first_month": "2026-09",
+    "values": [
+      90
+    ],
+    "current_index": 0,
+    "unit": "money",
+    "caption": "Sep so far: €90.00."
+  },
+  {
+    "id": "S2",
+    "what": "one other month",
+    "first_month": "2026-08",
+    "values": [
+      350,
+      90
+    ],
+    "current_index": 1,
+    "unit": "money",
+    "caption": "€350.00 in Aug. Sep so far: €90.00."
+  },
+  {
+    "id": "S3",
+    "what": "two other months, alike",
+    "first_month": "2026-07",
+    "values": [
+      1,
+      1,
+      2
+    ],
+    "current_index": 2,
+    "unit": "count",
+    "caption": "Lowest 1 invoice in Jul and Aug, highest 2 invoices in Sep so far."
+  },
+  {
+    "id": "S4",
+    "what": "three other months, alike",
+    "first_month": "2026-06",
+    "values": [
+      1,
+      1,
+      1,
+      0
+    ],
+    "current_index": 3,
+    "unit": "count",
+    "caption": "1 invoice in Jun, Jul and Aug. Sep so far: 0 invoices."
+  },
+  {
+    "id": "S5",
+    "what": "five other months, alike",
+    "first_month": "2026-04",
+    "values": [
+      1,
+      1,
+      1,
+      1,
+      1,
+      3
+    ],
+    "current_index": 5,
+    "unit": "count",
+    "caption": "Lowest 1 invoice in each of 5 months, highest 3 invoices in Sep so far."
+  },
+  {
+    "id": "S6",
+    "what": "one lowest, one highest",
+    "first_month": "2026-06",
+    "values": [
+      350,
+      120,
+      0,
+      90
+    ],
+    "current_index": 3,
+    "unit": "money",
+    "caption": "Lowest €0.00 in Aug, highest €350.00 in Jun. Sep so far: €90.00."
+  },
+  {
+    "id": "S7",
+    "what": "PR 568's own fixture: two months at 0",
+    "first_month": "2026-06",
+    "values": [
+      0,
+      2,
+      0,
+      1
+    ],
+    "current_index": 3,
+    "unit": "count",
+    "caption": "Lowest 0 invoices in Jun and Aug, highest 2 invoices in Jul. Sep so far: 1 invoice."
+  },
+  {
+    "id": "S8",
+    "what": "three months tied lowest",
+    "first_month": "2026-05",
+    "values": [
+      0,
+      350,
+      0,
+      0,
+      90
+    ],
+    "current_index": 4,
+    "unit": "money",
+    "caption": "Lowest €0.00 in May, Jul and Aug, highest €350.00 in Jun. Sep so far: €90.00."
+  },
+  {
+    "id": "S9",
+    "what": "five months tied lowest",
+    "first_month": "2026-03",
+    "values": [
+      0,
+      0,
+      350,
+      0,
+      0,
+      0,
+      90
+    ],
+    "current_index": 6,
+    "unit": "money",
+    "caption": "Lowest €0.00 in each of 5 months, highest €350.00 in May. Sep so far: €90.00."
+  },
+  {
+    "id": "S10",
+    "what": "two months tied highest",
+    "first_month": "2026-06",
+    "values": [
+      350,
+      0,
+      350,
+      90
+    ],
+    "current_index": 3,
+    "unit": "money",
+    "caption": "Lowest €0.00 in Jul, highest €350.00 in Jun and Aug. Sep so far: €90.00."
+  },
+  {
+    "id": "S11",
+    "what": "both tied",
+    "first_month": "2026-05",
+    "values": [
+      2,
+      0,
+      2,
+      0,
+      1
+    ],
+    "current_index": 4,
+    "unit": "count",
+    "caption": "Lowest 0 invoices in Jun and Aug, highest 2 invoices in May and Jul. Sep so far: 1 invoice."
+  },
+  {
+    "id": "S12",
+    "what": "the current month is the only lowest",
+    "first_month": "2026-06",
+    "values": [
+      350,
+      120,
+      90,
+      0
+    ],
+    "current_index": 3,
+    "unit": "money",
+    "caption": "Lowest €90.00 in Aug, highest €350.00 in Jun. Sep so far: €0.00."
+  },
+  {
+    "id": "S13",
+    "what": "the current month is the only highest",
+    "first_month": "2026-06",
+    "values": [
+      350,
+      120,
+      90,
+      900
+    ],
+    "current_index": 3,
+    "unit": "money",
+    "caption": "Lowest €90.00 in Aug, highest €900.00 in Sep so far."
+  },
+  {
+    "id": "S14",
+    "what": "the current month ties the lowest",
+    "first_month": "2026-06",
+    "values": [
+      350,
+      0,
+      120,
+      0
+    ],
+    "current_index": 3,
+    "unit": "money",
+    "caption": "Lowest €0.00 in Jul, highest €350.00 in Jun. Sep so far: €0.00."
+  },
+  {
+    "id": "S15",
+    "what": "the current month ties the highest",
+    "first_month": "2026-06",
+    "values": [
+      350,
+      0,
+      120,
+      350
+    ],
+    "current_index": 3,
+    "unit": "money",
+    "caption": "Lowest €0.00 in Jul, highest €350.00 in Jun. Sep so far: €350.00."
+  },
+  {
+    "id": "S16",
+    "what": "every month alike, the current one too",
+    "first_month": "2026-06",
+    "values": [
+      1,
+      1,
+      1,
+      1
+    ],
+    "current_index": 3,
+    "unit": "count",
+    "caption": "1 invoice in Jun, Jul and Aug. Sep so far: 1 invoice."
+  },
+  {
+    "id": "S17",
+    "what": "the first day of a month: the current month is 0",
+    "first_month": "2026-07",
+    "values": [
+      350,
+      120,
+      0
+    ],
+    "current_index": 2,
+    "unit": "money",
+    "caption": "Lowest €120.00 in Aug, highest €350.00 in Jul. Sep so far: €0.00."
+  },
+  {
+    "id": "S18",
+    "what": "exactly twelve months",
+    "first_month": "2025-10",
+    "values": [
+      0,
+      0,
+      350,
+      0,
+      120,
+      0,
+      0,
+      90,
+      0,
+      0,
+      200,
+      50
+    ],
+    "current_index": 11,
+    "unit": "money",
+    "caption": "Lowest €0.00 in each of 7 months, highest €350.00 in Dec. Sep so far: €50.00."
+  },
+  {
+    "id": "S19",
+    "what": "thirteen months: the first and the current are both Jun",
+    "first_month": "2026-06",
+    "values": [
+      900,
+      120,
+      0,
+      90,
+      200,
+      150,
+      300,
+      0,
+      80,
+      60,
+      70,
+      110,
+      40
+    ],
+    "current_index": 12,
+    "unit": "money",
+    "caption": "Lowest €0.00 in Aug 2026 and Jan 2027, highest €900.00 in Jun 2026. Jun so far: €40.00."
+  },
+  {
+    "id": "S20",
+    "what": "thirteen months, built caption names Jun twice",
+    "first_month": "2026-06",
+    "values": [
+      0,
+      120,
+      300,
+      90,
+      200,
+      150,
+      300,
+      10,
+      80,
+      60,
+      70,
+      110,
+      900
+    ],
+    "current_index": 12,
+    "unit": "money",
+    "caption": "Lowest €0.00 in Jun 2026, highest €900.00 in Jun so far."
+  },
+  {
+    "id": "S21",
+    "what": "sixteen months, three tied lowest across two years",
+    "first_month": "2026-06",
+    "values": [
+      350,
+      0,
+      120,
+      90,
+      200,
+      150,
+      0,
+      300,
+      80,
+      60,
+      70,
+      110,
+      500,
+      0,
+      40,
+      25
+    ],
+    "current_index": 15,
+    "unit": "money",
+    "caption": "Lowest €0.00 in Jul 2026, Dec 2026 and Jul 2027, highest €500.00 in Jun 2027. Sep so far: €25.00."
+  },
+  {
+    "id": "S22",
+    "what": "the current month is not on the axis",
+    "first_month": "2026-06",
+    "values": [
+      350,
+      0,
+      120
+    ],
+    "current_index": -1,
+    "unit": "money",
+    "caption": "Lowest €0.00 in Jul, highest €350.00 in Jun."
+  },
+  {
+    "id": "S23",
+    "what": "a month after the current one is on the axis",
+    "first_month": "2026-06",
+    "values": [
+      350,
+      0,
+      120,
+      90,
+      60
+    ],
+    "current_index": 3,
+    "unit": "money",
+    "caption": "Lowest €0.00 in Jul, highest €350.00 in Jun. Sep so far: €90.00."
+  },
+  {
+    "id": "S24",
+    "what": "counts: one month at 1",
+    "first_month": "2026-06",
+    "values": [
+      3,
+      1,
+      2,
+      0
+    ],
+    "current_index": 3,
+    "unit": "count",
+    "caption": "Lowest 1 invoice in Jul, highest 3 invoices in Jun. Sep so far: 0 invoices."
+  },
+  {
+    "id": "S25",
+    "what": "the count fixture of invoicing-exports-chart.spec.ts (data-counts 1,0,4)",
+    "first_month": "2026-07",
+    "values": [
+      1,
+      0,
+      4
+    ],
+    "current_index": 2,
+    "unit": "count",
+    "caption": "Lowest 0 invoices in Aug, highest 4 invoices in Sep so far."
+  },
+  {
+    "id": "S26",
+    "what": "exactly four months tied lowest",
+    "first_month": "2026-04",
+    "values": [
+      0,
+      0,
+      350,
+      0,
+      0,
+      90
+    ],
+    "current_index": 5,
+    "unit": "money",
+    "caption": "Lowest €0.00 in each of 4 months, highest €350.00 in Jun. Sep so far: €90.00."
+  },
+  {
+    "id": "S27",
+    "what": "a month after the current one is the lowest",
+    "first_month": "2026-06",
+    "values": [
+      350,
+      20,
+      120,
+      90,
+      0
+    ],
+    "current_index": 3,
+    "unit": "money",
+    "caption": "Lowest €0.00 in Oct, highest €350.00 in Jun. Sep so far: €90.00."
+  },
+  {
+    "id": "S28",
+    "what": "the longest: three and three tied, with years and thousands",
+    "first_month": "2026-06",
+    "values": [
+      1250,
+      0,
+      120,
+      1250,
+      200,
+      150,
+      0,
+      300,
+      80,
+      60,
+      70,
+      110,
+      1250,
+      0,
+      40,
+      25
+    ],
+    "current_index": 15,
+    "unit": "money",
+    "caption": "Lowest €0.00 in Jul 2026, Dec 2026 and Jul 2027, highest €1,250.00 in Jun 2026, Sep 2026 and Jun 2027. Sep so far: €25.00."
+  },
+  {
+    "id": "S29",
+    "what": "counts, thirteen months from Sep 2025 with the clock in Sep 2026",
+    "first_month": "2025-09",
+    "values": [
+      0,
+      1,
+      2,
+      0,
+      1,
+      1,
+      3,
+      0,
+      1,
+      2,
+      1,
+      1,
+      1
+    ],
+    "current_index": 12,
+    "unit": "count",
+    "caption": "Lowest 0 invoices in Sep 2025, Dec 2025 and Apr 2026, highest 3 invoices in Mar 2026. Sep so far: 1 invoice."
+  },
+  {
+    "id": "S30",
+    "what": "the current month ties the highest of the others",
+    "first_month": "2026-06",
+    "values": [
+      2,
+      0,
+      1,
+      2
+    ],
+    "current_index": 3,
+    "unit": "count",
+    "caption": "Lowest 0 invoices in Jul, highest 2 invoices in Jun. Sep so far: 2 invoices."
+  },
+  {
+    "id": "S31",
+    "what": "the current month is above months that are all alike",
+    "first_month": "2026-06",
+    "values": [
+      1,
+      1,
+      1,
+      2
+    ],
+    "current_index": 3,
+    "unit": "count",
+    "caption": "Lowest 1 invoice in Jun, Jul and Aug, highest 2 invoices in Sep so far."
+  },
+  {
+    "id": "S32",
+    "what": "the first invoice ever, for last month's work: one other month, the current above it",
+    "first_month": "2026-08",
+    "values": [
+      0,
+      1
+    ],
+    "current_index": 1,
+    "unit": "count",
+    "caption": "Lowest 0 invoices in Aug, highest 1 invoice in Sep so far."
+  },
+  {
+    "id": "S33",
+    "what": "the current month is above the earlier months and below a later one",
+    "first_month": "2026-06",
+    "values": [
+      100,
+      50,
+      200,
+      300
+    ],
+    "current_index": 2,
+    "unit": "money",
+    "caption": "Lowest €50.00 in Jul, highest €300.00 in Sep. Aug so far: €200.00."
+  },
+  {
+    "id": "S34",
+    "what": "one month, and the current month is not on the axis",
+    "first_month": "2026-06",
+    "values": [
+      350
+    ],
+    "current_index": -1,
+    "unit": "money",
+    "caption": "€350.00 in Jun."
+  },
+  {
+    "id": "S35",
+    "what": "one other month, equal to the current",
+    "first_month": "2026-08",
+    "values": [
+      350,
+      350
+    ],
+    "current_index": 1,
+    "unit": "money",
+    "caption": "€350.00 in Aug. Sep so far: €350.00."
+  },
+  {
+    "id": "S36",
+    "what": "months alike, and the current month is not on the axis",
+    "first_month": "2026-06",
+    "values": [
+      1,
+      1,
+      1
+    ],
+    "current_index": -1,
+    "unit": "count",
+    "caption": "1 invoice in Jun, Jul and Aug."
+  },
+  {
+    "id": "S37",
+    "what": "four months alike, the current month not above them",
+    "first_month": "2026-05",
+    "values": [
+      1,
+      1,
+      1,
+      1,
+      0
+    ],
+    "current_index": 4,
+    "unit": "count",
+    "caption": "1 invoice in each of 4 months. Sep so far: 0 invoices."
+  }
+]

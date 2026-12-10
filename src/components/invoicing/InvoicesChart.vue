@@ -44,6 +44,7 @@
   import { AspButton, AspChart } from '@aspirant/design-system';
   import { MONTHS_SHORT as MONTHS, berlinMonthKey, formatMoney, listInvoices } from './api.js';
   import { latestRead } from './latestRead.js';
+  import { comparedMonths } from './chartCaption.js';
   import { axisProbe, monthAxis, moneyTick } from './chartAxis.js';
 
   // An invoice holds one currency; a missing one reads as EUR.
@@ -278,29 +279,12 @@
         const pad = Math.max((max - min) * 0.1, 1);
         return { suggestedMin: Math.max(0, min - pad), suggestedMax: max + pad };
       },
-      monthShort(i) {
-        return this.labels[i].split(' ')[0];
-      },
-      // "Lowest N in <month>, highest M in <month>.", naming the current
-      // month "so far" wherever it falls (an extreme, or a sentence of its
-      // own): the operator's converged caption preference (§3.66f/D4) with
-      // month names, written as a sentence (#12282 ruling 4). A flat series
-      // (one month, or every month tied) has no extremes to contrast, so it
-      // collapses to one reading (the #3993 suppression §3.66f restores).
+      // The part of the two bar charts' captions that compares the months
+      // (system_3 #12363): every tied month named, the current month never
+      // the lowest, and a year on an axis of more than twelve months. The
+      // rules are in chartCaption.js.
       seriesCaption(values, fmt) {
-        if (!values.length) return '';
-        const curI = this.months.indexOf(this.currentKey);
-        let hiI = 0;
-        let loI = 0;
-        values.forEach((v, i) => {
-          if (v > values[hiI]) hiI = i;
-          if (v < values[loI]) loI = i;
-        });
-        const soFar = (i) => (i === curI ? ' so far' : '');
-        const current = curI >= 0 ? `${this.monthShort(curI)} so far: ${fmt(values[curI])}.` : '';
-        if (values[hiI] === values[loI]) return current || `${fmt(values[hiI])} in ${this.monthShort(hiI)}.`;
-        const extremes = `Lowest ${fmt(values[loI])} in ${this.monthShort(loI)}${soFar(loI)}, highest ${fmt(values[hiI])} in ${this.monthShort(hiI)}${soFar(hiI)}.`;
-        return curI >= 0 && curI !== hiI && curI !== loI ? `${extremes} ${current}` : extremes;
+        return comparedMonths({ values, months: this.months, currentIndex: this.months.indexOf(this.currentKey), fmt });
       },
       // Every save reads the list again: an older read's late answer, or its
       // late failure, is dropped (system_3 #13701).

@@ -133,7 +133,8 @@ test.describe('#9972 Invoices app: the statistics', () => {
       'Clients you have invoiced, counted from the month of their first invoice. 2 so far.',
     );
     await expect(page.locator('[data-test="stat-income-range"]')).toHaveText(
-      'Issued invoices by the month the work was done. Cancelled invoices are left out. Lowest €0.00 in Sep so far, highest €350.00 in Jun.',
+      // A month that has only begun is never the lowest (system_3 #12363 S12).
+      'Issued invoices by the month the work was done. Cancelled invoices are left out. Lowest €90.00 in Aug, highest €350.00 in Jun. Sep so far: €0.00.',
     );
   });
 
@@ -411,7 +412,8 @@ test.describe('#12282 chart labels wrap, never rotate; captions are sentences', 
       'Issued invoices by the month the work was done. Cancelled invoices are left out. Lowest €0.00 in Aug, highest €350.00 in Jun. Sep so far: €90.00.',
     );
     await expect(page.locator('[data-test="stat-invoices-range"]')).toHaveText(
-      'Issued invoices by the month of issue. Cancelled invoices are left out. Lowest 0 invoices in Jun, highest 2 invoices in Jul. Sep so far: 1 invoice.',
+      // Every tied month is named (system_3 #12363 S7).
+      'Issued invoices by the month of issue. Cancelled invoices are left out. Lowest 0 invoices in Jun and Aug, highest 2 invoices in Jul. Sep so far: 1 invoice.',
     );
     for (const id of ['stat-clients-range', 'stat-income-range', 'stat-invoices-range']) {
       const caption = page.locator(`[data-test="${id}"]`);
@@ -420,6 +422,33 @@ test.describe('#12282 chart labels wrap, never rotate; captions are sentences', 
       await expect(caption).not.toContainText('·');
       await expect(caption).toHaveText(/^[A-Z].*\.$/);
     }
+  });
+
+  // system_3 #12363 S29: on an axis of more than twelve months a month name
+  // could be two months, so each named month carries its year; "so far"
+  // still names the current one alone. The count chart, from September 2025.
+  test('thirteen months: tied months are all named, each with its year', async ({ page }) => {
+    const fake = newFake();
+    // Issued per month, October 2025 to September 2026. September 2025 has
+    // only the service date of October's invoice, so it opens the axis at 0.
+    const perMonth: Array<[string, number]> = [
+      ['2025-10', 1], ['2025-11', 2], ['2026-01', 1], ['2026-02', 1], ['2026-03', 3],
+      ['2026-05', 1], ['2026-06', 2], ['2026-07', 1], ['2026-08', 1], ['2026-09', 1],
+    ];
+    let id = 0;
+    fake.issued = perMonth.flatMap(([month, n]) =>
+      Array.from({ length: n }, () => {
+        id += 1;
+        const service = id === 1 ? '2025-09-10' : `${month}-05`;
+        return served(id, 1, service, `${month}-05`, 10000);
+      }),
+    );
+    await open(page, fake);
+    const chart = page.locator('[data-test="invoices-chart"]');
+    await expect(chart).toHaveAttribute('data-counts', '0,1,2,0,1,1,3,0,1,2,1,1,1');
+    await expect(page.locator('[data-test="stat-invoices-range"]')).toHaveText(
+      'Issued invoices by the month of issue. Cancelled invoices are left out. Lowest 0 invoices in Sep 2025, Dec 2025 and Apr 2026, highest 3 invoices in Mar 2026. Sep so far: 1 invoice.',
+    );
   });
 
   test('one month, the current one, reads as its "so far" alone', async ({ page }) => {
