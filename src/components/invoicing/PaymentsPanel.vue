@@ -93,8 +93,15 @@
         Every date in this PayPal {{ paypalNoun }} reads both ways (for example 07/08/2026). Which order does the file use?
       </p>
       <div class="date-order__actions">
-        <AspButton variant="secondary" data-test="date-order-dmy" @click="reimport('dmy')">Day/month (07/08 = 7 August)</AspButton>
-        <AspButton variant="secondary" data-test="date-order-mdy" @click="reimport('mdy')">Month/day (07/08 = 8 July)</AspButton>
+        <!-- From the first press both are disabled and the pressed one shows
+             it working: a second press sent the file again (system_3 #12322
+             ruling 1). -->
+        <AspButton variant="secondary" :loading="importing && dateOrderPressed === 'dmy'" :disabled="importing" data-test="date-order-dmy" @click="reimport('dmy')">
+          Day/month (07/08 = 7 August)
+        </AspButton>
+        <AspButton variant="secondary" :loading="importing && dateOrderPressed === 'mdy'" :disabled="importing" data-test="date-order-mdy" @click="reimport('mdy')">
+          Month/day (07/08 = 8 July)
+        </AspButton>
       </div>
     </div>
 
@@ -890,7 +897,7 @@
   import { ALREADY_RESTORED, DELETED_FOR_GOOD, SAVED_HIDDEN, isLine, lineRow, removedText, savedMovedText, withLines } from './rowLines.js';
   import { countsInBook } from './bookSelection.js';
   import { categoryOptions, inCategoryOrder, liveNames, withCategory } from './expenseCategories.js';
-  import { PROXY_MAX_BYTES, refusalOf } from './refusals.js';
+  import { PROXY_MAX_BYTES, refusalOf, withoutRowIds } from './refusals.js';
   import { namesAreSame } from './payerMatch.js';
   import { focusIfDropped } from './refusalFocus.js';
   import { ArmedPress } from './armedPress.js';
@@ -986,6 +993,8 @@
     data() {
       return {
         importing: false,
+        // The date order whose import is running: its button shows loading.
+        dateOrderPressed: '',
         importError: '',
         summary: null,
         pendingFile: null,
@@ -2337,6 +2346,8 @@
         this.runImport('');
       },
       reimport(order) {
+        if (this.importing) return;
+        this.dateOrderPressed = order;
         this.runImport(order);
       },
       // N26 import, step one: the server reads the PDFs and stores nothing;
@@ -2514,7 +2525,10 @@
         const n = rows.filter((r) => r.payment_id === payment.id).length;
         if (n && this.manualSummary === line) this.manualSummary = { ...line, followers: n };
       },
+      // An import already in flight drops a second press, whatever the
+      // buttons look like (system_3 #12322 ruling 3).
       async runImport(dateOrder) {
+        if (this.importing) return;
         this.importing = true;
         this.importError = '';
         this.summary = null;
@@ -2552,6 +2566,7 @@
           }
         } finally {
           this.importing = false;
+          this.dateOrderPressed = '';
           if (this.$refs.fileInput) this.$refs.fileInput.value = '';
         }
       },
@@ -2820,7 +2835,8 @@
           this.selected = [];
           this.onRowsRemoved([...paymentRows, ...expenseRows]);
         } catch (err) {
-          const reason = errorOf(err).message;
+          // The server's sentence, with no row id in it (#12322 ruling 4).
+          const reason = withoutRowIds(errorOf(err).message);
           if (paymentsRemoved) {
             this.onRowsRemoved(paymentRows);
             this.selected = this.selectedExpenses.map((r) => r.key);

@@ -231,6 +231,9 @@ export const SENTENCES = {
   // (system_3 #12273 item 5, server PR 248): restoring it is the way on.
   transaction_removed: () => 'This transaction was removed. Restore it to change it.',
   not_a_draft: () => STALE,
+  // A cancel of an invoice that is no longer issued (system_3 #12322 ruling
+  // 4): the screen is stale, as for a draft that is no longer one.
+  not_issued: () => STALE,
   payment_on_issued_invoice: () => STALE,
   payment_on_invoice: () => STALE,
   payment_on_draft: () => '',
@@ -301,6 +304,30 @@ const CODE_FIELDS = {
 // what the line needs from it: form ('payment', 'expense', …), rowName
 // ("Dragan Petrovic, 2026-08-20") for a review row, name for a preset, and
 // files (how many were sent) for a 413. d is errorOf(err).
+// A server sentence shown as sent names its rows by their database ids
+// ("invoice 44 is no longer issued"), which no screen shows. Before it is
+// shown, the invoice on screen is named by its number, or as "this draft"
+// before it has one, and any other row by what it is (system_3 #12322 ruling
+// 4). `own` is the invoice on screen: { id, number }. An invoice number such as
+// "2026-001" is not an id and is left as it is.
+const ROW_ID = /\b(?:(?:issued|numbered) )?(invoice|draft|payment|expense) (\d+)(?![\w-])/gi;
+
+export function withoutRowIds(message, own = {}) {
+  if (!message) return '';
+  // A replaced name that opens the sentence starts it with a capital; the
+  // rest of the sentence is left as the server wrote it.
+  let opens = false;
+  const out = String(message).replace(ROW_ID, (whole, noun, id, offset) => {
+    if (offset === 0) opens = true;
+    const kind = noun.toLowerCase();
+    if ((kind === 'invoice' || kind === 'draft') && own.id != null && Number(id) === Number(own.id))
+      return own.number ? `invoice ${own.number}` : 'this draft';
+    if (kind === 'invoice' || kind === 'draft') return `another ${kind}`;
+    return `a ${kind}`;
+  });
+  return opens ? out.charAt(0).toUpperCase() + out.slice(1) : out;
+}
+
 export function refusalOf(d, ctx = {}) {
   if (!d.status) return { field: '', text: UNREACHABLE, known: true };
   // The proxy's 413 has no code; the server's own (a PayPal file over its

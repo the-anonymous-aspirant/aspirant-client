@@ -148,11 +148,15 @@
           this.error = errorOf(err).message;
         }
       },
+      // Each event names the file it is about, so the page that opened this
+      // screen keeps a download's state with that download, whatever is on
+      // screen when it ends (system_3 #12322 ruling 6).
       async download() {
+        const url = this.url;
         this.downloading = true;
         this.downloaded = false;
         this.downloadError = '';
-        this.$emit('downloading', true);
+        this.$emit('downloading', true, url);
         try {
           await downloadBlob(this.url, this.filename, this.as);
           this.downloaded = true;
@@ -168,13 +172,13 @@
             : code
               ? message
               : 'The export was refused or did not arrive. Run the check again.';
-          this.$emit('download-failed', this.downloadError);
+          this.$emit('download-failed', this.downloadError, url);
           // Back on "Download anyway" when ze pressed it, else on the button
           // that can fix it (system_3 #12298 ruling 3).
           focusAfterRefusal(this, this.$refs.downloadButton ? 'downloadButton' : 'recheckButton');
         } finally {
           this.downloading = false;
-          this.$emit('downloading', false);
+          this.$emit('downloading', false, url);
         }
       },
     },

@@ -220,6 +220,12 @@
       };
     },
     computed: {
+      // While the confirm is in flight no exit closes the dialog and none
+      // asks (§3.166 Decision 4); the shared guard reads this (system_3
+      // #12322 ruling 2).
+      unsentBusy() {
+        return this.confirming;
+      },
       rows() {
         const out = [];
         this.files.forEach((file, f) => (file.candidates || []).forEach((row, r) => out.push({ f, r, row })));
