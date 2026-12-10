@@ -245,9 +245,10 @@ test.describe('#8409 Invoices app — a payment entered by hand', () => {
   });
 
   // §3.142 Decision 3: adding a new payer and saving are one transaction; the
-  // server's own refusal (a name already in the book, raced in) surfaces as
-  // the save error, never a silent duplicate.
-  test('a client_exists refusal from the server surfaces as the save error', async ({ page }) => {
+  // server's own refusal (a name already in the book, raced in) is never a
+  // silent duplicate. system_3 #12360 ruling 8: it is said at "Paid by" and
+  // offers the client it names.
+  test('a client_exists refusal from the server is said at "Paid by" and offers that client', async ({ page }) => {
     const fake = newFake({ clients: [] });
     await mock(page, fake);
     await page.route(/\/api\/invoicing\/payments\/manual$/, (route) =>
@@ -261,8 +262,10 @@ test.describe('#8409 Invoices app — a payment entered by hand', () => {
     await page.locator('[data-test="manual-date"]').fill('2026-07-14');
     await page.locator('[data-test="manual-amount"]').fill('90');
     await page.locator('[data-test="manual-save"]').click();
-    await expect(page.locator('[data-test="manual-error"]')).toHaveText('“Mara Esempio” is already in your client book. Pick it from the list, or use another name.');
-    await expectRefusalReads(page.locator('[data-test="manual-error"]'), 'ModalActions: the payment dialog footer');  // system_3 #12299
+    await expect(page.locator('[data-test="manual-payer-error"]')).toHaveText('Mara Esempio is already in your client book.');
+    await expect(page.locator('[data-test="manual-payer-use-9"]')).toHaveText('Use Mara Esempio');
+    await expect(page.locator('[data-test="manual-error"]')).toHaveCount(0);
+    await expectRefusalReads(page.locator('[data-test="manual-payer-error"]'), 'the payment dialog, at "Paid by"');  // system_3 #12299
   });
 
   // §3.142 Decision 1: when the save also added a client, the region's line

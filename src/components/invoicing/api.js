@@ -235,6 +235,12 @@ export function errorOf(err) {
     value: envelope.value || '',
     // client_exists names the client already in the book.
     clientName: (data && data.client && data.client.name) || '',
+    // ... and carries it, so the form can offer it (system_3 #12360,
+    // ruling 8): { id, name }, or null.
+    client: data && data.client && data.client.id ? { id: data.client.id, name: data.client.name || '' } : null,
+    // "Add payers" says which row it refused (aspirant-server #12360); -1
+    // when the answer names none.
+    row: data && Number.isInteger(data.row) ? data.row : -1,
     // Set by a failed import only when the server kept a copy (#10567).
     copyExpiresAt: data.copy_expires_at || '',
     // cannot_fit: the smallest readable size the server reached (#13292).

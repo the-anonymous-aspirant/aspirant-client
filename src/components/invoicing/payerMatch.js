@@ -1,35 +1,65 @@
-// "The same" and "close" (design_agent c65348 on #10539, §3.142 Decision 4):
-// defined once, for both surfaces (hand entry here, and the payers dialog of
-// #10536/#10550). Normalise both names: fold case, strip accents, drop `.`,
-// `,`, `-` and `'`, and collapse spaces.
+// "The same" and "close" (design_agent c65348 on #10539, §3.142 Decision 4,
+// amended by system_3 #12360): defined once, for every surface that compares
+// a payer's name with the client book (hand entry, "Add payers", the Clients
+// look-alike line, the suggestion lists). aspirant-server's
+// normalisePayerName is the same words form, and both sides run one table of
+// pairs: tests/e2e/fixtures/payer_match_pairs.json here and a copy beside the
+// server's test. Change both together.
+//
 // Combining diacritical marks (U+0300-U+036F), the range NFD splits an
-// accented letter into: the base letter plus one of these. Built from code
-// points, not a literal escape in source, so the range is unambiguous
-// however this file is viewed or re-saved.
+// accented letter into: the base letter plus one of these, and no other mark
+// (marks outside it are letters in other scripts). Built from code points,
+// not a literal escape in source, so the range is unambiguous however this
+// file is viewed or re-saved.
 const COMBINING_MARKS = new RegExp(`[${String.fromCharCode(0x0300)}-${String.fromCharCode(0x036f)}]`, 'g');
+// The apostrophes, taken out: ' ’ ‘ ´ ` ʼ ′ (U+0027, U+2019, U+2018,
+// U+00B4, U+0060, U+02BC, U+2032).
+const APOSTROPHE_MARKS = new RegExp(`[${[0x27, 0x2019, 0x2018, 0xb4, 0x60, 0x2bc, 0x2032].map((c) => String.fromCharCode(c)).join('')}]`, 'g');
+// Read as a space in the words form: the full stop, the comma and the
+// hyphens - ‐ ‑ – — (U+002D, U+2010, U+2011, U+2013, U+2014).
+const SPACER_MARKS = new RegExp(`[.,\\${[0x2d, 0x2010, 0x2011, 0x2013, 0x2014].map((c) => String.fromCharCode(c)).join('')}]`, 'g');
 
-export function normalizeName(name) {
+function folded(name) {
   return (name || '')
     .normalize('NFD')
-    .replace(COMBINING_MARKS, '') // strip accent marks left by NFD
+    .replace(COMBINING_MARKS, '')
     .toLowerCase()
-    .replace(/[.,'’‘-]/g, '')
-    .replace(/\s+/g, ' ')
-    .trim();
+    .replace(APOSTROPHE_MARKS, '');
 }
 
-// Decision 4's normalised "contains" (§3.142 Decision 2): `name` holds what
-// ze typed, once both are normalised, so accents, case and the dropped marks
-// never keep a real match out. Empty typing matches every name. One
-// definition for every list that narrows by a name as ze types: "Paid by",
-// the payers dialog and the Clients search (system_3 #12285).
+// The words form (#12360 ruling 1): "Anna-Lena Schmidt" gives
+// "anna lena schmidt", "O'Neil" gives "oneil", "A.B. Co" gives "a b co".
+export function wordsForm(name) {
+  return folded(name).replace(SPACER_MARKS, ' ').replace(/\s+/g, ' ').trim();
+}
+
+// The letters form: the words form with its spaces taken out.
+export function lettersForm(name) {
+  return wordsForm(name).replace(/ /g, '');
+}
+
+// Every mark taken out and the spaces kept: the form the client compared
+// before #12360. The word cases are tried on it too, so that a pair that was
+// close stays close.
+function fusedForm(name) {
+  return folded(name).replace(SPACER_MARKS, '').replace(/\s+/g, ' ').trim();
+}
+
+// Kept for its callers: a name's words form.
+export const normalizeName = wordsForm;
+
+// Decision 2's "contains", on the letters form (#12360 ruling 7): "anna l"
+// lists "Anna-Lena Schmidt". A text whose letters form is empty, as an empty
+// field, lists every name. One definition for every list that narrows by a
+// name as ze types: "Paid by", the payers dialog and the Clients search
+// (system_3 #12285).
 export function nameContains(name, typed) {
-  const q = normalizeName(typed);
-  return !q || normalizeName(name).includes(q);
+  const q = lettersForm(typed);
+  return !q || lettersForm(name).includes(q);
 }
 
-function wordsOf(normalized) {
-  return normalized.split(' ').filter(Boolean);
+function wordsOf(form) {
+  return form.split(' ').filter(Boolean);
 }
 
 // (a) the same words in another order ("Esempio Mara").
@@ -43,7 +73,7 @@ function sameWordsAnyOrder(aWords, bWords) {
 // (b) each word of the shorter name is the start of the word in the same
 // place in the longer one, and at least one word of two-or-more letters
 // matches whole ("Mara E." and "M. Esempio" are both close to "Mara
-// Esempio"). "Shorter" is by normalised length, as the examples are.
+// Esempio"). "Shorter" is by the number of characters in the form.
 function closeByPrefix(aWords, bWords, aLen, bLen) {
   const [shortWords, longWords] = aLen <= bLen ? [aWords, bWords] : [bWords, aWords];
   if (shortWords.length === 0 || shortWords.length > longWords.length) return false;
@@ -95,44 +125,62 @@ export function editDistance(a, b) {
   return dp[m][n];
 }
 
-// The same: the normalised names are equal. Nothing is asked.
+// The same: the words forms are equal and not empty. Nothing is asked.
 export function namesAreSame(a, b) {
-  const na = normalizeName(a);
-  return !!na && na === normalizeName(b);
+  const wa = wordsForm(a);
+  return !!wa && wa === wordsForm(b);
 }
 
-// Close, by Decision 4 (a)-(d). Never true when the names are the same
-// (namesAreSame is the caller's first check) or either is empty. A shared
-// first name alone is not a match ("Mara Rossi" / "Mara Esempio"): rule (b)
-// needs every word to align, not just one.
+// Which case of #12360 ruling 3 makes two names close, or '' when none does
+// (and when they are the same, or either is empty):
+//   'e' the letters forms are equal: they differ only in their spaces and
+//       marks ("O Neil" and "O'Neil");
+//   'a', 'b', 'd' the word cases, tried on the words forms and then on the
+//       forms with every mark taken out;
+//   'c' both letters forms are 6 characters or more, at most 2 edits apart.
+export function closeCase(a, b) {
+  const wa = wordsForm(a);
+  const wb = wordsForm(b);
+  if (!wa || !wb || wa === wb) return '';
+  const la = wa.replace(/ /g, '');
+  const lb = wb.replace(/ /g, '');
+  if (la && la === lb) return 'e';
+  for (const [x, y] of [[wa, wb], [fusedForm(a), fusedForm(b)]]) {
+    const aw = wordsOf(x);
+    const bw = wordsOf(y);
+    if (sameWordsAnyOrder(aw, bw)) return 'a';
+    if (closeByPrefix(aw, bw, x.length, y.length)) return 'b';
+    if (closeByMiddleWords(aw, bw)) return 'd';
+  }
+  if (la.length >= 6 && lb.length >= 6 && editDistance(la, lb) <= 2) return 'c';
+  return '';
+}
+
+// Close, by Decision 4 as #12360 rules it. A shared first name alone is not
+// a match ("Mara Rossi" / "Mara Esempio").
 export function namesAreClose(a, b) {
-  const na = normalizeName(a);
-  const nb = normalizeName(b);
-  if (!na || !nb || na === nb) return false;
-  const aw = wordsOf(na);
-  const bw = wordsOf(nb);
-  if (sameWordsAnyOrder(aw, bw)) return true;
-  if (closeByPrefix(aw, bw, na.length, nb.length)) return true;
-  if (closeByMiddleWords(aw, bw)) return true;
-  const letters = (s) => s.replace(/ /g, '').length;
-  return letters(na) >= 6 && letters(nb) >= 6 && editDistance(na, nb) <= 2;
+  return closeCase(a, b) !== '';
 }
 
-// Ranks a close match "closest first": a word-order or prefix match (a/b)
-// outranks an edit-distance-only match (c), and within either tier the
-// smaller edit distance sorts first.
+// Closest first (§3.142 Decision 3, #12360 ruling 3): (e), then (a), (b) and
+// (d), then (c); within one, fewer edits between the letters forms first;
+// then the book's order.
 function closenessRank(typed, name) {
-  const na = normalizeName(typed);
-  const nb = normalizeName(name);
-  const aw = wordsOf(na);
-  const bw = wordsOf(nb);
-  const tier = sameWordsAnyOrder(aw, bw) || closeByPrefix(aw, bw, na.length, nb.length) || closeByMiddleWords(aw, bw) ? 0 : 1;
-  return [tier, editDistance(na, nb)];
+  const c = closeCase(typed, name);
+  const tier = c === 'e' ? 0 : c === 'c' ? 2 : 1;
+  return [tier, editDistance(lettersForm(typed), lettersForm(name))];
+}
+
+// A name as it is spelled, for "letter for letter" (#12360 ruling 5, step
+// 1): NFC, the ends trimmed, runs of white space as one space. Capitals count.
+export function spelledName(name) {
+  return (name || '').normalize('NFC').trim().replace(/\s+/g, ' ');
 }
 
 // What Save will do with a typed payer name, against the client book
-// (§3.142 Decision 3): empty, the same as a client (nothing to ask), close to
-// one or more (at most 3, closest first), or new. `clients` is the book as
+// (§3.142 Decision 3): empty, the same as a client (nothing to ask), the
+// same as clients spelled in more than one way (asked which), close to one
+// or more (at most 3, closest first), or new. `clients` is the book as
 // loaded ([{ id, name }, ...]).
 // The server's limit on a payer's or a new client's name (aspirant-server
 // maxManualSenderRunes). The fields no longer cut a paste at it (system_3
@@ -142,19 +190,38 @@ function closenessRank(typed, name) {
 // distance against the book on each keystroke. Save's refusal says why.
 export const PAYER_NAME_MAX = 200;
 
+// Ruling 5's three steps for the clients that are the same as `name`, or
+// null when none is. Step 1: a client spelled letter for letter as the text
+// wins. Step 2: if none is, and they are spelled in more than one way, the
+// owner is asked: state 'several', one candidate per spelling, at most 3, in
+// the book's order. Step 3: if they are all spelled alike, the first in the
+// book's order.
+function sameClients(name, clients) {
+  const same = clients.filter((c) => namesAreSame(c.name, name));
+  if (!same.length) return null;
+  const exact = same.find((c) => spelledName(c.name) === name);
+  if (exact) return { state: 'same', client: exact };
+  const bySpelling = [];
+  for (const c of same) {
+    if (!bySpelling.some((x) => spelledName(x.name) === spelledName(c.name))) bySpelling.push(c);
+  }
+  if (bySpelling.length === 1) return { state: 'same', client: bySpelling[0] };
+  return { state: 'several', candidates: bySpelling.slice(0, 3) };
+}
+
 export function matchPayer(typed, clients) {
-  const name = (typed || '').trim();
+  const name = spelledName(typed);
   if (!name) return { state: 'empty' };
   if ([...name].length > PAYER_NAME_MAX) return { state: 'new' };
-  const same = clients.find((c) => namesAreSame(c.name, name));
-  if (same) return { state: 'same', client: same };
+  // The typed text, then the text Save would send for a new client: the
+  // tidied name (#12360 ruling 5), before "close" is tried.
+  const hit = sameClients(name, clients) || sameClients(spelledName(tidyName(name)), clients);
+  if (hit) return hit;
   const close = clients
     .filter((c) => namesAreClose(c.name, name))
-    .sort((a, b) => {
-      const [ta, da] = closenessRank(name, a.name);
-      const [tb, db] = closenessRank(name, b.name);
-      return ta - tb || da - db;
-    })
+    .map((c, i) => [c, closenessRank(name, c.name), i])
+    .sort((x, y) => x[1][0] - y[1][0] || x[1][1] - y[1][1] || x[2] - y[2])
+    .map((x) => x[0])
     .slice(0, 3);
   if (close.length) return { state: 'close', candidates: close };
   return { state: 'new' };

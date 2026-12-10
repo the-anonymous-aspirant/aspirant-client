@@ -103,6 +103,7 @@
             :name="form.sender_name"
             test-prefix="manual-payer"
             :as-new="resolvedAsNew"
+            :refused="refusedClient"
             @use="useClient"
             @add-new="resolveAsNew"
           />
@@ -112,7 +113,7 @@
              #11507, Design ack c71154). Shown only while Save will add a
              client; both are optional. No maxlength: the server's refusal is
              the limit and the typed text stays in the field (D13). -->
-        <template v-if="addsNewClient">
+        <template v-if="addsNewClient || keepsUnsentClientDetails">
           <AspTextarea
             ref="new_client_address"
             v-model="newClient.address"
@@ -129,6 +130,11 @@
             :error="fieldErrors.new_client_email"
             data-test="manual-new-client-email"
           />
+          <!-- system_3 #12360 ruling 8: what ze typed for a client that
+               turned out to be in the book stays on screen, and is not sent. -->
+          <p v-if="keepsUnsentClientDetails" class="manual-form__hint" data-test="manual-new-client-not-saved">
+            Not saved: {{ (refusedClient || heldClient).name }} is already in your client book. Add these on Clients.
+          </p>
         </template>
       </template>
 
@@ -338,6 +344,14 @@
         resolvedAsNew: false,
         // The address and email typed for a client this save will add.
         newClient: { address: '', email: '' },
+        // system_3 #12360 ruling 8. The client a Save was refused for
+        // (409 client_exists), offered at "Paid by" until the name changes;
+        // after "Use", the client held as the match while the field's text
+        // is still its name; and every client such an answer carried, matched
+        // against with the book until the dialog closes.
+        refusedClient: null,
+        heldClient: null,
+        carriedClients: [],
         history: [],
         historyLoaded: false,
         historyError: '',
@@ -441,12 +455,27 @@
       // Decision 2), not a plain substring match: accents, case and the
       // dropped punctuation marks never keep a real match out of the list.
       payerOptions() {
-        const names = this.clients.map((c) => c.name);
+        const names = this.book.map((c) => c.name);
         return names.filter((n) => nameContains(n, this.form.sender_name));
       },
-      // §3.142 Decision 4, against the client book as loaded.
+      // The client book as loaded, and after it any client a refused Save
+      // carried (system_3 #12360 ruling 8).
+      book() {
+        const extra = this.carriedClients.filter((c) => !this.clients.some((x) => x.id === c.id));
+        return extra.length ? [...this.clients, ...extra] : this.clients;
+      },
+      // §3.142 Decision 4, against the client book. A client held after a
+      // refused Save is the match while the field still reads its name,
+      // whatever the rule says of the pair (#12360 ruling 8).
       payerMatch() {
-        return matchPayer(this.form.sender_name, this.clients);
+        if (this.heldClient && this.form.sender_name === this.heldClient.name) return { state: 'same', client: this.heldClient };
+        return matchPayer(this.form.sender_name, this.book);
+      },
+      // The address or email typed for a new client, kept on screen and not
+      // sent while the refusal or the held client stands (ruling 8).
+      keepsUnsentClientDetails() {
+        if (!this.refusedClient && !this.heldClient) return false;
+        return !!(this.newClient.address.trim() || this.newClient.email.trim());
       },
       // True while Save will add "Paid by" to the client book: a new name,
       // or a close one ze chose to add as new. In edit mode only when the
@@ -471,8 +500,11 @@
       'form.amount'() {
         this.fieldErrors.amount = '';
       },
-      'form.sender_name'() {
+      'form.sender_name'(name) {
         this.fieldErrors.sender_name = '';
+        // Typing takes the refusal and the held client away (#12360 ruling 8).
+        this.refusedClient = null;
+        if (this.heldClient && name !== this.heldClient.name) this.heldClient = null;
       },
       'form.reference'() {
         this.fieldErrors.reference = '';
@@ -515,6 +547,9 @@
         this.fieldErrors = noFieldErrors();
         this.resolvedAsNew = false;
         this.newClient = { address: '', email: '' };
+        this.refusedClient = null;
+        this.heldClient = null;
+        this.carriedClients = [];
         this.confirmingRemove = false;
         this.history = [];
         this.historyLoaded = false;
@@ -592,6 +627,14 @@
         this.resolvedAsNew = false;
       },
       useClient(client) {
+        // "Use" on a refused Save's client holds it as the match while the
+        // field reads its name (#12360 ruling 8). Set here, not left to the
+        // name's watcher: the field may already read that name.
+        if (this.refusedClient && this.refusedClient.id === client.id) {
+          this.heldClient = client;
+          this.refusedClient = null;
+          this.fieldErrors.sender_name = '';
+        }
         this.form.sender_name = client.name;
         this.resolvedAsNew = false;
       },
@@ -618,7 +661,14 @@
         const amount = readAmount(this.form.amount, 'money');
         if (!String(this.form.amount).trim() || amount.value === 0) return { field: 'amount', text: 'Enter an amount above zero, for example 350,00.' };
         if (amount.refusal) return { field: 'amount', text: amount.refusal };
-        if (this.payerMatch.state === 'close' && !this.resolvedAsNew && (!this.editing || this.form.sender_name.trim() !== this.payment.sender_name)) {
+        // A Save refused because the client exists stays refused until ze
+        // presses "Use" or changes the name (system_3 #12360 ruling 8).
+        if (this.refusedClient) return { field: 'sender_name', choice: true, text: this.clientExistsLine(this.refusedClient) };
+        const nameChanged = !this.editing || this.form.sender_name.trim() !== this.payment.sender_name;
+        // Ruling 5, step 2: Save saves nothing while the choice is open. In
+        // Edit, a name ze did not change never refuses Save.
+        if (this.payerMatch.state === 'several' && nameChanged) return { field: 'sender_name', choice: true, text: 'Choose which client in your book this is.' };
+        if (this.payerMatch.state === 'close' && !this.resolvedAsNew && nameChanged) {
           const typed = this.form.sender_name.trim();
           return { field: 'sender_name', choice: true, text: `Choose a client from your book, or add “${typed}” as a new client.` };
         }
@@ -628,8 +678,22 @@
       // focus back on the button pressed (system_3 #12298 rulings 1-3).
       // The server's refusal, in this dialog's words and at its field.
       refuseAnswer(err, button = 'saveButton') {
-        const r = refusalOf(errorOf(err), { form: 'payment' });
+        const answer = errorOf(err);
+        // A Save refused because the client exists offers that client at
+        // "Paid by" (system_3 #12360 ruling 8). The dialog stays open, every
+        // field as typed, and the client joins the book it matches against.
+        if (answer.code === 'client_exists' && answer.client) {
+          this.carriedClients = [...this.carriedClients.filter((c) => c.id !== answer.client.id), answer.client];
+          this.refuse({ field: 'sender_name', choice: true, text: this.clientExistsLine(answer.client) }, button);
+          this.refusedClient = answer.client;
+          return;
+        }
+        const r = refusalOf(answer, { form: 'payment' });
         this.refuse({ field: ownEntry(SERVER_FIELDS, r.field) || '', text: r.text }, button);
+      },
+      // The words "Add client" uses for the same fact (#12264).
+      clientExistsLine(client) {
+        return `${client.name} is already in your client book.`;
       },
       refuse(refusal, button = 'saveButton') {
         if (refusal.field) {
@@ -659,6 +723,13 @@
         if (now.method !== was.method) patch.method = now.method;
         if (now.reference.trim() !== was.reference) patch.reference = now.reference.trim();
         const name = now.sender_name.trim();
+        // The client held after a refused Save is sent, also when the name
+        // is now the stored one again (system_3 #12360 ruling 8).
+        if (this.heldClient && this.payerMatch.state === 'same' && this.payerMatch.client === this.heldClient) {
+          if (name !== was.sender_name) patch.sender_name = name;
+          patch.client_id = this.heldClient.id;
+          return patch;
+        }
         if (name !== was.sender_name) {
           patch.sender_name = name;
           // §3.142 Decisions 2-4, as on create: the same client links it; a
