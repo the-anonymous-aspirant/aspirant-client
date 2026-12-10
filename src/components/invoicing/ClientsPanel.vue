@@ -26,14 +26,18 @@
          ack c71154): two clients that may be one person, or a client that may
          be a card payment. Plain text, not role="status": it is there on
          load, not news. It points only. Nothing is merged, renamed or
-         deleted: ze opens a row and acts by hand. -->
-    <p v-if="reviewLine.length" class="review-line" data-test="clients-review">
+         deleted: ze opens a row and acts by hand.
+         While flags are hidden on this device, the line also offers to show
+         them again (system_3 #12325 ruling 1); with none showing, that action
+         stands alone where the line would be. -->
+    <p v-if="reviewLine.length || hiddenFlags" ref="reviewLine" class="review-line" data-test="clients-review">
       <!-- A space between the sentences and before the action is written
            out: the template compiler drops whitespace between elements. -->
       <template v-for="sentence in reviewLine" :key="sentence"><span data-test="clients-review-sentence">{{ sentence }}</span>{{ ' ' }}</template>
-      <AspButton variant="ghost" size="sm" class="review-line__action" data-test="clients-review-show" @click="reviewOnly = !reviewOnly">
+      <AspButton v-if="reviewLine.length" variant="ghost" size="sm" class="review-line__action" data-test="clients-review-show" @click="reviewOnly = !reviewOnly">
         {{ reviewOnly ? 'Show all clients' : 'Show them' }}
       </AspButton>
+      <template v-if="hiddenFlags">{{ reviewLine.length ? ' ' : '' }}<AspButton variant="ghost" size="sm" class="review-line__action" data-test="clients-review-unhide" @click="showHiddenFlags">{{ hiddenFlagsAction(hiddenFlags) }}</AspButton></template>
     </p>
 
     <!-- The toolbar (§3.159 Decision 1, place 3): "Search clients" is its
@@ -354,6 +358,19 @@
           hint="Never printed on an invoice or included in an export."
           data-test="client-notes-input"
         />
+
+        <!-- The History fold of the payment and expense dialogs (§3.143
+             Decision 5), last in the body and closed (system_3 #12325 ruling
+             2). Newest first. Only a change of name is shown as values; any
+             other field is named only (security, c87799). -->
+        <details v-if="editing" class="history" data-test="client-history">
+          <summary class="fold-summary" data-test="client-history-summary">History</summary>
+          <p v-if="historyError" class="client-form__hint" data-test="client-history-error">{{ historyError }}</p>
+          <ul v-else-if="history.length" class="history__list">
+            <li v-for="line in history" :key="line.id" data-test="client-history-line">{{ line.text }}</li>
+          </ul>
+          <p v-else class="client-form__hint">{{ historyLoaded ? 'No changes recorded yet.' : 'Loading…' }}</p>
+        </details>
       </form>
       <template #footer>
         <UnsentAsk v-if="unsentAsking" @keep="keepEditing" @discard="discardUnsent" />
@@ -410,11 +427,12 @@
   import PayersDialog from './PayersDialog.vue';
   import { groupByLetter, letterKey } from './listGroups.js';
   import { nameContains } from './payerMatch.js';
-  import { loadDismissed, pairKey, reviewOf, reviewSentences, saveDismissed } from './clientReview.js';
+  import { NOTHING_DISMISSED, hiddenFlagCount, hiddenFlagsAction, loadDismissed, pairKey, reviewOf, reviewSentences, saveDismissed } from './clientReview.js';
   import { focusAfterRefusal, focusIfDropped } from './refusalFocus.js';
   import { refusalOf } from './refusals.js';
-  import { clientsCsvUrl, createClient, deleteClient, downloadBlob, errorOf, formatBerlinDay, formatDay, formatMoney, groupIban, listInvoices, listPayerCandidates, mailtoHref, payersSavedLine, safeSocialUrl, socialHandle, updateClient, writtenDay } from './api.js';
+  import { clientsCsvUrl, createClient, deleteClient, downloadBlob, errorOf, formatBerlinDay, formatDay, formatMoney, groupIban, listInvoices, listPayerCandidates, mailtoHref, payersSavedLine, safeSocialUrl, socialHandle, updateClient, writtenDay, listAuditEvents } from './api.js';
   import { latestRead } from './latestRead.js';
+  import { clientHistoryLines } from './auditHistory.js';
 
   // The longest book shown flat (§3.145 Decision 3, amended 2026-11-14).
   const FLAT_MAX = 10;
@@ -464,6 +482,10 @@
         narrow: false,
         editorOpen: false,
         editing: null,
+        // The open client's History (system_3 #12325 ruling 2).
+        history: [],
+        historyLoaded: false,
+        historyError: '',
         form: blank(),
         saving: false,
         error: '',
@@ -595,6 +617,10 @@
       reviewLine() {
         return reviewSentences(this.review);
       },
+      // Flags hidden on this device that would show now (system_3 #12325).
+      hiddenFlags() {
+        return hiddenFlagCount(this.clients, this.dismissed);
+      },
       // Ten rows fit within about one phone screen below the tab's controls,
       // so a fold saves scrolling only above that (§3.145 Decision 3).
       flat() {
@@ -645,10 +671,12 @@
       // offer and the open client's figures.
       this.payersRead = latestRead();
       this.statsRead = latestRead();
+      this.historyRead = latestRead();
     },
     beforeUnmount() {
       this.payersRead.cancel();
       this.statsRead.cancel();
+      this.historyRead.cancel();
       if (this.narrowQuery) this.narrowQuery.removeEventListener('change', this.onNarrowChange);
       this.deleteArm.disarm();
       this.askWait.disarm();
@@ -741,6 +769,20 @@
       clearCard(row) {
         this.dismissed = { ...this.dismissed, cards: [...this.dismissed.cards, row.id] };
         saveDismissed(this.dismissed);
+      },
+      hiddenFlagsAction,
+      // Shows every flag hidden on this device again (system_3 #12325 ruling
+      // 1), each with its own "Hide on this device". The stored list is
+      // emptied, keys that no longer match a flag too. The pressed action
+      // goes; focus moves to the line's "Show them", which the flags bring.
+      // If the browser will not save, they are back for this visit only.
+      showHiddenFlags() {
+        this.dismissed = { pairs: [...NOTHING_DISMISSED.pairs], cards: [...NOTHING_DISMISSED.cards] };
+        saveDismissed(this.dismissed);
+        this.$nextTick(() => {
+          const show = this.$refs.reviewLine && this.$refs.reviewLine.querySelector('[data-test="clients-review-show"]');
+          if (show) show.focus();
+        });
       },
       // A letter's count names its noun (§3.145 Decision 3, amended): "G · 1
       // client". The app's UI is English, so the noun is too.
@@ -859,6 +901,7 @@
       startAdd() {
         this.payersSummary = null;
         this.statsRead.cancel();
+        this.historyRead.cancel();
         this.editing = null;
         this.form = blank();
         this.error = '';
@@ -923,6 +966,25 @@
         // An edit's baseline is the row as copied (system_3 #11669).
         this.takeUnsentBaseline();
         this.loadStats(row.id);
+        this.loadHistory(row.id);
+      },
+      // Only the newest read's answer or failure is used, as in the payment
+      // dialog's History (system_3 #13701).
+      async loadHistory(clientId) {
+        const current = this.historyRead.start();
+        this.history = [];
+        this.historyLoaded = false;
+        this.historyError = '';
+        try {
+          const events = await listAuditEvents('client', clientId);
+          if (!current()) return;
+          this.history = clientHistoryLines(events);
+        } catch (err) {
+          if (!current()) return;
+          this.historyError = `The history could not be loaded: ${errorOf(err).message}`;
+        } finally {
+          if (current()) this.historyLoaded = true;
+        }
       },
       // Esc, the scrim, the corner ✕, Cancel and Back: each asks first when
       // something is unsent (§3.166).
@@ -937,6 +999,7 @@
         this.confirmingDelete = false;
         this.editorOpen = false;
         this.statsRead.cancel();
+        this.historyRead.cancel();
         // "Open" on the namesake: the editor shows that client instead.
         if (next) this.startEdit(next);
       },
@@ -1386,6 +1449,13 @@
     margin: 0;
     font-size: var(--text-sm);
     color: var(--text-muted);
+  }
+
+  /* The History fold's lines, as in the payment dialog (#12325 ruling 2). */
+  .history__list {
+    margin: 0;
+    padding-left: var(--space-lg);
+    font-size: var(--text-sm);
   }
 
   /* The review line sits where the payers line does, in the tab's status
