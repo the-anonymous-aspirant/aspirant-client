@@ -9,6 +9,28 @@
       Add as a second {{ name.trim() }}
     </AspButton>
   </div>
+  <!-- system_3 #12360 ruling 8: a Save refused because the client exists
+       offers that client, and only it. The refusal itself is the line, said
+       by the surface at its field; nothing else is drawn here. -->
+  <div v-else-if="refused" class="payer-choices" :data-test="`${testPrefix}-choices`">
+    <AspButton variant="ghost" size="sm" :data-test="`${testPrefix}-use-${refused.id}`" @click="$emit('use', refused)">
+      Use {{ refused.name }}
+    </AspButton>
+  </div>
+  <!-- Ruling 5, step 2: one button per spelling, and no "Add … as a new
+       client": the name is one of these clients. -->
+  <div v-else-if="choosingOne" class="payer-choices" :data-test="`${testPrefix}-choices`">
+    <AspButton
+      v-for="c in match.candidates"
+      :key="c.id"
+      variant="ghost"
+      size="sm"
+      :data-test="`${testPrefix}-use-${c.id}`"
+      @click="$emit('use', c)"
+    >
+      Use {{ c.name }}
+    </AspButton>
+  </div>
   <div v-else-if="choosing" class="payer-choices" :data-test="`${testPrefix}-choices`">
     <AspButton
       v-for="c in match.candidates"
@@ -21,6 +43,16 @@
       Use {{ c.name }}
     </AspButton>
     <AspButton variant="ghost" size="sm" :data-test="`${testPrefix}-add-new`" @click="$emit('add-new')">
+      Add “{{ name.trim() }}” as a new client
+    </AspButton>
+  </div>
+  <!-- Ruling 6: in "Add payers", a new name whose letters are a ticked new
+       row's above it, asked after the book's question. -->
+  <div v-else-if="askingRow" class="payer-choices" :data-test="`${testPrefix}-choices`">
+    <AspButton variant="ghost" size="sm" :data-test="`${testPrefix}-use-row`" @click="$emit('use-row')">
+      Use {{ rowAbove }}
+    </AspButton>
+    <AspButton variant="ghost" size="sm" :data-test="`${testPrefix}-add-new-row`" @click="$emit('add-new-row')">
       Add “{{ name.trim() }}” as a new client
     </AspButton>
   </div>
@@ -49,20 +81,41 @@
       repeat: { type: String, default: '' },
       // A joined row whose PayPal email differs from the one the client keeps.
       keepsFirstEmail: { type: Boolean, default: false },
+      // The client a refused Save named ({ id, name }), offered alone
+      // (system_3 #12360 ruling 8); null otherwise.
+      refused: { type: Object, default: null },
+      // In "Add payers": the name of the first ticked new row above whose
+      // letters are this name's (ruling 6), or ''. Asked once the book's own
+      // question is answered; `rowAsNew` is its "Add … as a new client".
+      rowAbove: { type: String, default: '' },
+      rowAsNew: { type: Boolean, default: false },
     },
-    emits: ['use', 'add-new', 'add-second'],
+    emits: ['use', 'add-new', 'add-second', 'use-row', 'add-new-row'],
     computed: {
       choosing() {
         return this.match.state === 'close' && !this.asNew && !this.repeat;
       },
+      choosingOne() {
+        return this.match.state === 'several' && !this.repeat;
+      },
+      // The row's question: the book's comes first (ruling 6).
+      askingRow() {
+        const settled = this.match.state === 'new' || (this.match.state === 'close' && this.asNew);
+        return !!this.rowAbove && !this.rowAsNew && !this.repeat && settled;
+      },
       line() {
+        if (this.refused) return '';
+        if (this.askingRow) return 'Close to a row above:';
         if (this.repeat === 'joined') {
           const line = 'Same name as a payer above: one client is added for all of them.';
           return this.keepsFirstEmail ? `${line} The client keeps the first payer's PayPal email.` : line;
         }
         if (this.repeat === 'second') return `Save adds a second “${this.name.trim()}”.`;
         if (this.match.state === 'close' && this.asNew) return `Save adds “${this.name.trim()}” as a new client.`;
+        if (this.match.state === 'new' && this.rowAbove && this.rowAsNew) return `Save adds “${this.name.trim()}” as a new client.`;
         switch (this.match.state) {
+          case 'several':
+            return 'This name fits more than one client in your book:';
           case 'same':
             return 'In your client book.';
           case 'new':

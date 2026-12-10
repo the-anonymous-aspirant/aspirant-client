@@ -35,14 +35,16 @@
                 placeholder="Choose or type a name"
                 :options="optionsFor(stateOf(row).name)"
                 data-test="payers-row-name"
-                @update:model-value="setState(row, { name: $event, resolvedAsNew: false, second: false })"
+                @update:model-value="setState(row, { name: $event, resolvedAsNew: false, second: false, rowAsNew: false })"
               >
                 <!-- A refusal of this row's name is said here, at its field
                      (system_3 #13288 ruling 2), and the book line is not drawn
                      beside it (ruling 1). Both return at the next edit. -->
                 <p v-if="rowErrors[row.key]" class="payer-row__error refusal" role="alert" data-test="payers-row-error">{{ rowErrors[row.key] }}</p>
+                <!-- A refusal because the client exists keeps its one button,
+                     "Use" that client (system_3 #12360 ruling 8). -->
                 <PayerBookLine
-                  v-else
+                  v-if="!rowErrors[row.key] || rowOffers[row.key]"
                   :match="matchOf(row)"
                   :name="stateOf(row).name"
                   new-line="Not in your client book yet: it will be added."
@@ -50,9 +52,14 @@
                   :as-new="stateOf(row).resolvedAsNew"
                   :repeat="plan.repeat[row.key] || ''"
                   :keeps-first-email="!!plan.keepsFirstEmail[row.key]"
-                  @use="(c) => setState(row, { name: c.name, resolvedAsNew: false, second: false })"
+                  :refused="rowOffers[row.key] || null"
+                  :row-above="rowAboveOf(row)"
+                  :row-as-new="stateOf(row).rowAsNew"
+                  @use="(c) => useClient(row, c)"
                   @add-new="setState(row, { resolvedAsNew: true })"
                   @add-second="setState(row, { second: true })"
+                  @use-row="setState(row, { name: rowAboveOf(row), resolvedAsNew: false, second: false, rowAsNew: false })"
+                  @add-new-row="setState(row, { rowAsNew: true })"
                 />
               </SuggestField>
               <p v-if="paypalEmailNote(row)" class="payer-row__muted" data-test="payers-row-paypal">{{ paypalEmailNote(row) }}</p>
@@ -90,7 +97,7 @@
   import { unsentGuard } from './unsentGuard.js';
   import PayerBookLine from './PayerBookLine.vue';
   import SuggestField from './SuggestField.vue';
-  import { looksLikeCardPaymentOrService, matchPayer, nameContains, normalizeName } from './payerMatch.js';
+  import { closeCase, looksLikeCardPaymentOrService, matchPayer, nameContains, normalizeName } from './payerMatch.js';
   import { addPayers, errorOf, formatMoney, writtenDay } from './api.js';
   import { focusAfterRefusal } from './refusalFocus.js';
   import { refusalOf } from './refusals.js';
@@ -118,7 +125,10 @@
     emits: ['update:open', 'saved'],
     data() {
       // rowErrors: row key -> the refusal of that row's name (system_3 #13288).
-      return { rowState: {}, rowErrors: {}, saving: false, error: '' };
+      // rowOffers: row key -> the client a 409 client_exists carried for that
+      // row, offered there; carriedClients: each such client, matched against
+      // with the book until the dialog closes (#12360 ruling 8).
+      return { rowState: {}, rowErrors: {}, rowOffers: {}, carriedClients: [], saving: false, error: '' };
     },
     computed: {
       // While Save runs, no exit closes and none asks.
@@ -128,14 +138,23 @@
       tickedRows() {
         return this.candidates.filter((row) => this.stateOf(row).checked);
       },
+      // The client book, and after it any client a refused Save carried.
+      book() {
+        const extra = this.carriedClients.filter((c) => !this.clients.some((x) => x.id === c.id));
+        return extra.length ? [...this.clients, ...extra] : this.clients;
+      },
       // The first ticked row Save cannot act on yet, in list order.
       blockedCaption() {
         if (!this.tickedRows.length) return 'Select at least one payer';
         for (const row of this.tickedRows) {
           const s = this.stateOf(row);
           const m = this.matchOf(row);
+          const name = s.name.trim();
+          if (this.rowOffers[row.key]) return `Choose Use for ${name}, or change the name.`;
           if (m.state === 'empty') return `Enter a client name for ${row.payer}`;
-          if (m.state === 'close' && !s.resolvedAsNew && !this.plan.repeat[row.key]) return `Choose Use or Add for ${s.name.trim()}`;
+          if (m.state === 'several' && !this.plan.repeat[row.key]) return `Choose a client for ${name}`;
+          if (m.state === 'close' && !s.resolvedAsNew && !this.plan.repeat[row.key]) return `Choose Use or Add for ${name}`;
+          if (this.rowAboveOf(row) && !s.rowAsNew) return `Choose Use or Add for ${name}`;
         }
         return '';
       },
@@ -217,13 +236,15 @@
           // prefilled with that client's name, so the line reads "In your
           // client book."; any other with the server's tidied name (Decision 6).
           const name = row.same_client ? row.same_client.name : row.tidied_name || row.payer;
-          defaults[row.key] = { checked: false, name, resolvedAsNew: false, second: false };
+          defaults[row.key] = { checked: false, name, resolvedAsNew: false, second: false, rowAsNew: false, held: null };
           rowState[row.key] = keepTyped && this.rowState[row.key] ? this.rowState[row.key] : defaults[row.key];
         }
         this.rowState = rowState;
         if (!keepTyped) {
           this.error = '';
           this.rowErrors = {};
+          this.rowOffers = {};
+          this.carriedClients = [];
         }
         // The baseline is every row at its defaults, prefilled names
         // included, so a row kept as typed still counts as unsent.
@@ -233,7 +254,7 @@
         return Object.fromEntries(
           this.candidates.map((row) => {
             const s = state[row.key] || {};
-            return [row.key, [!!s.checked, String(s.name || '').trim(), !!s.resolvedAsNew, !!s.second]];
+            return [row.key, [!!s.checked, String(s.name || '').trim(), !!s.resolvedAsNew, !!s.second, !!s.rowAsNew]];
           }),
         );
       },
@@ -250,25 +271,59 @@
         return this.payersValue(this.rowState);
       },
       stateOf(row) {
-        return this.rowState[row.key] || { checked: false, name: '', resolvedAsNew: false, second: false };
+        return this.rowState[row.key] || { checked: false, name: '', resolvedAsNew: false, second: false, rowAsNew: false, held: null };
       },
       setState(row, change) {
-        this.rowState = { ...this.rowState, [row.key]: { ...this.stateOf(row), ...change } };
+        const was = this.stateOf(row);
+        const next = { ...was, ...change };
+        // A client held after "Use" on a refused Save is the row's match
+        // until its name changes (#12360 ruling 8).
+        if (next.held && next.name !== next.held.name) next.held = null;
+        this.rowState = { ...this.rowState, [row.key]: next };
         // A row's refusal ends at an edit of its name, or when it is unticked
         // (system_3 #12298 ruling 4).
-        if (this.rowErrors[row.key] && ('name' in change || change.checked === false)) {
+        if ((this.rowErrors[row.key] || this.rowOffers[row.key]) && ('name' in change || change.checked === false)) {
           const { [row.key]: _gone, ...rest } = this.rowErrors;
           this.rowErrors = rest;
+          const { [row.key]: _offer, ...offers } = this.rowOffers;
+          this.rowOffers = offers;
         }
+      },
+      // "Use" on a row's line. On a refused row's client it also holds that
+      // client as the match (ruling 8).
+      useClient(row, client) {
+        const offer = this.rowOffers[row.key];
+        const held = offer && offer.id === client.id ? client : null;
+        this.setState(row, { name: client.name, resolvedAsNew: false, second: false, rowAsNew: false, held });
+      },
+      // Ruling 6: the name of the first ticked row above this one whose Save
+      // adds a new client and whose letters are this row's, spelled
+      // differently (case (e)); '' when there is none, or when this row adds
+      // no new client of its own.
+      rowAboveOf(row) {
+        const m = this.matchOf(row);
+        const s = this.stateOf(row);
+        if (!s.checked || this.plan.repeat[row.key]) return '';
+        if (!(m.state === 'new' || (m.state === 'close' && s.resolvedAsNew))) return '';
+        for (const above of this.tickedRows) {
+          if (above.key === row.key) return '';
+          const a = this.stateOf(above);
+          const am = this.matchOf(above);
+          const addsNew = am.state === 'new' || (am.state === 'close' && a.resolvedAsNew);
+          if (addsNew && closeCase(a.name, s.name) === 'e') return a.name.trim();
+        }
+        return '';
       },
       notAClient(row) {
         return looksLikeCardPaymentOrService(row.payer);
       },
       matchOf(row) {
-        return matchPayer(this.stateOf(row).name, this.clients);
+        const s = this.stateOf(row);
+        if (s.held && s.name === s.held.name) return { state: 'same', client: s.held };
+        return matchPayer(s.name, this.book);
       },
       optionsFor(typed) {
-        const names = this.clients.map((c) => c.name);
+        const names = this.book.map((c) => c.name);
         return names.filter((n) => nameContains(n, typed));
       },
       totalLine(row) {
@@ -321,6 +376,7 @@
         this.saving = true;
         this.error = '';
         this.rowErrors = {};
+        this.rowOffers = {};
         try {
           const result = await addPayers(payers);
           this.saving = false;
@@ -331,8 +387,18 @@
           // The add is all or nothing on the server (system_3 #12300 review
           // point 3: the second sentence only where nothing was written).
           const d = errorOf(err);
-          const text = `Nothing was saved. ${refusalOf(d, { form: 'payers' }).text}`;
           this.saving = false;
+          // A row refused because its client exists offers that client at
+          // its "Client name" (system_3 #12360 ruling 8). One row per Save.
+          const refusedRow = d.code === 'client_exists' && d.client && d.row >= 0 ? posted[d.row] : null;
+          if (refusedRow && this.stateOf(refusedRow).checked) {
+            this.carriedClients = [...this.carriedClients.filter((c) => c.id !== d.client.id), d.client];
+            this.rowErrors = { [refusedRow.key]: `${d.client.name} is already in your client book.` };
+            this.rowOffers = { [refusedRow.key]: d.client };
+            focusAfterRefusal(this, `name-${refusedRow.key}`);
+            return;
+          }
+          const text = `Nothing was saved. ${refusalOf(d, { form: 'payers' }).text}`;
           // A refusal of one row's name is said at that row's "Client name",
           // with focus there (system_3 #13288 ruling 2); any other above the
           // buttons, as before (#12298 ruling 2).
