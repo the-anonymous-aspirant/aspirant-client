@@ -4,7 +4,7 @@ import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { seedTrustedSessionAs, dismissMobileSidebarIfPresent } from './helpers/mockBackend';
 import { openWaysIn } from './helpers/waysIn';
-import { lookAlikePairs, matchPayer, nameContains, namesAreClose, namesAreSame } from '../../src/components/invoicing/payerMatch.js';
+import { fitsClient, lookAlikePairs, matchPayer, nameContains, namesAreClose, namesAreSame } from '../../src/components/invoicing/payerMatch.js';
 
 /** One rule for a payer's name on both sides (system_3 #12360, amending
  *  §3.142 Decisions 2-5 and §3.160 Decision 1). A name is read in a words
@@ -41,12 +41,46 @@ test.describe('#12360 the rule', () => {
     expect(r.candidates.map((c: Json) => c.name)).toEqual(['MaraEsempio', 'Esempio Mara', 'Mara Esempia']);
   });
 
-  test('step 2: clients spelled in more than one way are asked about, one per spelling, in the book\'s order', () => {
+  test('step 2: the clients that are the same are asked about, one per client, in the book\'s order', () => {
     const r = matchPayer('anna lena schmidt', book('Anna-Lena Schmidt', 'Anna Lena Schmidt'));
     expect(r.state).toBe('several');
     expect(r.candidates.map((c: Json) => c.id)).toEqual([1, 2]);
-    // Step 1: letter for letter wins, white space aside.
+    // Step 1: the one whose name reads like the text wins, white space aside.
     expect(matchPayer('Anna Lena  Schmidt', book('Anna-Lena Schmidt', 'Anna Lena Schmidt'))).toMatchObject({ state: 'same', client: { id: 2 } });
+    // #12393 ruling 4: two clients spelled alike are two candidates, not one
+    // spelling, and step 3's "first in the book's order" is gone.
+    expect(matchPayer('mara esempio', book('Mara Esempio', 'Mara Esempio')).candidates.map((c: Json) => c.id)).toEqual([1, 2]);
+  });
+
+  test('#12393 step 1 reads alike: "O\'Neil" and "O’Neil" both fit, so either one typed asks', () => {
+    const b = book("O'Neil", 'O’Neil');
+    expect(matchPayer("O'Neil", b).candidates.map((c: Json) => c.id)).toEqual([1, 2]);
+    expect(matchPayer('O’Neil', b).state).toBe('several');
+  });
+
+  test('#12393 step 2 takes each same client\'s namesakes: three buttons\' worth for "MARA ESEMPIO"', () => {
+    const r = matchPayer('MARA ESEMPIO', book('Mara Esempio', 'mara esempio', 'Mara Esempio'));
+    expect(r.state).toBe('several');
+    expect(r.candidates.map((c: Json) => c.id)).toEqual([1, 2, 3]);
+  });
+
+  test('#12393 M3: a name made only of marks is taken by step 1 and by no other step', () => {
+    expect(matchPayer('...', book('...', 'Galerie Nord'))).toMatchObject({ state: 'same', client: { id: 1 } });
+    expect(matchPayer('..', book('...'))).toEqual({ state: 'new' });
+  });
+
+  test('#12393 step 0: a held client is the match while step 1 or step 2 would take it, each asked on its own', () => {
+    const b = book('Anna-Lena Schmidt', 'Anna Lena Schmidt');
+    // T1: step 1 takes client 2, and step 2 takes client 1, so client 1 held
+    // stays held, and the text fits more than it.
+    expect(matchPayer('Anna Lena Schmidt', b, b[0])).toEqual({ state: 'same', client: b[0], held: true, fitsSeveral: true });
+    expect(fitsClient('Anna Lena Schmidt', b[0], b)).toBe(true);
+    // A text the held client does not fit: the steps decide.
+    const m = book('Mara Esempio', 'Galerie Nord');
+    expect(fitsClient('Galerie Nord', m[0], m)).toBe(false);
+    expect(matchPayer('Galerie Nord', m, m[0])).toEqual({ state: 'same', client: m[1] });
+    // Held alone in its name: it fits one client only.
+    expect(matchPayer('Mara Esempio', m, m[0])).toMatchObject({ held: true, fitsSeveral: false });
   });
 
   test('the tidied name is matched after the typed one, before "close"', () => {
@@ -196,7 +230,9 @@ test.describe('#12360 "Paid by"', () => {
     await expect(payerError(page)).toHaveText('Choose which client in your book this is.');
     expect(writes(fake)).toHaveLength(0);
     await page.locator('[data-test="manual-payer-use-2"]').click();
-    await expect(line(page)).toHaveText('In your client book.');
+    // #12393 ruling 5: the press holds that client, and the text fits both,
+    // so the line names the one held.
+    await expect(line(page)).toHaveText('In your client book: Anna Lena Schmidt.');
     await saveButton(page).click();
     await expect.poll(() => writes(fake).length).toBe(1);
     expect(writes(fake)[0].body).toMatchObject({ sender_name: 'Anna Lena Schmidt', client_id: 2 });
@@ -209,15 +245,18 @@ test.describe('#12360 "Paid by"', () => {
     await expect(line(page)).toHaveText('In your client book.');
   });
 
-  test('guard: two clients spelled alike, typed in another case, is the first and nothing is asked', async ({ page }) => {
+  // #12393 ruling 4 changes this line of #12360's acceptance: it was "gives
+  // the first in the book's order and no question".
+  test('two clients spelled alike, typed in another case, are asked about', async ({ page }) => {
     const fake = newFake({ clients: book('Mara Esempio', 'Mara Esempio') });
     await open(page, fake);
     await openNew(page);
     await payerField(page).fill('mara esempio');
-    await expect(line(page)).toHaveText('In your client book.');
+    await expect(line(page)).toHaveText('This name fits more than one client in your book:');
+    await payerField(page).blur();
     await saveButton(page).click();
-    await expect.poll(() => writes(fake).length).toBe(1);
-    expect(writes(fake)[0].body).toMatchObject({ client_id: 1 });
+    await expect(payerError(page)).toHaveText('Choose which client in your book this is.');
+    expect(writes(fake)).toHaveLength(0);
   });
 
   test('Edit: a stored name that fits two clients shows the question, and an amount is saved with no refusal', async ({ page }) => {

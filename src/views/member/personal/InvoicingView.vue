@@ -216,6 +216,13 @@
       InvoiceEditor,
       ProfileEditor,
     },
+    // A dialog that picks a client can have the book read again without
+    // closing (system_3 #12393 ruling 5, N15): "Paid by" after a Save
+    // refused because the client exists, or one that named a client the
+    // server no longer has.
+    provide() {
+      return { rereadClients: () => this.rereadClients() };
+    },
     data() {
       return {
         // The draft "Delete draft" last removed, for the Invoices list's line
@@ -452,6 +459,18 @@
       },
       // The profile, the clients and the payments, set together and only
       // when all three answered.
+      // The client book alone, read again and handed down as after a save.
+      // The rest of the page does not change under zir hands. A failed read
+      // keeps the book the page has, and says nothing: the dialog that asked
+      // goes on with that book. True when the read answered.
+      async rereadClients() {
+        try {
+          this.clients = await listClients();
+          return true;
+        } catch {
+          return false;
+        }
+      },
       async readCore(current) {
         const [p, clients, payments] = await Promise.all([getProfile(), listClients(), listPayments()]);
         if (!current()) return;

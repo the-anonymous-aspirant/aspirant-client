@@ -215,17 +215,20 @@ test.describe('#12393-B1 "Added … to your client book."', () => {
   test('a client "Paid by" adds with a hidden character is a namesake, and the line writes its label', async ({ page }) => {
     // The server's "the same" keeps U+200B, so it adds this client; "read
     // alike" drops it, so the new client and the first are namesakes.
-    const fake = newFake({ clients: [BOOK()[0], BOOK()[2]] });
+    // #12393-B2 (ruling 4, step 1 by "read alike") changes how this client
+    // comes about: with the first Mara Esempio in the page's book, "Paid by"
+    // now takes the typed name as that client. So the first is added
+    // elsewhere after the page read its book, and "Paid by" sees a new name.
+    const fake = newFake({ clients: [BOOK()[2]] });
     // The real clock: under a fixed one the hand-entry dialog never opened.
     await open(page, fake, 'Transactions', 1440, false);
+    fake.clients = [BOOK()[0], BOOK()[2]];
     await openWaysIn(page);
     await page.locator('[data-test="manual-new"]').click();
     await page.locator('[data-test="manual-payer"]').fill('Mara\u200b Esempio');
     await page.locator('[data-test="manual-date"]').fill('2026-11-24');
     await page.locator('[data-test="manual-amount"]').fill('120');
-    await page.locator('[data-test="manual-save"]').click();
-    // "Paid by" finds the name close to the first Mara Esempio and asks.
-    await page.getByRole('button', { name: 'Add “Mara Esempio” as a new client' }).click();
+    await expect(page.locator('[data-test="manual-payer-line"]')).toHaveText('Not in your client book yet: Save adds it.');
     await page.locator('[data-test="manual-save"]').click();
     const manualPosts = () => fake.requests.filter((r) => r.method === 'POST' && r.path === '/invoicing/payments/manual');
     await expect.poll(() => manualPosts().length).toBe(1);
