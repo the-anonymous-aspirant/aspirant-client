@@ -264,6 +264,7 @@
     removePayment,
   } from './api.js';
   import { latestRead } from './latestRead.js';
+  import { clientLabels, labelOf } from './clientLabels.js';
   import { focusAfterRefusal } from './refusalFocus.js';
   import { ownEntry, refusalOf } from './refusals.js';
   import { ON_INVOICE_CATEGORY_RULE } from './onInvoice.js';
@@ -381,7 +382,7 @@
         const t = this.twin;
         if (!t) return '';
         const client = t.client_id ? this.clients.find((c) => c.id === t.client_id) : null;
-        const payer = (client && client.name) || t.sender_name || '';
+        const payer = labelOf(client, this.clientLabelMap) || t.sender_name || '';
         return `A payment of ${formatMoney(t.gross_cents, t.currency)}${payer ? ` from ${payer}` : ''} on that day is already in your book.`;
       },
       // While a write runs, no exit closes and none asks (system_3 #11632).
@@ -433,10 +434,16 @@
       categoryLabel() {
         return this.editing ? CATEGORY_LABELS[this.payment.category] || this.payment.category : '';
       },
+      // A namesake is written by its label (system_3 #12393 rulings 1-3),
+      // worked out from the book the page hands the dialog, each time.
+      clientLabelMap() {
+        return clientLabels(this.clients);
+      },
+      // The payment's link to a client of the book, which is live: today's
+      // label, also on an issued invoice's payment (ruling 3, M23).
       clientName() {
         if (!this.editing || !this.payment.client_id) return '';
-        const c = this.clients.find((x) => x.id === this.payment.client_id);
-        return c ? c.name : '';
+        return labelOf(this.clients.find((x) => x.id === this.payment.client_id), this.clientLabelMap);
       },
       methodOptions() {
         return Object.entries(METHOD_LABELS).map(([value, label]) => ({ value, label }));
@@ -445,7 +452,7 @@
         return Object.entries(CATEGORY_LABELS).map(([value, label]) => ({ value, label }));
       },
       clientOptions() {
-        return [{ value: 0, label: 'No client' }, ...this.clients.map((c) => ({ value: c.id, label: c.name }))];
+        return [{ value: 0, label: 'No client' }, ...this.clients.map((c) => ({ value: c.id, label: labelOf(c, this.clientLabelMap) }))];
       },
       today() {
         const d = new Date();

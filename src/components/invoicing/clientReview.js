@@ -3,6 +3,7 @@
 // clients that look like a card payment or an online service. It only points.
 // Nothing here merges, renames or deletes: the owner opens a row and acts.
 import { lookAlikePairs, looksLikeCardPaymentOrService } from './payerMatch.js';
+import { labelOf } from './clientLabels.js';
 
 // The guesses the owner has cleared, kept in this browser only, like the line
 // categories (lineCategories.js). Not zir book: nothing is sent to the server.
@@ -54,14 +55,15 @@ export function reviewOf(clients, dismissed) {
 }
 
 // The line's sentences, look-alikes first. One case is named; several are
-// counted, so the line stays one line.
-export function reviewSentences(review) {
+// counted, so the line stays one line. A namesake is written by its label
+// (`labels`, from clientLabels; system_3 #12393-B1).
+export function reviewSentences(review, labels) {
   const out = [];
   const p = review.pairs.length;
-  if (p === 1) out.push(`2 clients look like the same person: ${review.pairs[0][0].name} and ${review.pairs[0][1].name}.`);
+  if (p === 1) out.push(`2 clients look like the same person: ${labelOf(review.pairs[0][0], labels)} and ${labelOf(review.pairs[0][1], labels)}.`);
   else if (p > 1) out.push(`${p} pairs of clients look like the same person.`);
   const c = review.cardLike.length;
-  if (c === 1) out.push(`1 client looks like a card payment or an online service: ${review.cardLike[0].name}.`);
+  if (c === 1) out.push(`1 client looks like a card payment or an online service: ${labelOf(review.cardLike[0], labels)}.`);
   else if (c > 1) out.push(`${c} clients look like card payments or online services.`);
   return out;
 }

@@ -4,6 +4,7 @@
 // (aspirant-server invoicing_edit.go); other actions are named. Every value
 // is rendered as text by the caller.
 import { CATEGORY_LABELS, METHOD_LABELS, formatMoney, writtenBerlinDay, writtenDay } from './api.js';
+import { clientLabels, labelOf } from './clientLabels.js';
 
 const FIELD_LABELS = {
   paid_on: 'Date',
@@ -40,15 +41,17 @@ export function historyDay(iso) {
 // An expense's categories are zir own names (system_3 #10424) and read as
 // given; the income labels map only a payment's fixed keys, where `other` is
 // the income "Other" (system_3 #10744).
-function valueText(key, value, clients, entityType) {
+function valueText(key, value, clients, entityType, labels) {
   if (value === null || value === undefined || value === '') return '—';
   if (key === 'category') return entityType === 'expense' ? String(value) : CATEGORY_LABELS[value] || String(value);
   if (key === 'method') return METHOD_LABELS[value] || String(value);
   if (key === 'gross_cents' || key === 'amount_cents') return formatMoney(Number(value));
   if (key === 'paid_on') return writtenDay(value);
   if (key === 'client_id') {
+    // The link to a client of the book is live: today's label (system_3
+    // #12393 ruling 3, M23), so a change between two namesakes says which.
     const c = clients.find((x) => x.id === value);
-    return c ? c.name : `client ${value}`;
+    return c ? labelOf(c, labels) : `client ${value}`;
   }
   return String(value);
 }
@@ -64,6 +67,7 @@ function parseDetails(raw) {
 
 // One line per event: the day, then what changed or what was done.
 export function historyLines(events, clients = [], entityType = 'payment') {
+  const labels = clientLabels(clients);
   return [...events]
     .sort((a, b) => (a.created_at < b.created_at ? 1 : a.created_at > b.created_at ? -1 : b.id - a.id))
     .map((e) => {
@@ -73,7 +77,7 @@ export function historyLines(events, clients = [], entityType = 'payment') {
       let what;
       if (after && Object.keys(after).length) {
         what = Object.keys(after)
-          .map((k) => `${FIELD_LABELS[k] || k}: ${valueText(k, before[k], clients, entityType)} → ${valueText(k, after[k], clients, entityType)}`)
+          .map((k) => `${FIELD_LABELS[k] || k}: ${valueText(k, before[k], clients, entityType, labels)} → ${valueText(k, after[k], clients, entityType, labels)}`)
           .join(', ');
       } else {
         const a = String(e.action || '');
