@@ -324,11 +324,11 @@
            because the files do too (system_3 #9948). -->
       <div class="exports">
         <div class="export">
-          <AspButton variant="secondary" data-test="export-all-csv" aria-describedby="export-csv-scope" :disabled="csvCount === 0" @click="startExport('csv')">Invoice list (CSV)</AspButton>
+          <AspButton variant="secondary" class="export__button" data-test="export-all-csv" aria-describedby="export-csv-scope" :disabled="csvCount === 0" @click="startExport('csv')">Invoice list (CSV)</AspButton>
           <p id="export-csv-scope" class="export__scope muted" data-test="export-csv-scope">{{ csvScope }}</p>
         </div>
         <div class="export">
-          <AspButton variant="secondary" data-test="export-zip" aria-describedby="export-zip-scope" :disabled="zipCount === 0" @click="startExport('zip')">Invoice list (PDF)</AspButton>
+          <AspButton variant="secondary" class="export__button" data-test="export-zip" aria-describedby="export-zip-scope" :disabled="zipCount === 0" @click="startExport('zip')">Invoice list (PDF)</AspButton>
           <p id="export-zip-scope" class="export__scope muted" data-test="export-zip-scope">{{ zipScope }}</p>
         </div>
         <!-- The ticked issued invoices as one PDF, in number order (#9960,
@@ -336,10 +336,13 @@
              #9656). Button and caption are one unit, as #9948's are. -->
         <div class="export">
           <!-- The file's format and size, above this button only (system_3
-               #13293, design ack c83384 1); the CSV and the ZIP keep theirs. -->
+               #13293, design ack c83384 1); the CSV and the ZIP keep theirs.
+               It takes a line of its own, so the button below it stays on the
+               line of the other two (system_3 #13899). -->
           <ExportFormat v-model="mergeChoice" surface="invoices" test="merged-format" class="export__format" />
           <AspButton
             variant="secondary"
+            class="export__button"
             :disabled="selected.length === 0"
             :loading="mergeDownloading"
             aria-describedby="export-merged-scope"
@@ -1331,15 +1334,42 @@
     display: grid;
     grid-template-columns: repeat(auto-fill, 20rem);
     align-items: start;
-    gap: var(--space-sm);
+    column-gap: var(--space-sm);
+    /* No row gap: a column whose first row is empty (the CSV's, the ZIP's)
+       must not gain one above its button. Each column's own bottom margin
+       spaces a wrapped line instead, and this takes the last one back. */
+    row-gap: 0;
+    margin-bottom: calc(-1 * var(--space-sm));
   }
 
-  /* A button and its caption as one column (the same rules as #9948's). */
+  /* A file's controls, button and caption as one column (the same rules as
+     #9948's), in three rows shared across the line (system_3 #13899): the
+     merged PDF's Format and Size fill the first row, so all three buttons
+     start on the second, whatever the columns above them hold. Where the
+     columns wrap, each line has its own three rows, and a line with no
+     controls on it has an empty first row of no height. */
   .export {
-    display: flex;
-    flex-direction: column;
-    align-items: stretch;
-    gap: var(--space-2xs);
+    display: grid;
+    grid-row: span 3;
+    grid-template-rows: subgrid;
+    row-gap: 0;
+    align-items: start;
+    margin-bottom: var(--space-sm);
+  }
+
+  /* The space ExportFormat's own margin and the old column gap gave. */
+  .export > .export__format {
+    grid-row: 1;
+    margin-bottom: calc(var(--space-xs) + var(--space-2xs));
+  }
+
+  .export > .export__button {
+    grid-row: 2;
+  }
+
+  .export > .export__scope {
+    grid-row: 3;
+    margin-top: var(--space-2xs);
   }
 
   .exports :deep(button) {
@@ -1347,7 +1377,7 @@
   }
 
   .export__scope {
-    margin: 0;
+    margin-bottom: 0;
     font-size: var(--text-sm);
   }
 
