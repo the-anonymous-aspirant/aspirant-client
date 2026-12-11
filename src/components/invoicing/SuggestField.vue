@@ -32,7 +32,7 @@
       <li
         v-for="(opt, i) in options"
         :id="optionId(i)"
-        :key="opt"
+        :key="keyOf(opt)"
         role="option"
         :aria-selected="i === active ? 'true' : 'false'"
         class="suggest-field__option"
@@ -40,7 +40,7 @@
         @mousedown.prevent
         @click="pick(opt)"
       >
-        {{ opt }}
+        {{ labelOf(opt) }}
       </li>
     </ul>
     <slot />
@@ -85,12 +85,20 @@
       // Already filtered/ordered by the caller (LineDescriptionInput's own
       // categories match, or the Paid-by field's Decision 4 "contains"):
       // this component owns the combobox behaviour, not what it suggests.
+      // An entry is a string, or { key, label, value } when what the list
+      // shows is not what a pick writes (system_3 #12393, M15): "Paid by"
+      // shows a namesake's label, "Mara Esempio (Hauptstraße 5)", and a pick
+      // writes the name, "Mara Esempio". `key` tells two entries of one name
+      // apart.
       options: { type: Array, default: () => [] },
       // Each caller's own prefix, so its tests keep selecting by name
       // ("line-desc", "manual-payer") rather than this component's own.
       testId: { type: String, default: 'suggest-field' },
     },
-    emits: ['update:modelValue'],
+    // A pick emits update:modelValue with the entry's value and then `pick`
+    // with the entry, so a caller can tell a pick from typing; typing emits
+    // update:modelValue alone.
+    emits: ['update:modelValue', 'pick'],
     data() {
       uid += 1;
       return { listId: `suggest-field-options-${uid}`, open: false, active: -1, frame: 0 };
@@ -98,9 +106,11 @@
     computed: {
       // Open only when it offers something: a list whose every entry is the
       // text already in the field adds nothing, and would cover the slot.
+      // An entry's label is what is compared: a namesake's is never the
+      // text in the field, so its list opens on focus (#12393, M24).
       shown() {
         const t = (this.modelValue || '').trim().toLowerCase();
-        return this.open && this.options.some((o) => o.toLowerCase() !== t);
+        return this.open && this.options.some((o) => this.labelOf(o).toLowerCase() !== t);
       },
     },
     watch: {
@@ -137,8 +147,15 @@
         this.open = true;
         this.active = -1;
       },
+      labelOf(opt) {
+        return typeof opt === 'string' ? opt : String(opt.label ?? '');
+      },
+      keyOf(opt) {
+        return typeof opt === 'string' ? opt : opt.key;
+      },
       pick(opt) {
-        this.$emit('update:modelValue', opt);
+        this.$emit('update:modelValue', typeof opt === 'string' ? opt : String(opt.value ?? ''));
+        this.$emit('pick', opt);
         this.closeList();
       },
       onKeydown(event) {

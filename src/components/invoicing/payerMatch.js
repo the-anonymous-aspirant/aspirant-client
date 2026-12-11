@@ -1,3 +1,5 @@
+import { readAlike } from './clientLabels.js';
+
 // "The same" and "close" (design_agent c65348 on #10539, §3.142 Decision 4,
 // amended by system_3 #12360): defined once, for every surface that compares
 // a payer's name with the client book (hand entry, "Add payers", the Clients
@@ -190,32 +192,77 @@ export function spelledName(name) {
 // distance against the book on each keystroke. Save's refusal says why.
 export const PAYER_NAME_MAX = 200;
 
-// Ruling 5's three steps for the clients that are the same as `name`, or
-// null when none is. Step 1: a client spelled letter for letter as the text
-// wins. Step 2: if none is, and they are spelled in more than one way, the
-// owner is asked: state 'several', one candidate per spelling, at most 3, in
-// the book's order. Step 3: if they are all spelled alike, the first in the
-// book's order.
-function sameClients(name, clients) {
-  const same = clients.filter((c) => namesAreSame(c.name, name));
-  if (!same.length) return null;
-  const exact = same.find((c) => spelledName(c.name) === name);
-  if (exact) return { state: 'same', client: exact };
-  const bySpelling = [];
-  for (const c of same) {
-    if (!bySpelling.some((x) => spelledName(x.name) === spelledName(c.name))) bySpelling.push(c);
-  }
-  if (bySpelling.length === 1) return { state: 'same', client: bySpelling[0] };
-  return { state: 'several', candidates: bySpelling.slice(0, 3) };
+// The question shows at most this many "Use …" buttons (#12360 ruling 5): a
+// fourth client is picked from the list, where every client has its entry.
+export const QUESTION_BUTTONS = 3;
+
+// Step 1 (#12393 ruling 4, amending #12360 ruling 5): the clients whose names
+// read like the text (clientLabels.js "read alike"). A name made only of
+// marks, such as "...", is taken here and by no other step (M3).
+function stepOne(name, clients) {
+  return clients.filter((c) => readAlike(c.name, name));
 }
 
-export function matchPayer(typed, clients) {
+// Step 2: the clients that are the same as the text, and with each of them
+// its namesakes, in the book's order.
+function stepTwo(name, clients) {
+  const same = clients.filter((c) => namesAreSame(c.name, name));
+  if (!same.length) return [];
+  return clients.filter((c) => same.includes(c) || same.some((s) => readAlike(s.name, c.name)));
+}
+
+// Steps 1 and 2 for `name`, or null when neither takes a client. One client
+// is the match. Two or more are asked about: state 'several', every one of
+// them in the book's order (the question draws the first three). A
+// difference ze cannot see never chooses a client, so step 3 ("the first in
+// the book's order") is gone.
+function sameClients(name, clients) {
+  let hits = stepOne(name, clients);
+  if (!hits.length) hits = stepTwo(name, clients);
+  if (!hits.length) return null;
+  if (hits.length === 1) return { state: 'same', client: hits[0] };
+  return { state: 'several', candidates: hits };
+}
+
+// The texts a name is matched as: the typed text, then the text Save would
+// send for a new client, the tidied name (#12360 ruling 5).
+function matchedTexts(typed) {
+  const name = spelledName(typed);
+  const tidied = spelledName(tidyName(name));
+  return tidied === name ? [name] : [name, tidied];
+}
+
+// Whether the field's text fits a client: step 1 or step 2 would take that
+// client, each step asked on its own (#12393, N16, T1). So with "Anna Lena
+// Schmidt" in the field, "Anna-Lena Schmidt" fits though step 1 takes "Anna
+// Lena Schmidt".
+export function fitsClient(typed, client, clients) {
+  if (!client) return false;
+  const name = spelledName(typed);
+  if (!name || [...name].length > PAYER_NAME_MAX) return false;
+  return matchedTexts(name).some((t) => readAlike(client.name, t) || stepTwo(t, clients).some((c) => c.id === client.id));
+}
+
+// What Save will do with the text in "Paid by" or a row of "Add payers".
+// `held` is the client the dialog holds (#12393 ruling 5), or null.
+//   Step 0: a held client is the match while the text fits it. The match then
+//   carries `held` and, in `fitsSeveral`, whether the text fits more clients
+//   than it, so the line can name the one held (M8, N16).
+//   Steps 1 and 2: sameClients, on the typed text and then the tidied one.
+//   Then "close", then new.
+export function matchPayer(typed, clients, held = null) {
   const name = spelledName(typed);
   if (!name) return { state: 'empty' };
   if ([...name].length > PAYER_NAME_MAX) return { state: 'new' };
-  // The typed text, then the text Save would send for a new client: the
-  // tidied name (#12360 ruling 5), before "close" is tried.
-  const hit = sameClients(name, clients) || sameClients(spelledName(tidyName(name)), clients);
+  if (held && fitsClient(name, held, clients)) {
+    const fitsSeveral = clients.some((c) => c.id !== held.id && fitsClient(name, c, clients));
+    return { state: 'same', client: held, held: true, fitsSeveral };
+  }
+  let hit = null;
+  for (const t of matchedTexts(name)) {
+    hit = sameClients(t, clients);
+    if (hit) break;
+  }
   if (hit) return hit;
   const close = clients
     .filter((c) => namesAreClose(c.name, name))

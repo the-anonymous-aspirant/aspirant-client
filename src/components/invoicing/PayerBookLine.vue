@@ -14,23 +14,32 @@
        by the surface at its field; nothing else is drawn here. -->
   <div v-else-if="refused" class="payer-choices" :data-test="`${testPrefix}-choices`">
     <AspButton variant="ghost" size="sm" :data-test="`${testPrefix}-use-${refused.id}`" @click="$emit('use', refused)">
-      Use {{ refused.name }}
+      Use {{ labelFor(refused) }}
     </AspButton>
   </div>
-  <!-- Ruling 5, step 2: one button per spelling, and no "Add … as a new
-       client": the name is one of these clients. -->
-  <div v-else-if="choosingOne" class="payer-choices" :data-test="`${testPrefix}-choices`">
-    <AspButton
-      v-for="c in match.candidates"
-      :key="c.id"
-      variant="ghost"
-      size="sm"
-      :data-test="`${testPrefix}-use-${c.id}`"
-      @click="$emit('use', c)"
-    >
-      Use {{ c.name }}
-    </AspButton>
-  </div>
+  <!-- The question (#12360 ruling 5, as system_3 #12393 ruling 4 amends
+       it): one button per client, at most three, in the book's order, and no
+       "Add … as a new client": the name is one of these clients. A fourth is
+       picked from the list. A button carries a fact only when its client is a
+       namesake (M27). -->
+  <template v-else-if="choosingOne">
+    <div class="payer-choices" :data-test="`${testPrefix}-choices`">
+      <AspButton
+        v-for="c in questionClients"
+        :key="c.id"
+        variant="ghost"
+        size="sm"
+        :data-test="`${testPrefix}-use-${c.id}`"
+        @click="$emit('use', c)"
+      >
+        Use {{ labelFor(c) }}
+      </AspButton>
+    </div>
+    <!-- The way out (M12): without it, a payment from a third person of
+         that name could be saved only by pressing a wrong client. A line of
+         text, not a button; it wraps as the question's line does (N14). -->
+    <p class="payer-line" :data-test="`${testPrefix}-way-out`">If this is someone else, add them on Clients first.</p>
+  </template>
   <div v-else-if="choosing" class="payer-choices" :data-test="`${testPrefix}-choices`">
     <AspButton
       v-for="c in match.candidates"
@@ -40,7 +49,7 @@
       :data-test="`${testPrefix}-use-${c.id}`"
       @click="$emit('use', c)"
     >
-      Use {{ c.name }}
+      Use {{ labelFor(c) }}
     </AspButton>
     <AspButton variant="ghost" size="sm" :data-test="`${testPrefix}-add-new`" @click="$emit('add-new')">
       Add “{{ name.trim() }}” as a new client
@@ -60,6 +69,8 @@
 
 <script>
   import { AspButton } from '@aspirant/design-system';
+  import { labelOf } from './clientLabels.js';
+  import { QUESTION_BUTTONS } from './payerMatch.js';
 
   export default {
     name: 'PayerBookLine',
@@ -89,9 +100,16 @@
       // question is answered; `rowAsNew` is its "Add … as a new client".
       rowAbove: { type: String, default: '' },
       rowAsNew: { type: Boolean, default: false },
+      // The book's labels (clientLabels.js, system_3 #12393 ruling 1): a
+      // namesake is written with its second fact. Without them a client is
+      // written by its name.
+      labels: { type: Map, default: null },
     },
     emits: ['use', 'add-new', 'add-second', 'use-row', 'add-new-row'],
     computed: {
+      questionClients() {
+        return (this.match.candidates || []).slice(0, QUESTION_BUTTONS);
+      },
       choosing() {
         return this.match.state === 'close' && !this.asNew && !this.repeat;
       },
@@ -117,7 +135,9 @@
           case 'several':
             return 'This name fits more than one client in your book:';
           case 'same':
-            return 'In your client book.';
+            // A held client is named whenever the text fits more than one
+            // client (#12393 ruling 5, M8, N16): the text cannot say which.
+            return this.match.held && this.match.fitsSeveral ? `In your client book: ${this.labelFor(this.match.client)}.` : 'In your client book.';
           case 'new':
             return this.newLine;
           case 'close':
@@ -125,6 +145,11 @@
           default:
             return '';
         }
+      },
+    },
+    methods: {
+      labelFor(client) {
+        return labelOf(client, this.labels);
       },
     },
   };
