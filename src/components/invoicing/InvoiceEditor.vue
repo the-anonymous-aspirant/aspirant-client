@@ -373,6 +373,7 @@
   import ModalActions from './ModalActions.vue';
   import UnsentAsk from './UnsentAsk.vue';
   import { unsentGuard } from './unsentGuard.js';
+  import { clientLabels, labelOf } from './clientLabels.js';
   import { ArmedPress } from './armedPress.js';
   import { FIELD_HINTS } from './fieldHints.js';
   import { paymentParts, paymentSummary, shownReference } from './ledgerRows.js';
@@ -567,7 +568,7 @@
         // reads "2 / 6" after deciding 1 of 7; the client follows the counter.
         if (this.reviewing) {
           const counter = `Invoice ${this.review.index} / ${this.review.total}`;
-          const who = this.detail && this.isDraft ? this.chosenClientName : '';
+          const who = this.detail && this.isDraft ? this.chosenClientLabel : '';
           return who ? `${counter} · ${who}` : counter;
         }
         if (!this.detail) return 'Invoice';
@@ -580,7 +581,13 @@
         return STATUS_TIPS[this.invoice.status] || '';
       },
       clientOptions() {
-        return [{ value: 0, label: 'Choose a client' }, ...this.clients.map((c) => ({ value: c.id, label: c.name }))];
+        return [{ value: 0, label: 'Choose a client' }, ...this.clients.map((c) => ({ value: c.id, label: labelOf(c, this.clientLabelMap) }))];
+      },
+      // A namesake is written by its label in the draft, which is live
+      // (system_3 #12393 rulings 1-3 and 7), worked out from the book each
+      // time it is drawn.
+      clientLabelMap() {
+        return clientLabels(this.clients);
       },
       // The issued view shows the client as frozen at issue, which the server
       // sends as client_name (what the PDF prints); a later rename of the
@@ -605,9 +612,16 @@
           .map((line) => line.trim())
           .filter(Boolean);
       },
+      // The name alone: the two no-address sentences stand under the
+      // "Client" select, which already carries the label (ruling 3).
       chosenClientName() {
         const c = this.clients.find((x) => x.id === this.form.client_id);
         return c ? c.name : '';
+      },
+      // The review run's title names the draft's client by its label, so two
+      // drafts for two namesakes have two titles (ruling 3).
+      chosenClientLabel() {
+        return labelOf(this.clients.find((x) => x.id === this.form.client_id), this.clientLabelMap);
       },
       draftCurrency() {
         return (this.invoice && this.invoice.currency) || 'EUR';

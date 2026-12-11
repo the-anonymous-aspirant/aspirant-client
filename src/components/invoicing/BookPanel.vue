@@ -453,6 +453,7 @@
   import { ArmedPress } from './armedPress.js';
   import { bookInvoice, expenseParts, newestFirst, paymentParts, receiptButtonLabel, rowName, sourceLabel } from './ledgerRows.js';
   import { namesAreSame } from './payerMatch.js';
+  import { clientLabels, labelOf } from './clientLabels.js';
   import { fillEmptyMonths, groupByMonth, landedRows, monthKey, monthLabel, openGroupKeys } from './listGroups.js';
   import { BOOK_PDF_BUTTON, NOT_COUNTED_ROW, bookPdfCaption, bookPdfFromState, unprintableBookLine } from './bookPdf.js';
   import { coverage, unprintable } from './fontCoverage.js';
@@ -638,6 +639,10 @@
       };
     },
     computed: {
+      // The namesakes' labels (system_3 #12393-B1), from the book as loaded.
+      clientLabelMap() {
+        return clientLabels(this.clients);
+      },
       // The guard follows `open` (unsentGuard.js); here that is Save as
       // preset's, the panel's one guarded dialog (system_3 #11669).
       open() {
@@ -1288,10 +1293,13 @@
         this.receiptOpen = true;
       },
       // The card's client (system_3 #12287), by Transactions' rule: "no
-      // client" when none is linked, null when the client is the payer.
+      // client" when none is linked, null when the client is the payer. A
+      // client with a namesake is written by its label, even when its name is
+      // the payer's (#12393-B1, c88391).
       cardClient(payment) {
         const c = payment && payment.client_id ? this.clients.find((x) => x.id === payment.client_id) : null;
         if (!c) return 'no client';
+        if (this.clientLabelMap.has(c.id)) return labelOf(c, this.clientLabelMap);
         return namesAreSame(c.name, payment.sender_name) ? null : c.name;
       },
       // The card's body button's name (system_3 #11661): what it opens, and

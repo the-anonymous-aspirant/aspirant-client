@@ -207,7 +207,7 @@
       <p v-else class="summary__line">
         By hand: saved {{ formatMoney(manualSummary.gross_cents, manualSummary.currency) }}<template v-if="manualSummary.sender_name"> from {{ manualSummary.sender_name }}</template>.<template v-if="manualSummary.followers">
           {{ ' ' }}<span data-test="manual-summary-followers">{{ manualSummary.followers === 1 ? '1 refund or reversal stored earlier now follows it.' : `${manualSummary.followers} refunds or reversals stored earlier now follow it.` }}</span></template><template v-if="manualSummary.client_name">
-          {{ ' ' }}<span data-test="manual-summary-client-added">Added {{ manualSummary.client_name }} to your client book.</span></template>
+          {{ ' ' }}<span data-test="manual-summary-client-added">Added {{ addedClientText(manualSummary) }} to your client book.</span></template>
       </p>
     </AspCard>
 
@@ -899,6 +899,7 @@
   import { categoryOptions, inCategoryOrder, liveNames, withCategory } from './expenseCategories.js';
   import { PROXY_MAX_BYTES, refusalOf, withoutRowIds } from './refusals.js';
   import { namesAreSame } from './payerMatch.js';
+  import { clientLabels, labelOf } from './clientLabels.js';
   import { focusIfDropped } from './refusalFocus.js';
   import { ArmedPress } from './armedPress.js';
   import { ON_INVOICE_CATEGORY_RULE, onInvoice } from './onInvoice.js';
@@ -1150,6 +1151,10 @@
       };
     },
     computed: {
+      // The namesakes' labels (system_3 #12393-B1), from the book as loaded.
+      clientLabelMap() {
+        return clientLabels(this.clients);
+      },
       // What the Book counts, for the expense dialogs, or null when it could
       // not be read (system_3 #12284).
       bookForDialogs() {
@@ -2086,27 +2091,44 @@
       // hand-entered payment's method and reference, then the client only
       // when it is not the payer ("the same" by §3.142 Decision 4, as #12287
       // rules for the card) or is missing. A row whose payer is its client
-      // prints the name once.
+      // prints the name once. A client with a namesake is always written,
+      // by its label, since the payer's name alone cannot say which of them
+      // it is (system_3 #12393-B1).
       rowDetail(payment) {
         const parts = [];
         if (payment.entry === 'manual') parts.push({ test: 'payment-manual', text: this.manualLine(payment) });
-        const client = this.clientNameOf(payment);
-        if (!client) parts.push({ test: 'row-client', text: 'No client' });
-        else if (!namesAreSame(client, payment.sender_name)) parts.push({ test: 'row-client', text: `Client: ${client}` });
+        const c = this.clientOf(payment);
+        const written = c ? this.clientWritten(c, payment) : null;
+        if (!c) parts.push({ test: 'row-client', text: 'No client' });
+        else if (written !== null) parts.push({ test: 'row-client', text: `Client: ${written}` });
         return parts;
       },
       // The card's client (system_3 #12287): "no client" when none is
       // linked, null when the client is the payer, so the card names the
-      // payer once, as the desktop row does.
+      // payer once, as the desktop row does. A namesake is written by its
+      // label, even when its name is the payer's (#12393-B1).
       cardClient(payment) {
-        const client = this.clientNameOf(payment);
-        if (!client) return 'no client';
-        return namesAreSame(client, payment.sender_name) ? null : client;
+        const c = this.clientOf(payment);
+        return c ? this.clientWritten(c, payment) : 'no client';
       },
-      // The phone card's client, as text (#11019-A4); '' when none is linked.
-      clientNameOf(payment) {
+      // A linked client as the row writes it: its label when it has a
+      // namesake, else its name, or null when that name is the payer's.
+      clientWritten(c, payment) {
+        if (this.clientLabelMap.has(c.id)) return labelOf(c, this.clientLabelMap);
+        return namesAreSame(c.name, payment.sender_name) ? null : c.name;
+      },
+      // The client "Paid by" just added, by its label once the book holds it
+      // (#12393-B1): the server's "the same" keeps a hidden character that
+      // "read alike" drops, so even a new client can have a namesake.
+      addedClientText(summary) {
+        const c = this.clients.find((x) => x.id === summary.client_id);
+        return c ? labelOf(c, this.clientLabelMap) : summary.client_name;
+      },
+      // The payment's linked client in the book, or null. A client with no
+      // name counts as none, as before.
+      clientOf(payment) {
         const c = payment.client_id ? this.clients.find((x) => x.id === payment.client_id) : null;
-        return c ? c.name : '';
+        return c && c.name ? c : null;
       },
       onInvoice(payment) {
         return onInvoice(payment);
@@ -2502,6 +2524,7 @@
           currency: payment.currency,
           sender_name: payment.sender_name,
           client_name: client ? client.name : '',
+          client_id: client ? client.id : null,
           followers: 0,
         };
         this.manualSummary = line;

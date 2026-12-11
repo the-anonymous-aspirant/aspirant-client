@@ -98,17 +98,17 @@
              directly under the name (§3.160) with their own buttons, which
              cannot sit inside this one; a tap elsewhere on the card still
              opens Edit client through the card's tap handler. -->
-        <button type="button" class="card-body client-card__top" :aria-label="`Edit client ${row.name}`" data-test="card-body" @click="startEdit(row)">
+        <button type="button" class="card-body client-card__top" :aria-label="`Edit client ${labelOf(row, clientLabelMap)}`" data-test="card-body" @click="startEdit(row)">
           <strong>{{ row.name }}</strong>
           <span class="muted card-door" aria-hidden="true" data-test="card-door">Edit</span>
         </button>
         <span v-for="other in lookAlikesOf(row)" :key="`alike-${other.id}`" class="review-flag" data-test="client-look-alike">
-          Looks like {{ other.name }}
+          Looks like {{ labelOf(other, clientLabelMap) }}
           <AspButton variant="ghost" size="sm" class="review-flag__clear" data-test="client-not-same" :aria-label="`Hide this flag on this device: ${pairNames(row, other)}`" @click.stop="clearPair(row, other)">Hide on this device</AspButton>
         </span>
         <span v-if="isCardLike(row)" class="review-flag" data-test="client-card-like">
           Looks like a card payment or an online service
-          <AspButton variant="ghost" size="sm" class="review-flag__clear" data-test="client-real" :aria-label="`Hide this flag on this device: ${row.name}`" @click.stop="clearCard(row)">Hide on this device</AspButton>
+          <AspButton variant="ghost" size="sm" class="review-flag__clear" data-test="client-real" :aria-label="`Hide this flag on this device: ${labelOf(row, clientLabelMap)}`" @click.stop="clearCard(row)">Hide on this device</AspButton>
         </span>
         <span v-if="row.address" class="multiline">{{ row.address }}</span>
         <span v-else class="muted" data-test="client-no-address">No postal address</span>
@@ -168,12 +168,12 @@
       <template #cell-name="{ row }">
         <span class="client-name">{{ row.name }}</span>
         <span v-for="other in lookAlikesOf(row)" :key="`alike-${other.id}`" class="review-flag" data-test="client-look-alike">
-          Looks like {{ other.name }}
+          Looks like {{ labelOf(other, clientLabelMap) }}
           <AspButton variant="ghost" size="sm" class="review-flag__clear" data-test="client-not-same" :aria-label="`Hide this flag on this device: ${pairNames(row, other)}`" @click.stop="clearPair(row, other)">Hide on this device</AspButton>
         </span>
         <span v-if="isCardLike(row)" class="review-flag" data-test="client-card-like">
           Looks like a card payment or an online service
-          <AspButton variant="ghost" size="sm" class="review-flag__clear" data-test="client-real" :aria-label="`Hide this flag on this device: ${row.name}`" @click.stop="clearCard(row)">Hide on this device</AspButton>
+          <AspButton variant="ghost" size="sm" class="review-flag__clear" data-test="client-real" :aria-label="`Hide this flag on this device: ${labelOf(row, clientLabelMap)}`" @click.stop="clearCard(row)">Hide on this device</AspButton>
         </span>
         <span v-if="row.notes" class="client-notes" :title="row.notes" data-test="client-notes">{{ row.notes }}</span>
       </template>
@@ -287,7 +287,7 @@
              like any other, so with something typed it asks first (§3.166). -->
         <AspInput ref="name" v-model="form.name" label="Name" required :error="nameLine" data-test="client-name-input" />
         <div v-if="nameAsk" class="client-form__ask" data-test="client-name-ask">
-          <AspButton variant="ghost" size="sm" data-test="client-name-open" :aria-label="`Open ${nameAsk.name}`" @click="openNamesake">Open</AspButton>
+          <AspButton variant="ghost" size="sm" data-test="client-name-open" :aria-label="`Open ${nameAskLabel}`" @click="openNamesake">Open</AspButton>
         </div>
         <AspTextarea
           ref="address"
@@ -426,7 +426,8 @@
   import { unsentGuard } from './unsentGuard.js';
   import PayersDialog from './PayersDialog.vue';
   import { groupByLetter, letterKey } from './listGroups.js';
-  import { nameContains } from './payerMatch.js';
+  import { nameContains, namesAreSame } from './payerMatch.js';
+  import { clientLabels, labelOf } from './clientLabels.js';
   import { NOTHING_DISMISSED, hiddenFlagCount, hiddenFlagsAction, loadDismissed, pairKey, reviewOf, reviewSentences, saveDismissed } from './clientReview.js';
   import { focusAfterRefusal, focusIfDropped } from './refusalFocus.js';
   import { refusalOf } from './refusals.js';
@@ -552,14 +553,31 @@
       unsentBusy() {
         return this.saving;
       },
-      nameLine() {
-        return this.nameAsk ? `${this.nameAsk.name} is already in your client book.` : this.fieldErrors.name;
+      // The namesakes' labels (system_3 #12393-B1), from the book as loaded.
+      clientLabelMap() {
+        return clientLabels(this.clients);
       },
-      // While the form asks, the primary says what a press does now.
+      // The client the server's answer names, by its label in the book
+      // (#12393 ruling 8); by the answer's name when the book does not hold
+      // it yet.
+      nameAskLabel() {
+        if (!this.nameAsk) return '';
+        const inBook = this.clients.find((c) => c.id === this.nameAsk.id);
+        return labelOf(inBook || this.nameAsk, this.clientLabelMap);
+      },
+      nameLine() {
+        return this.nameAsk ? `${this.nameAskLabel} is already in your client book.` : this.fieldErrors.name;
+      },
+      // While the form asks, the primary says what a press does now: "a
+      // second" while one client is the same as the name, "another" when two
+      // or more are, the client being edited left out (#12393 ruling 8, T4).
       saveLabel() {
         if (!this.nameAsk) return 'Save';
         const typed = this.form.name.trim();
-        return this.editing ? `Save as a second ${typed}` : `Add a second ${typed}`;
+        const editingId = this.editing ? this.editing.id : null;
+        const same = this.clients.filter((c) => c.id !== editingId && namesAreSame(c.name, typed)).length;
+        const which = same >= 2 ? 'another' : 'a second';
+        return this.editing ? `Save as ${which} ${typed}` : `Add ${which} ${typed}`;
       },
       // "Show them" narrows the list to the clients the review line is
       // about; otherwise it is the whole book.
@@ -615,7 +633,7 @@
         return reviewOf(this.clients, this.dismissed);
       },
       reviewLine() {
-        return reviewSentences(this.review);
+        return reviewSentences(this.review, this.clientLabelMap);
       },
       // Flags hidden on this device that would show now (system_3 #12325).
       hiddenFlags() {
@@ -745,6 +763,10 @@
       },
     },
     methods: {
+      // A client as the tab writes it: its label when it has a namesake.
+      labelOf(client, labels) {
+        return labelOf(client, labels);
+      },
       lookAlikesOf(row) {
         return this.review.others.get(row.id) || [];
       },
@@ -756,7 +778,7 @@
       pairNames(row, other) {
         const pair = this.review.pairs.find((p) => p.some((c) => c.id === row.id) && p.some((c) => c.id === other.id));
         const [first, second] = pair || [row, other];
-        return `${first.name} and ${second.name}`;
+        return `${labelOf(first, this.clientLabelMap)} and ${labelOf(second, this.clientLabelMap)}`;
       },
       // "Hide on this device" clears one guess on this device, for either
       // kind of flag (§3.160; one act, one label). It hides a guess and saves
