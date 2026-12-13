@@ -293,11 +293,14 @@ test.describe('#12316 a read that did not answer is said, and a failed refresh k
     await expect(page.locator('[data-test="book-export"]')).toHaveCount(0);
     const before = fake.requests.length;
     await page.locator('[data-test="book-expenses-retry"]').click();
+    // The Book's period needs both reads, and the rows are read last, so
+    // wait for it before reading what the retry asked for.
+    await expect(page.locator('[data-test="book-period"]')).toBeVisible();
     await expect(page.locator('[data-test="book-expenses-unread"]')).toHaveCount(0);
+    await expect(page.locator('[data-test="book-rows-unread"]')).toHaveCount(0);
     const again = fake.requests.slice(before).map((r) => r.path);
     expect(again).toContain('/invoicing/expenses');
     expect(again).toContain('/invoicing/paypal-rows');
-    await expect(page.locator('[data-test="book-period"]')).toBeVisible();
   });
 
   test('a refresh that fails once says "Refreshing…", the one more try answers, and no line stays', async ({ page }) => {
