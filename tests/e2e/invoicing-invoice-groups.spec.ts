@@ -347,8 +347,9 @@ test.describe('#12280 the list rows: a draft has no number, one row height, draf
     await expect(number).toHaveText('—');
     await expect(number.locator('[data-test="draft-number"]')).toHaveCount(1);
     await expect(row(page, 9).getByText(LONG, { exact: true })).toHaveCount(1);
-    // The door still names the draft by its client for a screen reader.
-    await expect(row(page, 9).locator('[data-test="invoice-open"]')).toHaveAttribute('aria-label', `Open ${LONG}`);
+    // The door still names the draft by its client for a screen reader, with
+    // its work and its total (system_3 #13001 ruling 3).
+    await expect(row(page, 9).locator('[data-test="invoice-open"]')).toHaveAttribute('aria-label', `Open draft for ${LONG}, work done 1 Aug 2026, €90.00`);
     // A draft is no taller than an issued invoice for the same client: the
     // name wraps only where an issued row's would.
     expect(await heightOf(page, 9)).toBeLessThanOrEqual(await heightOf(page, 7));
@@ -400,7 +401,7 @@ test.describe('#12280 the list rows: a draft has no number, one row height, draf
     await expect(page.locator('.data-table--cards').first()).toBeVisible();
     await expect(row(page, 7).getByRole('checkbox', { name: 'Select invoice 2026-007' })).toBeVisible();
     await expect(row(page, 7).locator('[data-test="invoice-open"]')).toBeVisible();
-    await expect(row(page, 9).locator('[data-test="invoice-open"]')).toHaveAttribute('aria-label', `Open ${LONG}`);
+    await expect(row(page, 9).locator('[data-test="invoice-open"]')).toHaveAttribute('aria-label', `Open draft for ${LONG}, work done 1 Aug 2026, €90.00`);
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
   });
 

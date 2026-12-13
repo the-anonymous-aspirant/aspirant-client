@@ -236,7 +236,9 @@
                line: a long name never shares its line with them (system_3
                #12280, §3.173 Decision 33). -->
           <template v-else>
-            <strong class="invoice-identity" data-test="draft-card-client">{{ identityOf(row) }}</strong>
+            <!-- A namesake's draft carries its label, the fact starting the
+                 next line when the whole does not fit (system_3 #13001). -->
+            <strong class="invoice-identity" data-test="draft-card-client"><template v-if="row.client_fact"><span>{{ row.client_plain }}</span>{{ ' ' }}<span class="client-fact" data-test="client-fact">({{ row.client_fact }})</span></template><template v-else>{{ identityOf(row) }}</template></strong>
             <span class="invoice-card__row">
               <AspBadge :status="statusTone(row.status)" :tip="statusTip(row.status)">{{ statusLabel(row.status) }}</AspBadge>
               <span class="muted card-door" aria-hidden="true" data-test="card-door">Open</span>
@@ -292,6 +294,11 @@
         <span v-if="row.invoice_number" class="invoice-identity nowrap">{{ row.invoice_number }}</span>
         <span v-else class="muted" data-test="draft-number">—</span>
       </template>
+      <!-- A draft's client with its label: the name, then the fact, which
+           starts the next line when the label does not fit, and wraps inside
+           itself only when it alone is wider than the cell (system_3 #13001
+           rulings 1, 2). An issued or cancelled row keeps its name as issued. -->
+      <template #cell-client_name="{ row }"><span v-if="row.client_fact" class="client-label"><span>{{ row.client_plain }}</span>{{ ' ' }}<span class="client-fact" data-test="client-fact">({{ row.client_fact }})</span></span><template v-else-if="row.client_name">{{ row.client_name }}</template></template>
       <template #cell-status="{ row }">
         <AspBadge :status="statusTone(row.status)" :tip="statusTip(row.status)">{{ statusLabel(row.status) }}</AspBadge>
       </template>
@@ -305,7 +312,7 @@
            once. -->
       <template #cell-actions="{ row }">
         <span class="row-actions" @click.stop @keydown.stop>
-          <AspButton variant="secondary" size="sm" :aria-label="`Open ${identityOf(row)}`" data-test="invoice-open" @click="$emit('open', row.id)">Open</AspButton>
+          <AspButton variant="secondary" size="sm" :aria-label="doorName(row)" data-test="invoice-open" @click="$emit('open', row.id)">Open</AspButton>
         </span>
       </template>
     </AspDataTable>
@@ -376,6 +383,7 @@
   import InvoicesChart from './InvoicesChart.vue';
   import RowLine from './RowLine.vue';
   import { draftDeletedText, isLine } from './rowLines.js';
+  import { clientFacts } from './clientLabels.js';
   import {
     STATUS_LABELS,
     STATUS_TIPS,
@@ -403,6 +411,9 @@
     name: 'InvoicesPanel',
     components: { AspBadge, AspButton, AspCheckbox, AspDataTable, AspDateInput, AspEmptyState, AspInput, AspSelect, ExportFormat, InvoicesChart, RowLine, ValidationScreen },
     props: {
+      // The page's whole book, so a namesake's draft finds its label's fact
+      // by client_id, whatever the list's filters show (system_3 #13001).
+      clients: { type: Array, default: () => [] },
       // Bumped by the page after any change, so the list reloads.
       refreshKey: { type: Number, default: 0 },
       // The book's payments, already on the page: they say which months have
@@ -608,8 +619,12 @@
         if (d) parts.push(`${d} draft${d === 1 ? '' : 's'} waiting`);
         return parts.join(' · ');
       },
+      // The label's facts, from the page's book (system_3 #13001 ruling 1).
+      clientFacts() {
+        return clientFacts(this.clients);
+      },
       groups() {
-        return groupInvoicesByMonth(this.monthRows);
+        return groupInvoicesByMonth(this.monthRows.map((r) => this.withLabel(r)));
       },
       // The groups that are open now. Filtered: every group, unless ze closed
       // one (§3.17 R2). Otherwise zir own choice, or the default: Drafts, the
@@ -931,6 +946,31 @@
       // door's accessible name and leads the phone draft card.
       identityOf(row) {
         return row.invoice_number || row.client_name || 'Draft';
+      },
+      // A draft whose client has a namesake in the page's book carries its
+      // label (system_3 #13001 ruling 1): the name part is the row's own
+      // client_name, the name the search matched, and the fact is the book's.
+      // client_name becomes the label as shown, so sorting by Client orders
+      // by name, then fact; client_plain keeps the name alone. An issued or
+      // cancelled row, a draft with no client, and one whose client the book
+      // does not hold, are left as they are.
+      withLabel(row) {
+        if (row.line || row.status !== 'draft' || !row.client_name || row.client_id == null) return row;
+        const fact = this.clientFacts.get(row.client_id);
+        if (!fact) return row;
+        return { ...row, client_plain: row.client_name, client_fact: fact, client_name: `${row.client_name} (${fact})` };
+      },
+      // The door's accessible name (system_3 #13001 ruling 3). An issued or
+      // cancelled invoice is named by its number. A draft is named by its
+      // client, its work and its total, so two drafts of one client differ
+      // when anything their rows show differs; with no work start, the work
+      // part is left out.
+      doorName(row) {
+        if (row.invoice_number) return `Open ${row.invoice_number}`;
+        const parts = [row.client_name ? `Open draft for ${row.client_name}` : 'Open draft'];
+        if (row.service_date_from) parts.push(`work done ${this.serviceLabel(row)}`);
+        parts.push(this.formatMoney(row.total_cents, row.currency));
+        return parts.join(', ');
       },
       statusLabel(s) {
         return STATUS_LABELS[s] || s;
@@ -1283,6 +1323,16 @@
   .invoice-identity {
     flex: 1 1 auto;
     min-width: 0;
+    overflow-wrap: anywhere;
+  }
+  /* A namesake's fact is one piece after its name: it starts the next line
+     when the label does not fit, never breaking inside, unless it alone is
+     wider than its place, when it wraps anywhere rather than run into the
+     next column. The name's own ink and weight; never cut (system_3 #13001
+     ruling 2, §3.175 Decision 1). */
+  .client-fact {
+    display: inline-block;
+    max-width: 100%;
     overflow-wrap: anywhere;
   }
 
