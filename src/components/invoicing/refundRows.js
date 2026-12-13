@@ -17,6 +17,9 @@
 //     money out on the row's day, a fall money in.
 //   - Kept is the payment's amount minus what is taken back now.
 
+import { formatMoney } from './api.js';
+import { writtenDay } from './days.js';
+
 export const REFUND_PAID = 'refund_paid';
 export const REVERSAL = 'reversal';
 export const REVERSAL_RETURNED = 'reversal_returned';
@@ -71,4 +74,78 @@ export function countRefundRows(amountCents, rows) {
     keptCents: amountCents - taken,
     refundedPlusReversedCents: refunded + reversed,
   };
+}
+
+// What each kind is called on every surface (system_3 #12350, Words).
+export const ROW_LABELS = {
+  [REFUND_PAID]: 'Refund paid',
+  [REVERSAL]: 'Reversal',
+  [REVERSAL_RETURNED]: 'Reversal returned',
+};
+
+const takesMoneyBack = (row) => row.kind === REFUND_PAID || row.kind === REVERSAL;
+
+// The stored rows by the id of the payment they follow. A row that follows
+// no payment in the book (`payment_id` null) is in none.
+export function rowsByPayment(rows) {
+  const out = new Map();
+  for (const r of rows || []) {
+    if (r.payment_id == null) continue;
+    if (!out.has(r.payment_id)) out.set(r.payment_id, []);
+    out.get(r.payment_id).push(r);
+  }
+  return out;
+}
+
+// Ruling 7's line: what happened to the payment, or '' when no row takes
+// money back (only a return, or none). The day is the last row's own day,
+// in the order of counting. "Taken back" is ruling 3's figure now.
+export function paymentLine(payment, rows) {
+  if (!rows || !rows.some(takesMoneyBack)) return '';
+  const money = (cents) => formatMoney(cents, payment.currency);
+  const counted = countRefundRows(payment.gross_cents, rows);
+  const day = writtenDay(dayOf(counted.rows[counted.rows.length - 1].row));
+  if (rows.length === 1) {
+    const row = rows[0];
+    const verb = row.kind === REFUND_PAID ? 'refunded' : 'reversed';
+    if (row.amount_cents < payment.gross_cents) return `${money(row.amount_cents)} ${verb} on ${day}`;
+    return `${verb === 'refunded' ? 'Refunded' : 'Reversed'} in full on ${day}`;
+  }
+  if (counted.takenBackCents === 0) return `Reversed and returned, last change ${day}`;
+  if (counted.keptCents === 0) return `Refunded or reversed in full, last change ${day}`;
+  return `${money(counted.takenBackCents)} refunded or reversed, last change ${day}`;
+}
+
+// Ruling 7's second line, shown while refunded plus reversed is more than
+// the payment now; '' otherwise. "The Book counts …" is left out while the
+// payment does not count, and in the removed view (`counted` false).
+export function overLine(payment, rows, counted) {
+  const c = countRefundRows(payment.gross_cents, rows);
+  if (c.refundedPlusReversedCents <= payment.gross_cents) return '';
+  const money = (cents) => formatMoney(cents, payment.currency);
+  return [
+    `Its refunds and reversals come to ${money(c.refundedPlusReversedCents)} now, more than the payment of ${money(payment.gross_cents)}.`,
+    counted ? `The Book counts ${money(c.takenBackCents)} of them.` : '',
+    'Check it in PayPal.',
+  ]
+    .filter(Boolean)
+    .join(' ');
+}
+
+// A row's "What" on Transactions (ruling 6): "Refund paid, payment of
+// 3 Oct 2026". The day is the payment's.
+export const rowWhat = (row, payment) => `${ROW_LABELS[row.kind] || row.kind}, payment of ${writtenDay(payment.paid_on)}`;
+
+// A row as the dialog lists it (ruling 7): "-€30.00 on 12 Nov 2026 ·
+// PayPal 4XY12345AB678901C"; a return is money in, with no sign.
+export function dialogRowText(row, currency) {
+  const amount = formatMoney(row.amount_cents, row.currency || currency);
+  const sign = row.kind === REVERSAL_RETURNED ? '' : '-';
+  return `${sign}${amount} on ${writtenDay(dayOf(row))} · PayPal ${row.transaction_id}`;
+}
+
+// "Kept": "€90.00 of €120.00".
+export function keptText(payment, rows) {
+  const c = countRefundRows(payment.gross_cents, rows);
+  return `${formatMoney(c.keptCents, payment.currency)} of ${formatMoney(payment.gross_cents, payment.currency)}`;
 }

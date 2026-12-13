@@ -684,16 +684,23 @@ test.describe('#12350 a hand entry that picks up a stored refund or reversal say
 
   test('no row following it adds nothing, and a payment that is not PayPal does not ask', async ({ page }) => {
     const fake = newFake({ clients: [], paypalRows: [row('PPREF00001', null)] });
+    const reads = () => fake.requests.filter((r) => r.path === '/invoicing/paypal-rows').length;
     await open(page, fake);
+    // Transactions reads the rows to list them (#13054) and reads them again
+    // after every save; the summary's own read is the one more a PayPal save
+    // makes.
+    await expect.poll(reads).toBe(1);
     await saveByHand(page, 'PayPal');
-    await expect.poll(() => fake.requests.filter((r) => r.path === '/invoicing/paypal-rows').length).toBe(1);
+    await expect.poll(reads).toBe(3);
     await expect(page.locator('[data-test="manual-summary"]')).toHaveText('By hand: saved €350.00.');
     await expect(page.locator('[data-test="manual-summary-followers"]')).toHaveCount(0);
 
     fake.paypalRows = [row('PPREF00001', 41)];
     await saveByHand(page, 'Bank transfer');
     await expect(page.locator('[data-test="manual-summary"]')).toHaveText('By hand: saved €350.00.');
-    expect(fake.requests.filter((r) => r.path === '/invoicing/paypal-rows').length).toBe(1);
+    await expect.poll(reads).toBe(4);
+    await page.waitForTimeout(300);
+    expect(reads()).toBe(4);
   });
 });
 

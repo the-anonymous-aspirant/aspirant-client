@@ -111,6 +111,13 @@
       <span>Your expenses could not be loaded, so only payments are listed.</span>
       {{ ' ' }}<AspButton variant="secondary" size="sm" data-test="transactions-expenses-retry" @click="$emit('retry')">Try again</AspButton>
     </p>
+    <!-- The same for the refund and reversal rows (system_3 #12350): until
+         they arrive no row is listed and no payment says what was taken
+         back. -->
+    <p v-if="refundRowsUnread" class="error refusal unread" role="alert" data-test="transactions-rows-unread">
+      <span>Your refunds and reversals could not be loaded, so they are not listed.</span>
+      {{ ' ' }}<AspButton variant="secondary" size="sm" data-test="transactions-rows-retry" @click="$emit('retry')">Try again</AspButton>
+    </p>
 
     <p v-if="importError" class="error refusal" role="alert" data-test="import-error">{{ importError }}</p>
 
@@ -241,6 +248,7 @@
       :direction="removedDirection"
       :categories="expenseCategories"
       :narrow="narrow"
+      :followers="followers"
       @back="removedOpen = false"
       @changed="changed"
       @settled="dropRemoved"
@@ -501,8 +509,8 @@
       <li
         v-else
         class="payment-card"
-        :class="{ 'payment-card--tap': !!(row.payment || row.expense) }"
-        :data-test="row.direction === 'in' ? 'payment-row' : 'expense-row'"
+        :class="{ 'payment-card--tap': !!(row.payment || row.expense || row.follows) }"
+        :data-test="row.follows ? 'refund-row' : row.direction === 'in' ? 'payment-row' : 'expense-row'"
         :data-txn="row.transaction_id"
         :data-row-key="row.key"
         :data-direction="row.direction"
@@ -524,10 +532,10 @@
              (system_3 #11661, design ruling c72063 on #11022, §3.165
              Decision 3). Every other control sits after it. -->
         <component
-          :is="row.payment || row.expense ? 'button' : 'div'"
-          :type="row.payment || row.expense ? 'button' : undefined"
+          :is="row.payment || row.expense || row.follows ? 'button' : 'div'"
+          :type="row.payment || row.expense || row.follows ? 'button' : undefined"
           class="card-body"
-          :aria-label="row.payment || row.expense ? cardBodyName(row) : undefined"
+          :aria-label="row.payment || row.expense || row.follows ? cardBodyName(row) : undefined"
           data-test="card-body"
           @click="openCard(row)"
         >
@@ -550,7 +558,7 @@
              name (#11661). -->
         <span class="card-line">
           <span class="muted" data-test="row-date-line"><span class="nowrap">{{ writtenDay(row.paid_on) }}</span> · <span data-test="row-source">{{ row.source }}</span></span>
-          <span v-if="row.payment || row.expense" class="muted card-door" aria-hidden="true" data-test="card-door">{{ doorWord(row) }}</span>
+          <span v-if="row.payment || row.expense || row.follows" class="muted card-door" aria-hidden="true" data-test="card-door">{{ doorWord(row) }}</span>
         </span>
         <span v-if="row.who && row.what" class="note" data-test="row-what">{{ row.what }}</span>
         <template v-if="row.payment">
@@ -579,6 +587,10 @@
             :class="{ 'invoice-state--open': invoiceStateOf(row.payment) === 'none' }"
             data-test="row-invoice-state"
           >{{ invoiceStateText(row.payment) }}</span></span></span></span>
+          <!-- What happened to the payment, after the category line
+               (system_3 #12350 ruling 7). -->
+          <span v-if="followLine(row.payment)" class="muted follow-line" data-test="payment-follow-line">{{ followLine(row.payment) }}</span>
+          <span v-if="followOverLine(row.payment)" class="muted follow-line" data-test="payment-follow-over">{{ followOverLine(row.payment) }}</span>
           <!-- With no live invoice and no Generate button, the state ends the
                category line, which already carries the open mark, so the card
                gains no line (system_3 #11020, design ruling c73504 item 1).
@@ -589,6 +601,7 @@
              selection and the edit dialog (system_3 #10631, #10632). -->
         <span v-else class="muted" data-test="row-category">{{ row.categoryLabel }}</span>
         <span v-if="!inBook(row)" class="muted not-in-book" data-test="row-not-in-book">Not in the Book</span>
+        <span v-if="bookPartText(row)" class="muted not-in-book" data-test="row-book-part">{{ bookPartText(row) }}</span>
         </component>
         <template v-if="row.payment">
           <!-- The invoice's name opens it (system_3 #11568, design ack
@@ -641,7 +654,7 @@
       density="compact"
       :caption="`Money in and out: ${group.label}`"
       :full-row="isLine"
-      :row-attrs="(row) => (row.line ? { 'data-test': 'payment-line', 'data-line-for': row.rowKey } : { 'data-test': row.direction === 'in' ? 'payment-row' : 'expense-row', 'data-txn': row.transaction_id, 'data-direction': row.direction, 'data-row-key': row.key })"
+      :row-attrs="(row) => (row.line ? { 'data-test': 'payment-line', 'data-line-for': row.rowKey } : { 'data-test': row.follows ? 'refund-row' : row.direction === 'in' ? 'payment-row' : 'expense-row', 'data-txn': row.transaction_id, 'data-direction': row.direction, 'data-row-key': row.key })"
     >
       <!-- An act's line, one row across every column (ruling 8). -->
       <template #full-row="{ row }">
@@ -684,6 +697,12 @@
           v-for="(part, i) in rowDetail(row.payment)"
           :key="part.test"
         ><template v-if="i">{{ ' · ' }}</template><span :data-test="part.test">{{ part.text }}</span></template></span>
+        <!-- The last lines of the cell: what happened to the payment
+             (system_3 #12350 ruling 7). -->
+        <template v-if="row.payment">
+          <span v-if="followLine(row.payment)" class="muted row-detail follow-line" data-test="payment-follow-line">{{ followLine(row.payment) }}</span>
+          <span v-if="followOverLine(row.payment)" class="muted row-detail follow-line" data-test="payment-follow-over">{{ followOverLine(row.payment) }}</span>
+        </template>
       </template>
       <template #cell-category="{ row }">
         <!-- A payment on a draft or an issued invoice keeps its category, so
@@ -720,6 +739,8 @@
             @update:model-value="patchExpenseCategory(row.expense, $event)"
           />
         </div>
+        <!-- A refund or reversal follows its payment: no select (ruling 6). -->
+        <span v-else-if="row.follows" class="muted" data-test="row-category">{{ row.categoryLabel }}</span>
         <span v-else data-test="row-category">{{ row.categoryLabel }}</span>
         <!-- A change the server still refused (the draft was made in another
              tab) is said here, under the cell it came from, in view where ze
@@ -728,6 +749,7 @@
         <p v-if="rowRefusal && rowRefusal.key === row.key" class="error refusal row-refusal" role="alert" data-test="row-category-refused">{{ rowRefusal.text }}</p>
         <!-- §3.143 Decision 3: the row the Book does not count says so. -->
         <span v-if="!inBook(row)" class="muted not-in-book" data-test="row-not-in-book">Not in the Book</span>
+        <span v-if="bookPartText(row)" class="muted not-in-book" data-test="row-book-part">{{ bookPartText(row) }}</span>
       </template>
       <!-- One of three things (Design ack c71060): "Generate invoice" on a
            row that can be invoiced, the invoice's line on a row that has one,
@@ -781,6 +803,10 @@
           <template v-if="row.payment">
             <AspButton variant="secondary" size="sm" data-test="payment-edit" @click="openEdit(row.payment)">{{ doorWord(row) }}</AspButton>
           </template>
+          <!-- A refund or reversal's door opens its payment (ruling 6). -->
+          <template v-else-if="row.follows">
+            <AspButton variant="secondary" size="sm" :aria-label="cardBodyName(row)" data-test="refund-edit" @click="openEdit(row.follows)">Edit</AspButton>
+          </template>
           <template v-else-if="row.expense">
             <AspButton variant="secondary" size="sm" data-test="expense-receipt" @click="openReceipt(row)">{{ receiptLabel(row) }}</AspButton>
             <AspButton variant="secondary" size="sm" data-test="expense-edit" @click="openExpenseEdit(row.expense)">Edit</AspButton>
@@ -808,6 +834,7 @@
     <ManualPaymentDialog
       v-model:open="editOpen"
       :payment="editPayment"
+      :followers="(editPayment && followers.get(editPayment.id)) || []"
       :clients="clients"
       @changed="changed"
       @removed="onRowsRemoved([rowOf('p', $event.id)])"
@@ -892,7 +919,7 @@
   import { showRemovedLabel } from './removedLabel.js';
   import { invoiceState, receiptButtonLabel, rowName, transactionRows } from './ledgerRows.js';
   import { groupByMonth, landedRows, monthKey, monthSpanLabel, openGroupKeys } from './listGroups.js';
-  import { REFUND_PAID, REVERSAL_RETURNED } from './refundRows.js';
+  import { REFUND_PAID, REVERSAL, REVERSAL_RETURNED, overLine, paymentLine, rowsByPayment } from './refundRows.js';
   import RowLine from './RowLine.vue';
   import { ALREADY_RESTORED, DELETED_FOR_GOOD, SAVED_HIDDEN, isLine, lineRow, removedText, savedMovedText, withLines } from './rowLines.js';
   import { countsInBook } from './bookSelection.js';
@@ -986,6 +1013,11 @@
       reviewSummary: { type: String, default: '' },
       // The expenses have not arrived once in this visit (#12316 ruling 1).
       expensesUnread: { type: Boolean, default: false },
+      // The refund and reversal rows stored from PayPal files, each with the
+      // id of the payment it follows (system_3 #12350), and whether they have
+      // arrived: 'pending' | 'ok' | 'never' (#12316 ruling 1's pattern).
+      refundRows: { type: Array, default: () => [] },
+      refundRowsRead: { type: String, default: 'ok' },
     },
     // `saved` carries a write's own answer to the page, so a change that was
     // stored shows as stored whether or not the refresh after it arrives
@@ -1284,7 +1316,15 @@
       },
       // Both directions in one list, newest first (§3.143 Decision 3).
       rows() {
-        return transactionRows(this.incoming, this.expenses, this.expenseCategories);
+        return transactionRows(this.incoming, this.expenses, this.expenseCategories, this.refundRowsRead === 'ok' ? this.refundRows : []);
+      },
+      // Each payment's stored rows, by its id; none until the rows arrive, so
+      // no payment says "nothing was taken back" before they are read.
+      followers() {
+        return this.refundRowsRead === 'ok' ? rowsByPayment(this.refundRows) : new Map();
+      },
+      refundRowsUnread() {
+        return this.refundRowsRead === 'never';
       },
       // The rows with the lines merged in, in the list's order (#12301).
       listRows() {
@@ -1328,16 +1368,37 @@
       unselectableShown() {
         return this.visibleRows.length - this.selectableShown.length;
       },
+      // The shown rows that follow a payment (system_3 #12350 ruling 6): never
+      // ticked, and named apart from the invoiced ones.
+      followingShown() {
+        return this.visibleRows.filter((r) => r.follows).length;
+      },
+      // Why the shown rows that cannot be ticked cannot, one reason each.
+      // A reason never wraps inside itself: its spaces do not break, so the
+      // label wraps only after a "·" (ruling 6, amending §3.167 Decision 4).
+      unselectableReasons() {
+        const f = this.followingShown;
+        const k = this.unselectableShown - f;
+        const keep = (text) => text.replace(/ /g, '\u00a0');
+        return [
+          k ? keep(`${k} invoiced`) : '',
+          f ? keep(f === 1 ? '1 follows its payment' : `${f} follow their payments`) : '',
+        ].filter(Boolean);
+      },
       selectAllLabel() {
         const n = this.selectableShown.length;
+        if (!this.unselectableShown) return `Select all ${n} shown`;
         // One line at every width; the no-break space keeps "shown ·" together
         // where it wraps (design ruling c73504 item 2).
-        return this.unselectableShown ? `Select all ${n} of ${this.visibleRows.length} shown\u00a0· ${this.unselectableShown} invoiced` : `Select all ${n} shown`;
+        if (!this.followingShown) return `Select all ${n} of ${this.visibleRows.length} shown\u00a0· ${this.unselectableShown} invoiced`;
+        const lead = `Select all ${n} of ${this.visibleRows.length} shown`.replace(/ /g, '\u00a0');
+        return [lead, ...this.unselectableReasons].join('\u00a0· ');
       },
       // With nothing selectable the checkbox stays absent and this line says
-      // why (design ruling c73504 item 2).
+      // why (design ruling c73504 item 2; #12350 ruling 6 with a row).
       unselectableNote() {
-        return `All ${this.unselectableShown} shown are invoiced, so none can be selected.`;
+        if (!this.followingShown) return `All ${this.unselectableShown} shown are invoiced, so none can be selected.`;
+        return `None of the ${this.unselectableShown} shown can be selected: ${this.unselectableReasons.join('\u00a0· ')}.`;
       },
       categoryOptions() {
         return Object.entries(CATEGORY_LABELS).map(([value, label]) => ({ value, label }));
@@ -1679,11 +1740,22 @@
       // and the way back, since Restore puts it back on that draft (system_3
       // #12318 review point 6).
       removeConsequence() {
+        return [this.removeDraftSentence, this.removeRowsSentence].filter(Boolean).join(' ');
+      },
+      removeDraftSentence() {
         const k = this.selectedPayments.filter((r) => r.payment.invoice && r.payment.invoice.status === 'draft').length;
         if (!k) return '';
         if (this.selected.length === 1) return 'It is also taken off its draft invoice. Restore puts it back.';
         if (k === this.selected.length) return 'They are also taken off their draft invoices. Restore puts them back.';
         return `${k} of them ${k === 1 ? 'is' : 'are'} also taken off ${k === 1 ? 'its draft invoice' : 'their draft invoices'}. Restore puts ${k === 1 ? 'it' : 'them'} back.`;
+      },
+      // A payment's rows go with it (system_3 #12350 ruling 11), said after
+      // any draft sentence.
+      removeRowsSentence() {
+        if (!this.selectedPayments.some((r) => this.followers.has(r.payment.id))) return '';
+        return this.selectedPayments.length === 1
+          ? 'Refunds and reversals of the selected payment go with it.'
+          : 'Refunds and reversals of the selected payments go with them.';
       },
       // The shown rows a checkbox can act on: not on an issued invoice
       // (§3.129 Decisions 4 and 6, design_agent c62100 on #10010).
@@ -2018,6 +2090,7 @@
       showRemovedLabel,
       // The Book counts this row (bookSelection.js). Unread, no row is flagged.
       inBook(row) {
+        if (row.follows) return !this.bookSelection || (this.paymentCounts(row.follows) && row.changeCents !== 0);
         const source = row.payment || row.expense;
         if (!source) return true;
         return countsInBook(this.bookSelection, { direction: row.direction, category: source.category, kind: row.payment ? row.payment.kind : undefined });
@@ -2056,11 +2129,32 @@
         const amount = formatMoney(row.amount_cents, row.currency);
         return row.direction === 'out' ? `-${amount}` : amount;
       },
+      // Whether the Book counts a payment (§3.143 Decision 3); true unread.
+      paymentCounts(p) {
+        return countsInBook(this.bookSelection, { direction: 'in', category: p.category, kind: p.kind });
+      },
+      // A row that counts for less than its amount says how much
+      // (system_3 #12350 ruling 6): "In the Book for €90.00".
+      bookPartText(row) {
+        if (!row.follows || !this.bookSelection || !this.inBook(row)) return '';
+        const part = Math.abs(row.changeCents);
+        return part < row.amount_cents ? `In the Book for ${formatMoney(part, row.currency)}` : '';
+      },
+      // Ruling 7's lines on a payment's row: what happened to it, and while
+      // its rows take back more than it, the sentence that says so.
+      followLine(p) {
+        const rows = this.followers.get(p.id);
+        return rows ? paymentLine(p, rows) : '';
+      },
+      followOverLine(p) {
+        const rows = this.followers.get(p.id);
+        return rows ? overLine(p, rows, !this.bookSelection || this.paymentCounts(p)) : '';
+      },
       // A checkbox acts on any expense, and on a payment no issued invoice
       // covers (§3.129 Decisions 4 and 6, §3.143 Decision 4): every action
       // on the selection would be refused for an issued invoice's payment.
       selectable(row) {
-        if (row.line) return false;
+        if (row.line || row.follows) return false;
         return row.direction === 'out' || !row.payment.on_issued_invoice;
       },
       // A payment's invoice state (system_3 #11020, design ack c73490 item
@@ -2321,6 +2415,10 @@
       // opens, and its press opens it. The card's own tap handler below
       // skips buttons, so a press opens the dialog once.
       cardBodyName(row) {
+        if (row.follows) {
+          const noun = { [REFUND_PAID]: 'refund', [REVERSAL]: 'reversal', [REVERSAL_RETURNED]: 'return' }[row.refund.kind] || 'refund';
+          return `Edit the payment this ${noun} follows: ${writtenDay(row.follows.paid_on)} · ${row.who || '—'}`;
+        }
         const what = row.payment ? 'payment' : 'expense';
         return `${this.doorWord(row)} ${what} for ${this.rowRef(row)}`;
       },
@@ -2335,16 +2433,18 @@
         return issued ? 'Open' : 'Edit';
       },
       openCard(row) {
-        if (row.payment) this.openEdit(row.payment);
+        if (row.follows) this.openEdit(row.follows);
+        else if (row.payment) this.openEdit(row.payment);
         else if (row.expense) this.openExpenseEdit(row.expense);
       },
       onCardTap(row, event) {
-        if (!row.payment && !row.expense) return;
+        if (!row.payment && !row.expense && !row.follows) return;
         if (event.target.closest('button, input, select, label, a, [role="combobox"], [role="listbox"], [role="option"], .select')) return;
         // The invoice line holds only the invoice's link: a tap beside it
         // opens nothing, rather than the card (system_3 #11568).
         if (event.target.closest('.invoice-line')) return;
-        if (row.payment) this.openEdit(row.payment);
+        if (row.follows) this.openEdit(row.follows);
+        else if (row.payment) this.openEdit(row.payment);
         else this.openExpenseEdit(row.expense);
       },
       onFileChosen(event) {
@@ -3545,6 +3645,12 @@
 
   .row-detail {
     margin-top: var(--space-2xs);
+  }
+
+  /* Ruling 7's lines on a payment (system_3 #12350): each its own line. */
+  .follow-line {
+    display: block;
+    overflow-wrap: anywhere;
   }
 
   .note--cell {
