@@ -115,7 +115,7 @@
          they arrive no row is listed and no payment says what was taken
          back. -->
     <p v-if="refundRowsUnread" class="error refusal unread" role="alert" data-test="transactions-rows-unread">
-      <span>Your refunds and reversals could not be loaded, so they are not listed.</span>
+      <span>Your refunds and reversals could not be loaded, so no payment shows what was taken back.</span>
       {{ ' ' }}<AspButton variant="secondary" size="sm" data-test="transactions-rows-retry" @click="$emit('retry')">Try again</AspButton>
     </p>
 

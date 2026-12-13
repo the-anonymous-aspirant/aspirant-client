@@ -436,7 +436,7 @@ test.describe('#13054 refund and reversal rows on Transactions', () => {
   test('the read: a failure says so and Try again lists the rows; a 404 says nothing', async ({ page }) => {
     const fake = newFake({ rowsStatus: 500 });
     await open(page, fake);
-    await expect(page.locator('[data-test="transactions-rows-unread"]')).toContainText('Your refunds and reversals could not be loaded, so they are not listed.');
+    await expect(page.locator('[data-test="transactions-rows-unread"]')).toContainText('Your refunds and reversals could not be loaded, so no payment shows what was taken back.');
     await expect(page.locator('[data-test="transactions-rows-retry"]')).toHaveText('Try again');
     await expect(refundRow(page)).toHaveCount(0);
     await openAllMonths(page);
