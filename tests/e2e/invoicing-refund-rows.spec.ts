@@ -564,6 +564,17 @@ test.describe('#13054 captures', () => {
         await page.waitForTimeout(300);
         await page.screenshot({ path: `${dir}/dialog-case-a-${width}-${theme}.png` });
       });
+
+      // The one sentence the epic does not give: the rows' read failed.
+      test(`the rows unread at ${width}, ${theme}`, async ({ page }) => {
+        const dir = process.env.EVIDENCE_DIR!;
+        await page.addInitScript((t) => localStorage.setItem('theme', t), theme);
+        await page.emulateMedia({ colorScheme: theme });
+        await open(page, newFake({ rowsStatus: 500 }), width);
+        await expect(page.locator('[data-test="transactions-rows-unread"]')).toBeVisible();
+        await page.waitForTimeout(300);
+        await page.locator('[data-test="payments-panel"]').screenshot({ path: `${dir}/transactions-rows-unread-${width}-${theme}.png` });
+      });
     }
   }
 });
