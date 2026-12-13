@@ -42,7 +42,7 @@
                (amendment 4; the live bar's failure line does the same). -->
           <template v-if="narrow">
             <p v-if="line" class="removed__error refusal" role="alert" data-test="removed-error">{{ line }}</p>
-            <p v-if="armed" class="removed__hint" role="status" data-test="removed-purge-note">Deleted from your book; the change is kept in its history.</p>
+            <p v-if="armed" class="removed__hint" role="status" data-test="removed-purge-note">Deleted from your book; the change is kept in its history.<template v-if="purgeRowsSentence">{{ ' ' }}<span data-test="removed-purge-rows">{{ purgeRowsSentence }}</span></template></p>
           </template>
           <p v-else-if="!selected.length" class="removed__caption" data-test="removed-caption">Select a transaction to restore it or delete it for good.</p>
           <div class="removed__buttons">
@@ -67,7 +67,7 @@
       </Teleport>
     </div>
     <template v-if="!narrow">
-      <p v-if="armed" class="removed__hint" role="status" data-test="removed-purge-note">Deleted from your book; the change is kept in its history.</p>
+      <p v-if="armed" class="removed__hint" role="status" data-test="removed-purge-note">Deleted from your book; the change is kept in its history.<template v-if="purgeRowsSentence">{{ ' ' }}<span data-test="removed-purge-rows">{{ purgeRowsSentence }}</span></template></p>
       <p v-if="line" class="removed__error refusal" role="alert" data-test="removed-error">{{ line }}</p>
     </template>
 
@@ -98,6 +98,13 @@
           </div>
           <span class="muted"><span class="nowrap">{{ writtenDay(row.paid_on) }}</span> · {{ row.source }} · {{ row.categoryLabel }}</span>
           <span v-if="row.who && row.what" class="muted">{{ row.what }}</span>
+          <!-- What happened to the payment (system_3 #12350 rulings 7 and
+               11), without what the Book counts: a removed payment counts
+               nowhere. -->
+          <template v-if="row.payment">
+            <span v-if="followLine(row.payment)" class="muted" data-test="payment-follow-line">{{ followLine(row.payment) }}</span>
+            <span v-if="followOverLine(row.payment)" class="muted" data-test="payment-follow-over">{{ followOverLine(row.payment) }}</span>
+          </template>
         </div>
       </li>
       </template>
@@ -136,6 +143,10 @@
         <span class="who-what"><span data-test="row-who">{{ row.who || row.what || '—' }}</span><template
           v-if="row.who && row.what"
         >{{ ' · ' }}<span data-test="row-what">{{ row.what }}</span></template></span>
+        <template v-if="row.payment">
+          <span v-if="followLine(row.payment)" class="muted follow-line" data-test="payment-follow-line">{{ followLine(row.payment) }}</span>
+          <span v-if="followOverLine(row.payment)" class="muted follow-line" data-test="payment-follow-over">{{ followOverLine(row.payment) }}</span>
+        </template>
       </template>
       <template #cell-category="{ row }">
         <span data-test="row-category">{{ row.categoryLabel }}</span>
@@ -154,6 +165,7 @@
   import { AspButton, AspCard, AspCheckbox, AspDataTable } from '@aspirant/design-system';
   import { errorOf, formatMoney, rowAction, writtenDay } from './api.js';
   import { rowName, transactionRows } from './ledgerRows.js';
+  import { overLine, paymentLine } from './refundRows.js';
   import { refusalOf } from './refusals.js';
   import RowLine from './RowLine.vue';
   import { ArmedPress } from './armedPress.js';
@@ -179,6 +191,9 @@
       // The live list's own width query, (max-width: 640px), so the two
       // views never differ at one width.
       narrow: { type: Boolean, default: false },
+      // Each payment's stored refund and reversal rows, by its id
+      // (system_3 #12350); empty until they are read.
+      followers: { type: Map, default: () => new Map() },
     },
     // `settled`: the keys the server accepted, which leave the view at once,
     // whether or not the reread that follows goes through. `empty`: the view
@@ -230,6 +245,15 @@
       barShown() {
         return this.narrow && this.selected.length > 0;
       },
+      // The armed Delete for good says what happens to the rows of the
+      // payments it deletes (system_3 #12350 ruling 11).
+      purgeRowsSentence() {
+        const rows = this.realRows.filter((r) => this.selected.includes(r.key));
+        if (!rows.some((r) => r.payment && this.followers.has(r.payment.id))) return '';
+        return rows.length === 1
+          ? 'Its refunds and reversals are deleted with it. They come back if you enter the payment by hand with its PayPal transaction id as the reference and import the PayPal file again.'
+          : 'Refunds and reversals of these payments are deleted with them. They come back if you enter a payment by hand with its PayPal transaction id as the reference and import the PayPal file again.';
+      },
       // Nothing left to show: no transaction of this view's kind, no line.
       isEmpty() {
         return !this.realRows.length && !this.line && !this.lines.length;
@@ -267,6 +291,14 @@
       this.watchBar(false);
     },
     methods: {
+      followLine(p) {
+        const rows = this.followers.get(p.id);
+        return rows ? paymentLine(p, rows) : '';
+      },
+      followOverLine(p) {
+        const rows = this.followers.get(p.id);
+        return rows ? overLine(p, rows, false) : '';
+      },
       writtenDay,
       rowName,
       isLine,
@@ -553,5 +585,12 @@
       padding-top: var(--space-sm);
       margin: calc(-1 * var(--space-sm)) -6px calc(var(--space-sm) - 28px) -14px;
     }
+  }
+
+  /* Ruling 7's lines on a removed payment (system_3 #12350). */
+  .follow-line {
+    display: block;
+    margin-top: var(--space-2xs);
+    overflow-wrap: anywhere;
   }
 </style>

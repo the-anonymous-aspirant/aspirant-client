@@ -146,6 +146,8 @@
         :review-summary="reviewOrigin === 'transactions' ? reviewSummary : ''"
         :invoice-open="editorOpen"
         :expenses-unread="expensesUnread"
+        :refund-rows="paypalRows"
+        :refund-rows-read="paypalRowsRead"
         @retry="retryRefresh"
         @saved="applySaved"
         @changed="fetchAll"
@@ -193,7 +195,7 @@
   import ProfileEditor from '../../../components/invoicing/ProfileEditor.vue';
   import { issueYearSentence, issuerYearSentence, stalePrefixYear } from '../../../components/invoicing/yearPrefix.js';
   import { latestRead } from '../../../components/invoicing/latestRead.js';
-  import { errorOf, generateInvoices, getBookSelection, getProfile, listClients, listExpenses, listInvoices, listPayments, listRemovedExpenses, listRemovedPayments } from '../../../components/invoicing/api.js';
+  import { errorOf, generateInvoices, getBookSelection, getProfile, listClients, listExpenses, listInvoices, listPayPalRows, listPayments, listRemovedExpenses, listRemovedPayments } from '../../../components/invoicing/api.js';
   import { monthLabel, workMonth } from '../../../components/invoicing/listGroups.js';
   import { PERSONAL_APPS } from '../apps.js';
 
@@ -240,6 +242,10 @@
         // in this visit. 'never' is a list that has not arrived, which is not
         // an empty list (#12316 ruling 1).
         expensesRead: 'pending',
+        // The stored PayPal refund and reversal rows, and whether they have
+        // arrived once in this visit, as for the expenses (#12350).
+        paypalRows: [],
+        paypalRowsRead: 'pending',
         forbidden: false,
         profile: {},
         profileSaved: false,
@@ -524,6 +530,26 @@
           if (!current()) return false;
           if (this.book) shownWentStale = true;
           else this.bookError = `What the Book counts could not be loaded: ${errorOf(err).message}`;
+        }
+        // The refund and reversal rows stored from PayPal files (system_3
+        // #12350, ruling 6). A 404 is a server from before them, which stores
+        // none. Any other failure is a list that has not arrived, as the
+        // expenses' is (#12316 ruling 1).
+        try {
+          const rows = await listPayPalRows();
+          if (!current()) return false;
+          this.paypalRows = rows;
+          this.paypalRowsRead = 'ok';
+        } catch (err) {
+          if (!current()) return false;
+          if (errorOf(err).status === 404) {
+            this.paypalRows = [];
+            this.paypalRowsRead = 'ok';
+          } else if (this.paypalRowsRead === 'ok') shownWentStale = true;
+          else {
+            this.paypalRows = [];
+            this.paypalRowsRead = 'never';
+          }
         }
         return !shownWentStale;
       },

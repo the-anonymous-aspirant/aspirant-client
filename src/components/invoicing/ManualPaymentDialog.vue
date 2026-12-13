@@ -23,11 +23,15 @@
              same way, because nothing on it can change either. -->
         <template v-if="imported || issued">
           <p v-if="imported && !issued" class="manual-form__lead" data-test="edit-imported-lead">
-            These details came from {{ sourceName }} and can't be changed. If they were read wrong, remove this payment and enter it by hand.
+            These details came from {{ sourceName }} and can't be changed. If they were read wrong, remove this payment and enter it by hand.<template v-if="followers.length">{{ ' ' }}<span data-test="edit-imported-rows-lead">Delete the removed payment for good first, then give the new entry PayPal's transaction id as its reference and import the PayPal file again, so its refund or reversal follows it.</span></template>
           </p>
           <dl class="facts" data-test="edit-facts">
             <div><dt>Date received</dt><dd>{{ writtenDay(payment.paid_on) }}</dd></div>
             <div><dt>Amount</dt><dd>{{ formatMoney(payment.gross_cents, payment.currency) }}</dd></div>
+            <!-- Its refunds and reversals, then what it kept (system_3
+                 #12350 ruling 7). -->
+            <div v-for="r in followerFacts" :key="r.key" data-test="edit-row-fact"><dt>{{ r.label }}</dt><dd>{{ r.text }}</dd></div>
+            <div v-if="followers.length" data-test="edit-kept"><dt>Kept</dt><dd>{{ kept }}</dd></div>
             <div v-if="payment.fee_cents"><dt>Fee</dt><dd>{{ formatMoney(payment.fee_cents, payment.currency) }}</dd></div>
             <div v-if="payment.sender_name"><dt>{{ imported ? `Paid by (${payerFrom})` : 'Paid by' }}</dt><dd>{{ payment.sender_name }}</dd></div>
             <div v-if="payment.sender_email"><dt>Email</dt><dd>{{ payment.sender_email }}</dd></div>
@@ -58,7 +62,22 @@
           />
           <AspInput ref="amount" v-model="form.amount" label="Amount (€)" inputmode="decimal" placeholder="350,00" :error="fieldErrors.amount" data-test="manual-amount" />
         </div>
-        <div class="manual-form__pair manual-form__pair--method">
+        <!-- A hand-entered payment's refunds and reversals, under the row
+             that holds its date and amount (system_3 #12350 ruling 7). -->
+        <dl v-if="editing && followers.length" class="facts" data-test="edit-rows">
+          <div v-for="r in followerFacts" :key="r.key" data-test="edit-row-fact"><dt>{{ r.label }}</dt><dd>{{ r.text }}</dd></div>
+          <div data-test="edit-kept"><dt>Kept</dt><dd>{{ kept }}</dd></div>
+        </dl>
+        <!-- While a row follows it by its PayPal reference, the method and the
+             reference stay (ruling 1); the server refuses a change too. -->
+        <template v-if="methodFixed">
+          <dl class="facts" data-test="edit-method-fixed">
+            <div><dt>Method</dt><dd>{{ methodLabel }}</dd></div>
+            <div><dt>Reference</dt><dd>{{ payment.reference }}</dd></div>
+          </dl>
+          <p class="manual-form__hint" data-test="edit-method-fixed-line">A refund or reversal follows this payment by its PayPal reference, so the method and reference stay.</p>
+        </template>
+        <div v-else class="manual-form__pair manual-form__pair--method">
           <div class="full-select">
             <AspSelect v-model="form.method" :options="methodOptions" label="Method" data-test="manual-method" />
           </div>
@@ -222,8 +241,10 @@
         <!-- What else the armed Remove does: its own line above the buttons
              from 641px, under the armed button on a phone (system_3 #12305
              ruling 2; ModalActions' note slot). -->
-        <template v-if="editing && !issued && confirmingRemove && draft" #note>
-          <p class="manual-form__hint remove-effect" role="status" data-test="edit-remove-effect">It is also taken off draft {{ draftLabel }}. Restore puts it back.</p>
+        <template v-if="editing && !issued && confirmingRemove && (draft || followers.length)" #note>
+          <p class="manual-form__hint remove-effect" role="status" data-test="edit-remove-effect"><template v-if="draft">It is also taken off draft {{ draftLabel }}. Restore puts it back.</template><template
+            v-if="draft && followers.length"
+          >{{ ' ' }}</template><span v-if="followers.length" data-test="edit-remove-rows">Its refunds and reversals go with it.</span></p>
         </template>
         <template v-if="issued">
           <AspButton variant="secondary" data-test="edit-close" @click="onOpenChange(false)">Close</AspButton>
@@ -270,6 +291,7 @@
   import { focusAfterRefusal } from './refusalFocus.js';
   import { ownEntry, refusalOf } from './refusals.js';
   import { ON_INVOICE_CATEGORY_RULE } from './onInvoice.js';
+  import { ROW_LABELS, dialogRowText, keptText, sortRefundRows } from './refundRows.js';
 
   const noFieldErrors = () => ({ paid_on: '', amount: '', sender_name: '', reference: '', note: '', new_client_address: '', new_client_email: '' });
 
@@ -319,6 +341,9 @@
       open: { type: Boolean, default: false },
       clients: { type: Array, default: () => [] },
       payment: { type: Object, default: null },
+      // The refund and reversal rows stored from PayPal files that follow
+      // this payment (system_3 #12350).
+      followers: { type: Array, default: () => [] },
     },
     // `removed` and `edited` name the payment, so the list can leave a line
     // where its row stood (system_3 #12301).
@@ -445,6 +470,25 @@
       },
       methodLabel() {
         return this.editing ? METHOD_LABELS[this.payment.method] || this.payment.method || '—' : '';
+      },
+      // Its rows in the order of counting, as the facts list names them
+      // (system_3 #12350 ruling 7): the label, then "-€30.00 on 12 Nov 2026 ·
+      // PayPal …"; then "Kept".
+      followerFacts() {
+        if (!this.editing) return [];
+        return sortRefundRows(this.followers).map((r) => ({
+          key: r.transaction_id,
+          label: ROW_LABELS[r.kind] || r.kind,
+          text: dialogRowText(r, this.payment.currency),
+        }));
+      },
+      kept() {
+        return this.editing && this.followers.length ? keptText(this.payment, this.followers) : '';
+      },
+      // A hand-entered payment that a row follows keeps its method and
+      // reference (ruling 1).
+      methodFixed() {
+        return this.editing && !this.imported && !this.issued && this.followers.length > 0;
       },
       categoryLabel() {
         return this.editing ? CATEGORY_LABELS[this.payment.category] || this.payment.category : '';

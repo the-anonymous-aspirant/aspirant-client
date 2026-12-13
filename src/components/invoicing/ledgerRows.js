@@ -3,6 +3,7 @@
 // Payer- and bank-written text is only ever rendered as text interpolation.
 import { CATEGORY_LABELS, SOURCE_LABELS, writtenDay } from './api.js';
 import { categoryDisplay } from './expenseCategories.js';
+import { REVERSAL_RETURNED, countRefundRows, rowWhat, rowsByPayment } from './refundRows.js';
 
 // "What it was for" as two parts (design_agent's Design ack c64353 on
 // system_3 #10459): `who`, the counterparty in body ink, then `what`, the
@@ -130,7 +131,15 @@ export function newestFirst(a, b) {
 // Transactions' one list (§3.143 Decision 3): incoming payments and
 // expenses in one row shape, newest first. `payment` / `expense` keep the
 // source record for the controls only one direction has.
-export function transactionRows(payments, expenses, categories = []) {
+//
+// A refund or reversal row stored from a PayPal file (system_3 #12350,
+// ruling 6) is a row of its own, shown exactly while its payment is listed
+// here. It is no payment and no expense (`payment` and `expense` are null,
+// so nothing that means "this is a payment" counts it); `follows` is its
+// payment, for the door, and `refund` the stored row. `changeCents` is what
+// it counts for while its payment counts (ruling 3): > 0 money out, < 0
+// money in, 0 nothing.
+export function transactionRows(payments, expenses, categories = [], paypalRows = []) {
   const income = payments.map((p) => ({
     key: `p${p.id}`,
     id: p.id,
@@ -165,5 +174,42 @@ export function transactionRows(payments, expenses, categories = []) {
     payment: null,
     expense: e,
   }));
-  return [...income, ...outgoing].sort(newestFirst);
+  return [...income, ...outgoing, ...followingRows(payments, paypalRows)].sort(newestFirst);
+}
+
+export const FOLLOWS_CATEGORY = 'follows';
+
+// The rows that follow the given payments, in the Transactions row shape.
+export function followingRows(payments, paypalRows) {
+  const byPayment = rowsByPayment(paypalRows);
+  const out = [];
+  for (const p of payments) {
+    const rows = byPayment.get(p.id);
+    if (!rows) continue;
+    const { who, what } = paymentParts(p);
+    for (const { row, changeCents } of countRefundRows(p.gross_cents, rows).rows) {
+      out.push({
+        key: `r${row.transaction_id}`,
+        id: row.id,
+        direction: row.kind === REVERSAL_RETURNED ? 'in' : 'out',
+        paid_on: row.paid_on,
+        created_at: row.created_at,
+        who: who || what,
+        what: rowWhat(row, p),
+        category: FOLLOWS_CATEGORY,
+        categoryLabel: 'Follows its payment',
+        source: 'PayPal',
+        invoice: '',
+        amount_cents: row.amount_cents,
+        currency: row.currency || p.currency,
+        transaction_id: row.transaction_id,
+        payment: null,
+        expense: null,
+        follows: p,
+        refund: row,
+        changeCents,
+      });
+    }
+  }
+  return out;
 }
