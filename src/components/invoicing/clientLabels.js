@@ -100,8 +100,7 @@ export function addedOrdinal(n) {
 // without regard to capitals (N1, N8).
 const looseForm = (s) => readAlikeForm(s).toLowerCase();
 
-// The labels of a book: a Map from a namesake's id to its label. A client
-// with no namesake has no entry; labelOf writes it by its name.
+// A namesake's label is its name, then a fact in round brackets.
 //
 // For each group, in the book's order, the first row that serves gives every
 // client of the group its fact, so ze compares like with like. A row serves
@@ -112,31 +111,46 @@ const looseForm = (s) => readAlikeForm(s).toLowerCase();
 //     or like a label already given to a client of an earlier group.
 // Row g is by id, lowest first, which is the order they were added in, not
 // the book's order (M10).
-export function clientLabels(clients) {
-  const labels = new Map();
+//
+// The facts of a book: a Map from a namesake's id to its label's fact, the
+// part in round brackets, without them. A place that shows the name and the
+// fact apart (the Invoices list, system_3 #13001 ruling 2) takes them from
+// here, never by splitting a label at "(": a name can hold brackets.
+export function clientFacts(clients) {
+  const facts = new Map();
   const names = new Set((clients || []).map((c) => looseForm(c.name)));
   const given = new Set();
   for (const group of namesakeGroups(clients)) {
     let chosen = null;
     for (const row of ROWS) {
-      const facts = group.map(row);
-      if (facts.some((f) => !f)) continue;
-      const forms = facts.map(looseForm);
+      const tried = group.map(row);
+      if (tried.some((f) => !f)) continue;
+      const forms = tried.map(looseForm);
       if (new Set(forms).size !== forms.length) continue;
-      const texts = group.map((c, i) => `${c.name} (${facts[i]})`);
+      const texts = group.map((c, i) => `${c.name} (${tried[i]})`);
       if (texts.some((t) => names.has(looseForm(t)) || given.has(looseForm(t)))) continue;
-      chosen = texts;
+      chosen = tried;
       break;
     }
     if (!chosen) {
       const rank = new Map([...group].sort((a, b) => a.id - b.id).map((c, i) => [c.id, i + 1]));
-      chosen = group.map((c) => `${c.name} (added ${addedOrdinal(rank.get(c.id))})`);
+      chosen = group.map((c) => `added ${addedOrdinal(rank.get(c.id))}`);
     }
     group.forEach((c, i) => {
-      labels.set(c.id, chosen[i]);
-      given.add(looseForm(chosen[i]));
+      facts.set(c.id, chosen[i]);
+      given.add(looseForm(`${c.name} (${chosen[i]})`));
     });
   }
+  return facts;
+}
+
+// The labels of a book: a Map from a namesake's id to its label, its name
+// and its fact. A client with no namesake has no entry; labelOf writes it by
+// its name.
+export function clientLabels(clients) {
+  const byId = new Map((clients || []).map((c) => [c.id, c]));
+  const labels = new Map();
+  for (const [id, fact] of clientFacts(clients)) labels.set(id, `${byId.get(id).name} (${fact})`);
   return labels;
 }
 

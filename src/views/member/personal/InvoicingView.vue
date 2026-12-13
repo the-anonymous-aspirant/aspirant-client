@@ -106,6 +106,7 @@
       <InvoicesPanel
         v-else-if="tab === 'invoices'"
         :refresh-key="refreshKey"
+        :clients="clients"
         :payments="payments"
         :generating="generating && reviewOrigin === 'invoices'"
         :generate-error="reviewOrigin === 'invoices' ? generateError : ''"
