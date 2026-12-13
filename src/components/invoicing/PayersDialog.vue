@@ -35,7 +35,8 @@
                 placeholder="Choose or type a name"
                 :options="optionsFor(stateOf(row).name)"
                 data-test="payers-row-name"
-                @update:model-value="setState(row, { name: $event, resolvedAsNew: false, second: false, rowAsNew: false })"
+                @update:model-value="onRowInput(row, $event)"
+                @pick="onRowPick(row, $event)"
               >
                 <!-- A refusal of this row's name is said here, at its field
                      (system_3 #13288 ruling 2), and the book line is not drawn
@@ -55,10 +56,11 @@
                   :refused="rowOffers[row.key] || null"
                   :row-above="rowAboveOf(row)"
                   :row-as-new="stateOf(row).rowAsNew"
+                  :labels="clientLabelMap"
                   @use="(c) => useClient(row, c)"
                   @add-new="setState(row, { resolvedAsNew: true })"
                   @add-second="setState(row, { second: true })"
-                  @use-row="setState(row, { name: rowAboveOf(row), resolvedAsNew: false, second: false, rowAsNew: false })"
+                  @use-row="setState(row, { name: rowAboveOf(row), resolvedAsNew: false, second: false, rowAsNew: false, held: null, touched: true })"
                   @add-new-row="setState(row, { rowAsNew: true })"
                 />
               </SuggestField>
@@ -98,6 +100,7 @@
   import PayerBookLine from './PayerBookLine.vue';
   import SuggestField from './SuggestField.vue';
   import { closeCase, looksLikeCardPaymentOrService, matchPayer, nameContains, normalizeName } from './payerMatch.js';
+  import { clientLabels, labelOf } from './clientLabels.js';
   import { addPayers, errorOf, formatMoney, writtenDay } from './api.js';
   import { focusAfterRefusal } from './refusalFocus.js';
   import { refusalOf } from './refusals.js';
@@ -113,6 +116,9 @@
     name: 'PayersDialog',
     components: { AspButton, AspCheckbox, AspModal, ModalActions, PayerBookLine, SuggestField, UnsentAsk },
     mixins: [unsentGuard],
+    // The page's clients-only read (system_3 #12393 ruling 5, T5): after a
+    // refused Save the book is read again, and the candidates are not.
+    inject: { rereadClients: { default: null } },
     props: {
       open: { type: Boolean, default: false },
       // listPayerCandidates().payers, in the server's order (most payments first).
@@ -142,6 +148,11 @@
       book() {
         const extra = this.carriedClients.filter((c) => !this.clients.some((x) => x.id === c.id));
         return extra.length ? [...this.clients, ...extra] : this.clients;
+      },
+      // A namesake is written by its label (system_3 #12393 rulings 1-3),
+      // worked out from the book each time.
+      clientLabelMap() {
+        return clientLabels(this.book);
       },
       // The first ticked row Save cannot act on yet, in list order.
       blockedCaption() {
@@ -208,36 +219,47 @@
       open(isOpen) {
         if (isOpen) this.reset();
       },
-      // Any change to a tick or a name clears the refusal (system_3 #12298
-      // ruling 4).
-      rowState: {
-        deep: true,
-        handler() {
-          if (!this.saving) this.error = '';
-        },
-      },
       // A refetch can land while the dialog is open: a client saved just
       // before it opened refreshes the page's clients, and with them this
-      // list. Rows still listed keep what was ticked and typed (system_3
-      // #11671); new rows start from their defaults.
+      // list. A row ze touched keeps what was typed, picked or pressed
+      // (system_3 #11671); a row ze did not touch takes the new read's
+      // client, or none, and keeps its tick (#12393 ruling 6, N7). New rows
+      // start from their defaults.
       candidates() {
         this.reset(this.open);
+      },
+      // A hold ends when its client is gone or no longer fits (system_3
+      // #12393 ruling 5, M7c, N4).
+      book() {
+        this.checkHolds();
       },
     },
     created() {
       this.reset();
     },
     methods: {
+      // A row as the read gives it. A sender the server found in the book (by
+      // PayPal email or name) is prefilled with that client's name and holds
+      // that client: the dialog never looks it up again by its name, which
+      // would take the first namesake (system_3 #12393 ruling 6). Any other
+      // is prefilled with the server's tidied name (Decision 6). `held` is
+      // { client, bookHad }: bookHad says the page's book held the client
+      // when the hold was made, so only then does its leaving end the hold.
+      defaultsOf(row) {
+        const read = row.same_client || null;
+        const name = read ? read.name : row.tidied_name || row.payer;
+        const held = read ? { client: read, bookHad: this.clients.some((c) => c.id === read.id) } : null;
+        return { checked: false, name, resolvedAsNew: false, second: false, rowAsNew: false, held, touched: false };
+      },
       reset(keepTyped = false) {
         const rowState = {};
         const defaults = {};
         for (const row of this.candidates) {
-          // A sender already in the book (by PayPal email or name) is
-          // prefilled with that client's name, so the line reads "In your
-          // client book."; any other with the server's tidied name (Decision 6).
-          const name = row.same_client ? row.same_client.name : row.tidied_name || row.payer;
-          defaults[row.key] = { checked: false, name, resolvedAsNew: false, second: false, rowAsNew: false, held: null };
-          rowState[row.key] = keepTyped && this.rowState[row.key] ? this.rowState[row.key] : defaults[row.key];
+          defaults[row.key] = this.defaultsOf(row);
+          const was = keepTyped ? this.rowState[row.key] : null;
+          if (was && was.touched) rowState[row.key] = was;
+          else if (was) rowState[row.key] = { ...defaults[row.key], checked: was.checked };
+          else rowState[row.key] = defaults[row.key];
         }
         this.rowState = rowState;
         if (!keepTyped) {
@@ -254,7 +276,9 @@
         return Object.fromEntries(
           this.candidates.map((row) => {
             const s = state[row.key] || {};
-            return [row.key, [!!s.checked, String(s.name || '').trim(), !!s.resolvedAsNew, !!s.second, !!s.rowAsNew]];
+            // A changed hold is unsent input (system_3 #12393, M18).
+            const held = s.held ? s.held.client.id : 0;
+            return [row.key, [!!s.checked, String(s.name || '').trim(), !!s.resolvedAsNew, !!s.second, !!s.rowAsNew, held]];
           }),
         );
       },
@@ -271,15 +295,16 @@
         return this.payersValue(this.rowState);
       },
       stateOf(row) {
-        return this.rowState[row.key] || { checked: false, name: '', resolvedAsNew: false, second: false, rowAsNew: false, held: null };
+        return this.rowState[row.key] || { checked: false, name: '', resolvedAsNew: false, second: false, rowAsNew: false, held: null, touched: false };
       },
+      // Every change ze makes to a row comes here. Any change to a tick or a
+      // name clears the refusal above the buttons (system_3 #12298 ruling
+      // 4); a read arriving again or a hold ending does not.
       setState(row, change) {
         const was = this.stateOf(row);
         const next = { ...was, ...change };
-        // A client held after "Use" on a refused Save is the row's match
-        // until its name changes (#12360 ruling 8).
-        if (next.held && next.name !== next.held.name) next.held = null;
         this.rowState = { ...this.rowState, [row.key]: next };
+        if (!this.saving) this.error = '';
         // A row's refusal ends at an edit of its name, or when it is unticked
         // (system_3 #12298 ruling 4).
         if ((this.rowErrors[row.key] || this.rowOffers[row.key]) && ('name' in change || change.checked === false)) {
@@ -289,12 +314,60 @@
           this.rowOffers = offers;
         }
       },
-      // "Use" on a row's line. On a refused row's client it also holds that
-      // client as the match (ruling 8).
+      // Typing in a row's field lets go of the client (system_3 #12393
+      // ruling 5). A pick comes here too, and `onRowPick` then holds its
+      // client.
+      onRowInput(row, value) {
+        this.setState(row, { name: value, resolvedAsNew: false, second: false, rowAsNew: false, held: null, touched: true });
+      },
+      // A pick from the row's list holds its client; the field already reads
+      // its name (SuggestField writes the entry's value).
+      onRowPick(row, entry) {
+        const client = this.book.find((c) => c.id === entry.key);
+        if (client) this.setState(row, { held: { client, bookHad: true }, touched: true });
+      },
+      // "Use …" on a row's line holds that client, whichever line offered it:
+      // the question, a close name, or a refused Save's client (ruling 5,
+      // #12360 ruling 8).
       useClient(row, client) {
-        const offer = this.rowOffers[row.key];
-        const held = offer && offer.id === client.id ? client : null;
-        this.setState(row, { name: client.name, resolvedAsNew: false, second: false, rowAsNew: false, held });
+        const bookHad = this.book.some((c) => c.id === client.id);
+        this.setState(row, { name: client.name, resolvedAsNew: false, second: false, rowAsNew: false, held: { client, bookHad }, touched: true });
+      },
+      // A hold ends when the book held its client when the hold was made and
+      // no longer does (M7c, N4). A hold the read made on a client the
+      // page's book does not hold yet stands (M7b); once the book has the
+      // client, the hold takes the book's copy. The other ending, a text that
+      // no longer fits, needs no check here: only typing changes a row's
+      // text, and typing lets go.
+      checkHolds() {
+        let changed = false;
+        const next = { ...this.rowState };
+        for (const [key, s] of Object.entries(this.rowState)) {
+          if (!s.held) continue;
+          const now = this.book.find((c) => c.id === s.held.client.id);
+          if (!now) {
+            if (s.held.bookHad) {
+              next[key] = { ...s, held: null };
+              changed = true;
+            }
+          } else if (now !== s.held.client || !s.held.bookHad) {
+            next[key] = { ...s, held: { client: now, bookHad: true } };
+            changed = true;
+          }
+        }
+        if (changed) this.rowState = next;
+      },
+      // The page reads the client book again and hands it to the dialog
+      // (ruling 5, N15). Every tick and name stays as it is; if the read
+      // fails, the dialog keeps the book it has.
+      async rereadBook() {
+        if (!this.rereadClients) return;
+        try {
+          await this.rereadClients();
+        } catch {
+          // The book the dialog has stays.
+        }
+        await this.$nextTick();
       },
       // Ruling 6: the name of the first ticked row above this one whose Save
       // adds a new client and whose letters are this row's, spelled
@@ -317,14 +390,18 @@
       notAClient(row) {
         return looksLikeCardPaymentOrService(row.payer);
       },
+      // §3.142 Decision 4 against the book, with the row's held client as
+      // step 0 (system_3 #12393 rulings 4 and 5).
       matchOf(row) {
         const s = this.stateOf(row);
-        if (s.held && s.name === s.held.name) return { state: 'same', client: s.held };
-        return matchPayer(s.name, this.book);
+        return matchPayer(s.name, this.book, s.held ? s.held.client : null);
       },
+      // Each entry is a client: it shows the client's label and a pick writes
+      // its name (ruling 3, M15). The list narrows by the name only.
       optionsFor(typed) {
-        const names = this.book.map((c) => c.name);
-        return names.filter((n) => nameContains(n, typed));
+        return this.book
+          .filter((c) => nameContains(c.name, typed))
+          .map((c) => ({ key: c.id, label: labelOf(c, this.clientLabelMap), value: c.name }));
       },
       totalLine(row) {
         const totals = (row.totals || []).map((t) => formatMoney(t.cents, t.currency)).join(' + ');
@@ -336,11 +413,17 @@
         return first === last ? first : `${first} – ${last}`;
       },
       // An existing client gets the row's PayPal email only when its own is
-      // empty; the row says so (Decision 5).
+      // empty; the row says so (Decision 5), by the client's label. The
+      // client the read names is read from the read's own PayPal email (the
+      // page's book can be older than the read); one picked by hand from the
+      // book's list (system_3 #12393 ruling 6).
       paypalEmailNote(row) {
         const m = this.matchOf(row);
-        if (!row.paypal_email || m.state !== 'same' || m.client.paypal_email) return '';
-        return `Their PayPal email will be saved on ${m.client.name}.`;
+        if (!row.paypal_email || m.state !== 'same') return '';
+        const offered = row.same_client && row.same_client.id === m.client.id;
+        const hasEmail = offered ? !!row.same_client.paypal_email : !!m.client.paypal_email;
+        if (hasEmail) return '';
+        return `Their PayPal email will be saved on ${labelOf(m.client, this.clientLabelMap)}.`;
       },
       // The same for an N26 payer's IBAN (system_3 #12232): an existing
       // client with none gets the row's, when the row carries one that no
@@ -353,7 +436,7 @@
         const offered = row.same_client && row.same_client.id === m.client.id;
         const hasIban = offered ? !!row.same_client.has_iban : !!m.client.iban;
         if (hasIban) return '';
-        return `Their IBAN will be saved on ${m.client.name}.`;
+        return `Their IBAN will be saved on ${labelOf(m.client, this.clientLabelMap)}.`;
       },
       close(value) {
         if (this.saving || value) return;
@@ -388,16 +471,29 @@
           // point 3: the second sentence only where nothing was written).
           const d = errorOf(err);
           this.saving = false;
-          // A row refused because its client exists offers that client at
-          // its "Client name" (system_3 #12360 ruling 8). One row per Save.
+          // A row refused because its client exists (system_3 #12360 ruling
+          // 8, as #12393 ruling 5 amends it). The book is read again first,
+          // the clients only (T5), and the steps decide with it on the row's
+          // name: one client gives the line and its one "Use …", more than
+          // one the row's question, and none, a name on which the two sides
+          // differ, the client the answer carried. One row per Save.
           const refusedRow = d.code === 'client_exists' && d.client && d.row >= 0 ? posted[d.row] : null;
           if (refusedRow && this.stateOf(refusedRow).checked) {
+            await this.rereadBook();
             this.carriedClients = [...this.carriedClients.filter((c) => c.id !== d.client.id), d.client];
-            this.rowErrors = { [refusedRow.key]: `${d.client.name} is already in your client book.` };
-            this.rowOffers = { [refusedRow.key]: d.client };
+            const m = matchPayer(this.stateOf(refusedRow).name, this.book);
+            if (m.state !== 'several') {
+              const offered = m.state === 'same' ? m.client : d.client;
+              this.rowErrors = { [refusedRow.key]: `${labelOf(offered, this.clientLabelMap)} is already in your client book.` };
+              this.rowOffers = { [refusedRow.key]: offered };
+            }
             focusAfterRefusal(this, `name-${refusedRow.key}`);
             return;
           }
+          // Any other refusal is shown as before, once the book is read
+          // again: a Save that named a client the server no longer has ends
+          // the hold on it (ruling 5, M7c).
+          await this.rereadBook();
           const text = `Nothing was saved. ${refusalOf(d, { form: 'payers' }).text}`;
           // A refusal of one row's name is said at that row's "Client name",
           // with focus there (system_3 #13288 ruling 2); any other above the
