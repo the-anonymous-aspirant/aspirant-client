@@ -304,4 +304,45 @@ test.describe('#12393-B3 "Add payers" with namesakes', () => {
     await page.locator('[data-test="payers-cancel"]').click();
     await expect(ask(page)).toBeVisible();
   });
+
+  test('two rows of a name that fits both namesakes each ask; neither joins the other as one new client', async ({ page }) => {
+    // Two PayPal emails of one name the server matched to no client (#13857).
+    const fake = newFake({ payers: [byName({ key: 'email:a@example.test', payer: 'Mara Esempio', paypal_email: 'a@example.test', payment_ids: [41] }), byName({ key: 'email:b@example.test', payer: 'Mara Esempio', paypal_email: 'b@example.test', payment_ids: [42] })] });
+    await open(page, fake);
+    await openPayers(page);
+    await check(page, 0).check();
+    await check(page, 1).check();
+    await expect(lineOf(page, 0)).toHaveText(QUESTION);
+    await expect(lineOf(page, 1)).toHaveText(QUESTION);
+    await expect(rows(page).nth(1).locator('[data-test="payers-row-book-add-second"]')).toHaveCount(0);
+    await expect(save(page)).toBeDisabled();
+    await rows(page).nth(0).locator('[data-test="payers-row-book-use-1"]').click();
+    await rows(page).nth(1).locator('[data-test="payers-row-book-use-2"]').click();
+    await expect(save(page)).toHaveText('Add to client book (2)');
+    await save(page).click();
+    await expect(page.locator('[data-test="payers-dialog"]')).toBeHidden();
+    expect(posted(fake)).toEqual([{ payment_ids: [41], client_id: 1 }, { payment_ids: [42], client_id: 2 }]);
+  });
+
+  test('a held client gone on the server: Save is refused, the book is read again, and the row\'s line is drawn from its text', async ({ page }) => {
+    const fake = newFake({ payers: [payer({ same_client: ref(MARA_2()) })] });
+    await open(page, fake);
+    await openPayers(page);
+    await check(page, 0).check();
+    await expect(lineOf(page, 0)).toHaveText(`In your client book: ${SECOND}.`);
+    // Client 2 is deleted elsewhere; the page's book still holds it. The
+    // server's candidates read then names client 1 by the name.
+    fake.clients = [MARA_1(), LUCA()];
+    fake.payers = [payer({ same_client: ref(MARA_1()) })];
+    const reads = fake.requests.filter((r) => r.method === 'GET' && r.path === '/invoicing/clients').length;
+    await save(page).click();
+    await expect(page.locator('[data-test="payers-error"]')).toContainText('Nothing was saved.');
+    expect(fake.requests.filter((r) => r.method === 'GET' && r.path === '/invoicing/clients').length).toBeGreaterThan(reads);
+    // One Mara Esempio is left, so no label; the line is the text's.
+    await expect(lineOf(page, 0)).toHaveText('In your client book.');
+    await expect(page.locator('[data-test="payers-error"]')).toContainText('Nothing was saved.');
+    await save(page).click();
+    await expect(page.locator('[data-test="payers-dialog"]')).toBeHidden();
+    expect(posted(fake, 1)).toEqual([{ payment_ids: [21, 22], client_id: 1 }]);
+  });
 });

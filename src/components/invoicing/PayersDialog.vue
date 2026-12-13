@@ -188,6 +188,13 @@
             continue;
           }
           const key = normalizeName(s.name);
+          // A name that fits more than one client is one of them, chosen in
+          // its own row, never a new client, so it joins no row of a new name
+          // (system_3 #12393 ruling 4). Rows asking of one name count once.
+          if (m.state === 'several') {
+            ends.add(`ask:${key}`);
+            continue;
+          }
           if (!(key in groups)) {
             // The first row of the name, whatever its own state: a close name
             // still to be chosen is counted as the client it will add.

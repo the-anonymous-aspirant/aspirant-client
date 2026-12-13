@@ -85,7 +85,10 @@ test.describe('#12360 "Add payers"', () => {
     await expect(hint(page)).toHaveText('Choose a client for Anna.Lena Schmidt');
     await expect(save(page)).toBeDisabled();
     await rows(page).nth(0).locator('[data-test="payers-row-book-use-1"]').click();
-    await expect(lineOf(page, 0)).toHaveText('In your client book.');
+    // "Anna-Lena Schmidt" still fits both spellings, so the line names the
+    // client "Use" held: the text alone cannot say which (system_3 #12393
+    // ruling 5, M8, N16; B3 holds the client pressed).
+    await expect(lineOf(page, 0)).toHaveText('In your client book: Anna-Lena Schmidt.');
     await expect(hint(page)).toHaveCount(0);
     await save(page).click();
     await expect.poll(() => posts(fake).length).toBe(1);
