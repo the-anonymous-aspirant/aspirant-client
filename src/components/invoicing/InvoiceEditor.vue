@@ -69,8 +69,9 @@
         <section class="detail-block" data-test="invoice-payments">
           <h3>Payments covered</h3>
           <ul>
-            <li v-for="p in detail.payments" :key="p.id">
+            <li v-for="p in detail.payments" :key="p.id" data-test="invoice-payment">
               {{ paymentSummary(p) }} · {{ formatMoney(p.gross_cents, p.currency) }}
+              <span v-if="followsLine(p)" class="muted follows" data-test="invoice-payment-follows">{{ followsLine(p) }}</span>
             </li>
           </ul>
         </section>
@@ -197,6 +198,11 @@
         <p v-if="!coveredPayments.length" class="warnings" role="status" data-test="draft-no-payment">{{ noPaymentLine }}</p>
         <div v-else class="covers" data-test="draft-covers">
           <p ref="coversHead" class="covers__head" tabindex="-1" data-test="draft-covers-head">{{ coversHead }}</p>
+          <!-- What happened to the payment, under the line that keeps its
+               amount (system_3 #12350 rulings 7 and 10). -->
+          <p v-if="coveredPayments.length === 1 && followsLine(coveredPayments[0])" class="muted" data-test="draft-covers-follows">
+            {{ followsLine(coveredPayments[0]) }}
+          </p>
           <!-- While it covers more than one, each can be taken off; Save
                draft sends it, and the lines stay as they are (#12318
                review point 8). -->
@@ -214,6 +220,7 @@
               >
                 Take off
               </AspButton>
+              <span v-if="followsLine(p)" class="muted follows" data-test="draft-covers-follows">{{ followsLine(p) }}</span>
             </li>
           </ul>
           <p v-if="mixedPaymentCurrencies" class="muted" data-test="draft-covers-currencies">The payments are in different currencies.</p>
@@ -411,6 +418,7 @@
   import ExportFormat from './ExportFormat.vue';
   import { captionTail, fileNameFor, formatLabel, rememberedChoice, wireOf } from './exportFormat.js';
   import { latestRead } from './latestRead.js';
+  import { keptCents, paymentLine as refundPaymentLine, rowsByPayment } from './refundRows.js';
 
   // A line's server field, as the editor's part of that line.
   const LINE_PARTS = { quantity_milli: 'quantity', unit_price_cents: 'price' };
@@ -446,6 +454,10 @@
       open: { type: Boolean, default: false },
       invoiceId: { type: Number, default: null },
       clients: { type: Array, default: () => [] },
+      // The stored PayPal refund and reversal rows, and whether they were
+      // read ('ok'): Kept and ruling 7's line (system_3 #12350).
+      refundRows: { type: Array, default: () => [] },
+      refundRowsRead: { type: String, default: 'pending' },
       kleinunternehmer: { type: Boolean, default: true },
       nextNumber: { type: String, default: '' },
       // The last refresh failed: no number is named (system_3 #12316).
@@ -709,8 +721,16 @@
       mixedPaymentCurrencies() {
         return this.coveredPayments.some((p) => p.currency !== this.draftCurrency);
       },
+      // Kept, not the payments' amounts (system_3 #12350 ruling 10): what a
+      // refund or reversal took back is not to be invoiced. The covers lines
+      // keep each payment's amount.
       paymentsSumCents() {
-        return this.coveredPayments.reduce((n, p) => n + (p.gross_cents || 0), 0);
+        return this.coveredPayments.reduce((n, p) => n + this.keptOf(p), 0);
+      },
+      // Each payment's stored rows, once read; none before, so nothing is
+      // said and every payment keeps its amount until they arrive.
+      followers() {
+        return this.refundRowsRead === 'ok' ? rowsByPayment(this.refundRows) : new Map();
       },
       // Ruling 4: what an empty draft can do. "Restore" is named only when a
       // removed payment would go back on it (the server's
@@ -964,6 +984,15 @@
           el.scrollIntoView({ block: 'nearest' });
         }
         return true;
+      },
+      keptOf(p) {
+        return keptCents(p, this.followers.get(p.id));
+      },
+      // Ruling 7's line for a covered payment, '' when no row takes money
+      // back.
+      followsLine(p) {
+        const rows = this.followers.get(p.id);
+        return rows ? refundPaymentLine(p, rows) : '';
       },
       paymentLine(p) {
         const amount = formatMoney(p.gross_cents, p.currency);
@@ -1656,6 +1685,11 @@
 
   .covers__take-off {
     margin-left: var(--space-xs);
+  }
+
+  /* Ruling 7's line, under the payment's own (system_3 #12350). */
+  .follows {
+    display: block;
   }
 
   /* Where focus lands once the last Take off is gone: read, not pressed. */

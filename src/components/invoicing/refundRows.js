@@ -149,3 +149,43 @@ export function keptText(payment, rows) {
   const c = countRefundRows(payment.gross_cents, rows);
   return `${formatMoney(c.keptCents, payment.currency)} of ${formatMoney(payment.gross_cents, payment.currency)}`;
 }
+
+// Ruling 3's Kept for a payment and its stored rows, in cents: the payment's
+// amount less what is taken back now; its whole amount when no row follows it.
+export function keptCents(payment, rows) {
+  if (!rows || !rows.length) return payment.gross_cents || 0;
+  return countRefundRows(payment.gross_cents || 0, rows).keptCents;
+}
+
+// Nothing is kept (system_3 #12350 ruling 10): with no live invoice the
+// payment reads "No invoice needed", and the server refuses to invoice it
+// (422 `payment_nothing_kept`). Mirrors aspirant-server's nothingKept
+// (handlers/invoicing_kept.go), which tests Kept <= 0.
+export function nothingKept(payment, rows) {
+  return keptCents(payment, rows) <= 0;
+}
+
+// Why Create invoice and Generate invoices are held for g of the n ticked
+// payments, refunded or reversed in full (ruling 10). One payment alone
+// gets the server's own sentence, and the phone's bar the short form of the
+// not-Paid-work caption (§3.173 Decision 50); asked of design in c91127.
+export const NOTHING_KEPT_ONE = 'This payment was refunded or reversed in full, so there is nothing to invoice.';
+export function nothingKeptCaption(g, n, narrow = false) {
+  if (n === 1) return NOTHING_KEPT_ONE;
+  const was = g === 1 ? 'was' : 'were';
+  const it = g === 1 ? 'it' : 'them';
+  if (narrow) return `${g} of the ${n} selected ${was} refunded or reversed in full. Deselect ${it} to invoice these.`;
+  const forThem = g === 1 ? '' : ' for them';
+  return `${g} of the ${n} selected ${was} refunded or reversed in full, so there is nothing to invoice${forThem}. Deselect ${it} to create or generate invoices.`;
+}
+
+// The month's line when its Generate has nothing to draft and leaves out
+// `leftOut` of its paid-work payments, refunded or reversed in full (ruling
+// 10); `invoiced` is how many of the rest already have an invoice. '' when
+// none is left out, so the caller's own line stands.
+export function monthLeftOutLine(monthName, leftOut, invoiced) {
+  if (!leftOut) return '';
+  if (invoiced) return `Every paid-work payment in ${monthName} has an invoice or was refunded or reversed in full.`;
+  const was = leftOut === 1 ? 'payment was' : 'payments were';
+  return `Nothing to invoice in ${monthName}: its ${leftOut} paid-work ${was} refunded or reversed in full.`;
+}
