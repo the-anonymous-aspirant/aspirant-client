@@ -919,7 +919,7 @@
   import { showRemovedLabel } from './removedLabel.js';
   import { followsDoorName, invoiceState, receiptButtonLabel, rowName, transactionRows } from './ledgerRows.js';
   import { groupByMonth, landedRows, monthKey, monthSpanLabel, openGroupKeys } from './listGroups.js';
-  import { REFUND_PAID, REVERSAL_RETURNED, overLine, paymentLine, rowsByPayment } from './refundRows.js';
+  import { REFUND_PAID, REVERSAL_RETURNED, nothingKept, nothingKeptCaption, overLine, paymentLine, rowsByPayment } from './refundRows.js';
   import RowLine from './RowLine.vue';
   import { ALREADY_RESTORED, DELETED_FOR_GOOD, SAVED_HIDDEN, isLine, lineRow, removedText, savedMovedText, withLines } from './rowLines.js';
   import { countsInBook } from './bookSelection.js';
@@ -1551,9 +1551,11 @@
       // work: no button could act, and the reason line stands in its place.
       // Keyed on the selection, never on a press in flight (design ack
       // c81378 item 7 on system_3 #12286). A Create held by a currency or a
-      // draft leaves Generate enabled, so the row stays.
+      // draft leaves Generate enabled, so the row stays. Nor while a ticked
+      // payment was refunded or reversed in full (design ack c91130 item 4
+      // on system_3 #13056): both buttons are held for it too.
       barInvoices() {
-        return this.narrow && this.selectedPayments.length > 0 && this.notPaidWork === 0;
+        return this.narrow && this.selectedPayments.length > 0 && this.notPaidWork === 0 && this.nothingKeptRows.length === 0;
       },
       // While Remove is armed in the phone's bar no reason line is drawn:
       // the armed line and its consequence show alone (c81378 item 7).
@@ -1568,7 +1570,12 @@
         return !this.barArmed && !(this.narrow && this.mixedSelection);
       },
       canCreate() {
-        return this.selected.length > 0 && this.notPaidWork === 0;
+        return this.selected.length > 0 && this.notPaidWork === 0 && this.nothingKeptRows.length === 0;
+      },
+      // Ticked payments with nothing kept and no live invoice (ruling 10):
+      // the server refuses Create invoice and Generate invoices for them.
+      nothingKeptRows() {
+        return this.selectedPayments.filter((r) => !r.payment.invoice && this.keptNothing(r.payment));
       },
       // The ticked payments' currencies, sorted: one invoice holds one
       // (system_3 #12258), so Create invoice needs exactly one.
@@ -1635,6 +1642,10 @@
           const hint = this.narrow ? `Deselect ${it} to invoice these.` : `Deselect ${it} to create or generate invoices.`;
           return `${k} of the ${n} selected ${k === 1 ? 'is' : 'are'} not Paid work${which}. ${hint}`;
         }
+        // Then the refunded in full (system_3 #12350 ruling 10; the forms
+        // for one payment and for the phone's bar: c91127).
+        const g = this.nothingKeptRows.length;
+        if (g) return nothingKeptCaption(g, n, this.narrow);
         // One reason at a time: the draft's comes once every ticked row is
         // Paid work, and only where Create invoice is drawn. It says the way
         // through the row's own "Draft" link, since a draft cannot gain a
@@ -2175,6 +2186,9 @@
         const s = invoiceState(payment);
         if (s !== 'none') return s;
         if (this.isPayPalTransferIntoN26(payment)) return 'not_needed';
+        // Refunded or reversed in full, with no live invoice: nothing to
+        // invoice (system_3 #12350 ruling 10).
+        if (this.keptNothing(payment)) return 'not_needed';
         return payment.category === 'paid_work' || payment.category === 'uncategorised' ? 'none' : 'not_needed';
       },
       // Mirrors the server's isPayPalTransferIntoN26 (invoicing_n26.go):
@@ -3026,7 +3040,13 @@
       // no button rather than a dead one.
       canGenerateRow(row) {
         const p = row.payment;
-        return Boolean(p) && row.direction === 'in' && p.category === 'paid_work' && !p.invoice && !this.isPayPalTransferIntoN26(p);
+        return Boolean(p) && row.direction === 'in' && p.category === 'paid_work' && !p.invoice && !this.isPayPalTransferIntoN26(p) && !this.keptNothing(p);
+      },
+      // Ruling 10: rows follow the payment and take back all of it. Only
+      // once the rows are read; before that the server stays the rule.
+      keptNothing(payment) {
+        const rows = this.followers.get(payment.id);
+        return Boolean(rows) && nothingKept(payment, rows);
       },
       // One row's invoice, straight into the review at 1 / 1. The ticks on
       // other rows are left as they are.

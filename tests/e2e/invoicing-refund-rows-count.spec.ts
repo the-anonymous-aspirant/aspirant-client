@@ -2,7 +2,7 @@ import { test, expect } from '@playwright/test';
 import { readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { countRefundRows, sortRefundRows } from '../../src/components/invoicing/refundRows.js';
+import { countRefundRows, keptCents, monthLeftOutLine, nothingKept, nothingKeptCaption, sortRefundRows } from '../../src/components/invoicing/refundRows.js';
 
 /** system_3 #12350 ruling 3, as a unit: the client's counting rule for PayPal
  *  refund and reversal rows runs the spec's case table. The table is a copy of
@@ -37,6 +37,11 @@ test.describe('#12350 the counting rule, on the spec\'s case table', () => {
       const got = countRefundRows(c.payment.amount_cents, c.rows);
       expect(got.rows.map((r) => ({ paid_on: r.row.paid_on, kind: r.row.kind, change_cents: r.changeCents }))).toEqual(c.counted);
       expect(got.keptCents).toBe(c.kept_cents);
+      // Ruling 10 reads the same Kept, and a payment with nothing kept is
+      // the one the server refuses to invoice (system_3 #13056).
+      const p = { gross_cents: c.payment.amount_cents };
+      expect(keptCents(p, c.rows)).toBe(c.kept_cents);
+      expect(nothingKept(p, c.rows)).toBe(c.kept_cents === 0);
       expect(got.refundedPlusReversedCents).toBe(c.refunded_plus_reversed_cents);
 
       // The months the payment and its rows add up to, while the payment
@@ -82,5 +87,27 @@ test.describe('#12350 the counting rule, on the spec\'s case table', () => {
 
   test('a payment with no rows keeps all of it', () => {
     expect(countRefundRows(12000, [])).toEqual({ rows: [], takenBackCents: 0, keptCents: 12000, refundedPlusReversedCents: 0 });
+  });
+
+  test('#13056 Kept with no rows is the whole amount', () => {
+    expect(keptCents({ gross_cents: 12000 }, [])).toBe(12000);
+    expect(keptCents({ gross_cents: 12000 }, undefined)).toBe(12000);
+    expect(nothingKept({ gross_cents: 12000 }, [])).toBe(false);
+  });
+
+  test('#13056 the held buttons\' reason, in each form (design ack c91130)', () => {
+    expect(nothingKeptCaption(1, 1)).toBe('This payment was refunded or reversed in full, so there is nothing to invoice.');
+    expect(nothingKeptCaption(1, 1, true)).toBe('This payment was refunded or reversed in full, so there is nothing to invoice.');
+    expect(nothingKeptCaption(1, 2)).toBe('1 of the 2 selected was refunded or reversed in full, so there is nothing to invoice. Deselect it to create or generate invoices.');
+    expect(nothingKeptCaption(2, 3)).toBe('2 of the 3 selected were refunded or reversed in full, so there is nothing to invoice for them. Deselect them to create or generate invoices.');
+    expect(nothingKeptCaption(1, 2, true)).toBe('1 of the 2 selected was refunded or reversed in full. Deselect it to invoice these.');
+    expect(nothingKeptCaption(2, 3, true)).toBe('2 of the 3 selected were refunded or reversed in full. Deselect them to invoice these.');
+  });
+
+  test('#13056 the month\'s line', () => {
+    expect(monthLeftOutLine('October 2026', 0, 0)).toBe('');
+    expect(monthLeftOutLine('October 2026', 1, 0)).toBe('Nothing to invoice in October 2026: its 1 paid-work payment was refunded or reversed in full.');
+    expect(monthLeftOutLine('October 2026', 2, 0)).toBe('Nothing to invoice in October 2026: its 2 paid-work payments were refunded or reversed in full.');
+    expect(monthLeftOutLine('October 2026', 1, 1)).toBe('Every paid-work payment in October 2026 has an invoice or was refunded or reversed in full.');
   });
 });

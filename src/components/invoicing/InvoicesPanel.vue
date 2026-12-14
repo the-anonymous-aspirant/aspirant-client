@@ -396,6 +396,7 @@
     listInvoices,
   } from './api.js';
   import { latestRead } from './latestRead.js';
+  import { monthLeftOutLine, nothingKept, rowsByPayment } from './refundRows.js';
   import { DRAFTS_GROUP, candidateMonths, groupInvoicesByMonth, invoiceCandidates, monthLabel, monthOf, openingMonth, workMonth } from './listGroups.js';
 
   // Every export goes through the validation screen first (spec §5).
@@ -419,6 +420,11 @@
       // The book's payments, already on the page: they say which months have
       // paid work, and how many of a month's payments still have no invoice.
       payments: { type: Array, default: () => [] },
+      // The stored PayPal refund and reversal rows, and whether they were
+      // read ('ok'): a payment they take back in full is left out of the
+      // month's Generate (system_3 #12350 ruling 10).
+      refundRows: { type: Array, default: () => [] },
+      refundRowsRead: { type: String, default: 'pending' },
       // The page runs the generation and the review; these are its state.
       generating: { type: Boolean, default: false },
       generateError: { type: String, default: '' },
@@ -583,7 +589,16 @@
       // waiting, which it brings back for review. The server decides what is
       // really drafted; these two only feed the button's line.
       toDraft() {
-        return this.monthCandidates.filter((p) => !p.invoice).length;
+        return this.monthCandidates.filter((p) => !p.invoice && !this.keptNothing(p)).length;
+      },
+      // Left out of what the month's Generate drafts, as the server leaves
+      // them out (`left_out`): no live invoice, and nothing kept. Counted for
+      // the line only; the month stays in the select.
+      leftOut() {
+        return this.monthCandidates.filter((p) => !p.invoice && this.keptNothing(p)).length;
+      },
+      followers() {
+        return this.refundRowsRead === 'ok' ? rowsByPayment(this.refundRows) : new Map();
       },
       draftsWaiting() {
         if (!this.month) return 0;
@@ -610,6 +625,8 @@
         const d = this.draftsWaiting;
         if (n === 0 && d === 0) {
           // A month with no paid work at all is not "every payment invoiced".
+          const invoiced = this.monthCandidates.length - this.leftOut;
+          if (this.leftOut) return monthLeftOutLine(this.monthName, this.leftOut, invoiced);
           return this.monthCandidates.length
             ? `Every paid-work payment in ${this.monthName} has an invoice.`
             : `No paid-work payments in ${this.monthName}.`;
@@ -778,6 +795,10 @@
       if (this.narrowQuery) this.narrowQuery.removeEventListener('change', this.onNarrowChange);
     },
     methods: {
+      keptNothing(payment) {
+        const rows = this.followers.get(payment.id);
+        return Boolean(rows) && nothingKept(payment, rows);
+      },
       writtenDay,
       formatMoney,
       // Opens on the newest month, not after this one, with something waiting:

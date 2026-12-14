@@ -108,6 +108,8 @@
         :refresh-key="refreshKey"
         :clients="clients"
         :payments="payments"
+        :refund-rows="paypalRows"
+        :refund-rows-read="paypalRowsRead"
         :generating="generating && reviewOrigin === 'invoices'"
         :generate-error="reviewOrigin === 'invoices' ? generateError : ''"
         :review-summary="reviewOrigin === 'invoices' ? reviewSummary : ''"
@@ -163,6 +165,8 @@
         v-model:open="editorOpen"
         :invoice-id="editorInvoiceId"
         :clients="clients"
+        :refund-rows="paypalRows"
+        :refund-rows-read="paypalRowsRead"
         :kleinunternehmer="profile.is_kleinunternehmer !== false"
         :next-number="nextNumberLabel"
         :year-line="issueYearLine"
@@ -199,6 +203,7 @@
   import { latestRead } from '../../../components/invoicing/latestRead.js';
   import { errorOf, generateInvoices, getBookSelection, getProfile, listClients, listExpenses, listInvoices, listPayPalRows, listPayments, listRemovedExpenses, listRemovedPayments } from '../../../components/invoicing/api.js';
   import { monthLabel, workMonth } from '../../../components/invoicing/listGroups.js';
+  import { monthLeftOutLine } from '../../../components/invoicing/refundRows.js';
   import { PERSONAL_APPS } from '../apps.js';
 
   // The Invoices app (system_3 #8367): one person's invoicing. The server
@@ -620,9 +625,16 @@
           if (!ids.length) {
             if (!month) this.reviewSummary = 'Nothing to review: every one of those payments already has an invoice.';
             else {
-              this.reviewSummary = (res.skipped || []).length
-                ? `${monthLabel(month)}: every paid-work payment already has an invoice.`
-                : `${monthLabel(month)}: no paid-work payments to invoice.`;
+              // Left out, refunded or reversed in full (system_3 #12350
+              // ruling 10): the server names them under `left_out`.
+              const leftOut = (res.left_out || []).length;
+              const skipped = (res.skipped || []).length;
+              if (leftOut) this.reviewSummary = monthLeftOutLine(monthLabel(month), leftOut, skipped);
+              else {
+                this.reviewSummary = skipped
+                  ? `${monthLabel(month)}: every paid-work payment already has an invoice.`
+                  : `${monthLabel(month)}: no paid-work payments to invoice.`;
+              }
             }
             return;
           }
