@@ -275,12 +275,13 @@
         >
           <template #cell-paid_on="{ row }"><span class="nowrap">{{ row.type === 'fee' ? writtenMonth(row.paid_on) : writtenDay(row.paid_on) }}</span></template>
           <template #cell-description="{ row }">
-            <span class="description" data-test="book-row-description">
-              <template v-if="row.who">{{ row.who }}</template>
-              <template v-if="row.who && row.what"> · </template>
-              <span v-if="row.what" :class="{ muted: !!row.who }">{{ row.what }}</span>
-              <template v-if="!row.who && !row.what">—</template>
-            </span>
+            <!-- Who and what are two facts of a dot-join, as on Transactions
+                 (system_3 #14406): a break between them hides the dot. -->
+            <span class="description dot-join" data-test="book-row-description"><span class="dot-join__line"><span v-if="row.who">{{ row.who }}</span><span
+              v-if="row.what"
+            ><span v-if="row.who" class="dot-join__sep"> · </span><span :class="{ muted: !!row.who }" data-test="book-row-what">{{ row.what }}</span></span><span
+              v-if="!row.who && !row.what"
+            >—</span></span></span>
             <span v-if="!row.counted" class="muted not-counted" data-test="book-row-not-counted">{{ NOT_COUNTED_ROW }}</span>
           </template>
           <template #cell-category="{ row }"><span class="muted">{{ row.categoryLabel }}</span></template>

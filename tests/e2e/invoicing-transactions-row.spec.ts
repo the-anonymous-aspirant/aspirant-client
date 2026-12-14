@@ -1,5 +1,6 @@
 import { test, expect, type Page, type Route, type Locator } from '@playwright/test';
 import { seedTrustedSessionAs, dismissMobileSidebarIfPresent } from './helpers/mockBackend';
+import { seenLines } from './helpers/seenLines';
 
 /** Transactions at desktop (system_3 #12275, from the #11498 review's D2-1,
  *  D2-2 and D2-3): a row reads the Book's "{who} · {what}" with at most one
@@ -450,43 +451,6 @@ test.describe('#14324 the muted line never starts a line with a dot', () => {
     }),
   ];
 
-  // The line as the reader sees it: each visual line's visible characters,
-  // left to right. A character outside an ancestor's inline clip (a
-  // dot-join's hung dot) is not seen.
-  const seenLines = (loc: Locator) =>
-    loc.evaluate((el) => {
-      let left = -Infinity;
-      let right = Infinity;
-      for (let n: HTMLElement | null = el as HTMLElement; n; n = n.parentElement) {
-        if (getComputedStyle(n).overflowX === 'visible') continue;
-        const r = n.getBoundingClientRect();
-        left = Math.max(left, r.left);
-        right = Math.min(right, r.right);
-      }
-      const chars: { c: string; top: number; left: number }[] = [];
-      const walker = document.createTreeWalker(el, NodeFilter.SHOW_TEXT);
-      for (let n = walker.nextNode(); n; n = walker.nextNode()) {
-        const t = n.textContent || '';
-        for (let i = 0; i < t.length; i += 1) {
-          if (!t[i].trim()) continue;
-          const range = document.createRange();
-          range.setStart(n, i);
-          range.setEnd(n, i + 1);
-          const box = [...range.getClientRects()].find((x) => x.width > 0);
-          if (!box || box.right <= left + 1 || box.left >= right - 1) continue;
-          chars.push({ c: t[i], top: box.top, left: box.left });
-        }
-      }
-      const lines: { top: number; chars: typeof chars }[] = [];
-      for (const ch of chars) {
-        let line = lines.find((l) => Math.abs(l.top - ch.top) < 4);
-        if (!line) lines.push((line = { top: ch.top, chars: [] }));
-        line.chars.push(ch);
-      }
-      return lines
-        .sort((x, y) => x.top - y.top)
-        .map((l) => l.chars.sort((x, y) => x.left - y.left).map((x) => x.c).join(''));
-    });
 
   for (const width of [1440, 1280]) {
     test(`at ${width}: the reviewer's row and its three-fact sibling read whole, and no line of either starts or ends with "·"`, async ({ page }) => {
@@ -523,4 +487,73 @@ test.describe('#14324 the muted line never starts a line with a dot', () => {
       }
     }
   });
+});
+
+// system_3 #14406 (from #14324's c91634): the "{who} · {what}" line was one
+// run of text, so at 1440 "Jonas Beispiel · Geschenkgutschein" broke as
+// "Jonas Beispiel ·" / "Geschenkgutschein". Both cells are now dot-joins.
+test.describe('#14406 the who-and-what line never starts or ends a line with a dot', () => {
+  const bad = (lines: string[]) => lines.filter((l) => l.startsWith('·') || l.endsWith('·'));
+  // The Book's description column is wider than Transactions' at 1440, so the
+  // Jonas Beispiel row fits on one line there. These rows' "what" is one long
+  // word at lengths a character apart, so on the old markup one of them
+  // breaks just after the dot whatever the column's exact width.
+  const LONG = Array.from({ length: 13 }, (_, i) =>
+    pay({
+      id: 900 + i,
+      transaction_id: `M-long-${i}`,
+      paid_on: '2026-11-05T00:00:00Z',
+      method: 'cash',
+      sender_name: 'Jonas Beispiel-Nachbarhaus',
+      note: `Geschenkgutschein${'verlängerung'.slice(0, i)}`,
+      gross_cents: 1000 + i,
+    })
+  );
+
+  test('Transactions at 1440: the wrapping row and every other row', async ({ page }) => {
+    await open(page, 1440);
+    const cell = row(page, 'M-other').locator('[data-test="row-who-what"]');
+    await expect(cell).toHaveText('Jonas Beispiel · Geschenkgutschein');
+    await expect(row(page, 'M-other').locator('[data-test="row-who"]')).toHaveText('Jonas Beispiel');
+    await expect(row(page, 'M-other').locator('[data-test="row-what"]')).toHaveText('Geschenkgutschein');
+    const lines = await seenLines(cell);
+    expect(lines.length, `the fixture row wraps at 1440: ${JSON.stringify(lines)}`).toBeGreaterThan(1);
+    expect(bad(lines), JSON.stringify(lines)).toEqual([]);
+    for (const c of await page.locator('[data-test="row-who-what"]').all()) {
+      const l = await seenLines(c);
+      expect(bad(l), JSON.stringify(l)).toEqual([]);
+    }
+  });
+
+  test('the Book at 1440: long who-and-what rows, and every other row', async ({ page }) => {
+    await open(page, 1440, LONG);
+    await page.getByRole('tab', { name: 'Book' }).click();
+    const cells = page.locator('[data-test="book-row-description"]');
+    await expect(cells.filter({ hasText: 'Jonas Beispiel · Geschenkgutschein' }).first()).toBeVisible();
+    await expect(cells.filter({ hasText: /^Jonas Beispiel-Nachbarhaus · Geschenkgutscheinverlängerung$/ })).toHaveCount(1);
+    const all = await Promise.all((await cells.all()).map((c) => seenLines(c)));
+    expect(all.filter((l) => l.length > 1).length, `some rows wrap at 1440: ${JSON.stringify(all)}`).toBeGreaterThan(0);
+    expect(all.flatMap(bad), JSON.stringify(all.filter((l) => l.length > 1))).toEqual([]);
+  });
+
+  // §3.90 captures, written only when EVIDENCE_DIR is set.
+  for (const theme of ['light', 'dark'] as const) {
+    for (const [tab, width] of [['Transactions', 1440], ['Book', 1440], ['Transactions', 390]] as const) {
+      if (width === 390 && theme === 'dark') continue;
+      test(`§3.90 ${tab}-${width}-${theme}`, async ({ page }, testInfo) => {
+        test.skip(!process.env.EVIDENCE_DIR || testInfo.project.name !== 'chromium', 'evidence run only');
+        await page.addInitScript((t) => localStorage.setItem('theme', t), theme);
+        await page.emulateMedia({ colorScheme: theme });
+        await open(page, width, tab === 'Book' ? LONG : []);
+        if (tab === 'Book') await page.getByRole('tab', { name: 'Book' }).click();
+        const target = tab === 'Book'
+          ? page.locator('[data-test="book-row-description"]').filter({ hasText: 'Nachbarhaus' }).first()
+          : row(page, 'M-other');
+        await target.scrollIntoViewIfNeeded();
+        await expect(target).toBeVisible();
+        await page.waitForTimeout(300);
+        await page.screenshot({ path: `${process.env.EVIDENCE_DIR}/${tab.toLowerCase()}-${width}-${theme}.png`, animations: 'disabled' });
+      });
+    }
+  }
 });

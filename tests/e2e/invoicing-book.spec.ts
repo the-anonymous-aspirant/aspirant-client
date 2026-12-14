@@ -611,7 +611,8 @@ test.describe('#10459 Invoices app — the Book shows who was paid', () => {
         return c;
       };
       const root = getComputedStyle(document.documentElement);
-      const note = el.querySelector('span');
+      // By name: the cell's first span is the dot-join's line (#14406).
+      const note = el.querySelector('[data-test="book-row-what"]');
       return {
         cell: getComputedStyle(el).color,
         note: note ? getComputedStyle(note).color : null,
