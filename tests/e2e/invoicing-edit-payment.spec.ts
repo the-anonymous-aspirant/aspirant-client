@@ -1,4 +1,4 @@
-import { test, expect, type Page, type Route } from '@playwright/test';
+import { test, expect, type Locator, type Page, type Route } from '@playwright/test';
 import { seedTrustedSessionAs, dismissMobileSidebarIfPresent } from './helpers/mockBackend';
 import { pastDeaf, pressTwice } from './helpers/armedPress';
 import { openWaysIn } from './helpers/waysIn';
@@ -430,3 +430,59 @@ for (const size of [{ width: 390, height: 844 }, { width: 1440, height: 900 }]) 
     expect(fake.requests.filter((r) => r.method === 'POST').map((r) => r.path)).toEqual(['/invoicing/payments/3/remove']);
   });
 }
+
+// system_3 #12411-B3 (#14380), ruling 6: the dialog reads the fee the
+// provider took as a positive amount, whichever sign the file stored it with.
+test.describe('#14380 the Fee in a payment dialog reads as a positive amount', () => {
+  // The row by its label, not a hook of this build, so the run on the code
+  // before it fails on the amount.
+  const feeRow = (dialog: Locator) => dialog.locator('[data-test="edit-facts"] > div').filter({ has: dialog.page().locator('dt', { hasText: /^Fee$/ }) });
+  const withFees = (): Fake => {
+    const fake = newFake();
+    fake.payments.find((p) => p.transaction_id === 'PP-draft')!.fee_cents = -349;
+    fake.payments.find((p) => p.transaction_id === 'N26-imp')!.fee_cents = -150;
+    return fake;
+  };
+
+  test('a PayPal payment stored with -349 reads "Fee €3.49"', async ({ page }) => {
+    await open(page, withFees());
+    const dialog = await openEdit(page, 'PP-draft');
+    await expect(feeRow(dialog)).toHaveCount(1);
+    await expect(feeRow(dialog).locator('dd')).toHaveText('€3.49');
+    await expect(dialog.locator('[data-test="edit-facts"]')).not.toContainText('-€');
+    await expect(dialog.locator('[data-test="edit-facts"]')).not.toContainText('−€');
+  });
+
+  test('an N26 payment stored with -150 reads "Fee €1.50"', async ({ page }) => {
+    await open(page, withFees());
+    const dialog = await openEdit(page, 'N26-imp');
+    await expect(feeRow(dialog).locator('dd')).toHaveText('€1.50');
+  });
+
+  test('a guard: a payment with no fee has no Fee row', async ({ page }) => {
+    await open(page, withFees());
+    const dialog = await openEdit(page, 'PP-issued', 'Payment');
+    await expect(dialog.locator('[data-test="edit-facts"]')).toBeVisible();
+    await expect(feeRow(dialog)).toHaveCount(0);
+    await expect(dialog.locator('[data-test="edit-facts"]')).not.toContainText('Fee');
+  });
+
+  test.describe('§3.90 captures', () => {
+    test.skip(!process.env.EVIDENCE_DIR, 'evidence only');
+    test.skip(({ isMobile }) => isMobile, 'the widths are set here');
+    for (const width of [1440, 390]) {
+      for (const theme of ['light', 'dark'] as const) {
+        test(`the dialog of a PayPal payment with a fee at ${width}, ${theme}`, async ({ page }) => {
+          await page.addInitScript((t) => localStorage.setItem('theme', t), theme);
+          await page.emulateMedia({ colorScheme: theme });
+          await page.setViewportSize({ width, height: 900 });
+          await open(page, withFees());
+          const dialog = await openEdit(page, 'PP-draft');
+          await page.waitForTimeout(300);
+          await page.screenshot({ path: `${process.env.EVIDENCE_DIR}/edit-fee-${width}-${theme}.png`, animations: 'disabled' });
+          await expect(dialog).toBeVisible();
+        });
+      }
+    }
+  });
+});

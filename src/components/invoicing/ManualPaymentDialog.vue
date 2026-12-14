@@ -32,7 +32,9 @@
                  #12350 ruling 7). -->
             <div v-for="r in followerFacts" :key="r.key" data-test="edit-row-fact"><dt>{{ r.label }}</dt><dd>{{ r.text }}</dd></div>
             <div v-if="followers.length" data-test="edit-kept"><dt>Kept</dt><dd>{{ kept }}</dd></div>
-            <div v-if="payment.fee_cents"><dt>Fee</dt><dd>{{ formatMoney(payment.fee_cents, payment.currency) }}</dd></div>
+            <!-- What the provider took, as a positive amount, whichever sign
+                 the file stored it with (system_3 #12411 ruling 6). -->
+            <div v-if="payment.fee_cents" data-test="edit-fee"><dt>Fee</dt><dd>{{ formatMoney(Math.abs(payment.fee_cents), payment.currency) }}</dd></div>
             <div v-if="payment.sender_name"><dt>{{ imported ? `Paid by (${payerFrom})` : 'Paid by' }}</dt><dd>{{ payment.sender_name }}</dd></div>
             <div v-if="payment.sender_email"><dt>Email</dt><dd>{{ payment.sender_email }}</dd></div>
             <div v-if="!imported"><dt>Method</dt><dd>{{ methodLabel }}</dd></div>
