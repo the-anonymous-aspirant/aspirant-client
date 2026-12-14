@@ -1,6 +1,6 @@
 import { test, expect, type Page, type Route, type Locator } from '@playwright/test';
 import { seedTrustedSessionAs, dismissMobileSidebarIfPresent } from './helpers/mockBackend';
-import { seenLines } from './helpers/seenLines';
+import { seenLines, seenLineSteps } from './helpers/seenLines';
 
 /** Transactions at desktop (system_3 #12275, from the #11498 review's D2-1,
  *  D2-2 and D2-3): a row reads the Book's "{who} · {what}" with at most one
@@ -535,6 +535,29 @@ test.describe('#14406 the who-and-what line never starts or ends a line with a d
     expect(all.filter((l) => l.length > 1).length, `some rows wrap at 1440: ${JSON.stringify(all)}`).toBeGreaterThan(0);
     expect(all.flatMap(bad), JSON.stringify(all.filter((l) => l.length > 1))).toEqual([]);
   });
+
+  // system_3 #14417 (#14406's dogfood, c91791): a fact wider than its cell
+  // broke right after the hidden dot, so the clipped dot stood alone on a
+  // line and the reader saw a blank line between who and what (1280,
+  // Transactions). The LONG rows' whats are one word at thirteen lengths, so
+  // some of them outgrow the cell at each width.
+  for (const theme of ['light', 'dark'] as const) {
+    for (const width of [1280, 1440]) {
+      test(`#14417 no blank line inside a who-and-what line, ${width} ${theme}`, async ({ page }) => {
+        await page.addInitScript((t) => localStorage.setItem('theme', t), theme);
+        await page.emulateMedia({ colorScheme: theme });
+        await open(page, width, LONG);
+        for (const [tab, sel] of [['Transactions', '[data-test="row-who-what"]'], ['Book', '[data-test="book-row-description"]']] as const) {
+          if (tab === 'Book') await page.getByRole('tab', { name: 'Book' }).click();
+          const cells = page.locator(sel).filter({ hasText: 'Nachbarhaus' });
+          await expect(cells).toHaveCount(LONG.length);
+          const steps = await Promise.all((await cells.all()).map((c) => seenLineSteps(c)));
+          expect(steps.some((s) => s.length > 0), `${tab}: some long rows wrap at ${width}`).toBe(true);
+          expect(steps.flat().filter((s) => s > 1.5), `${tab} ${width}: steps ${JSON.stringify(steps)}`).toEqual([]);
+        }
+      });
+    }
+  }
 
   // §3.90 captures, written only when EVIDENCE_DIR is set.
   for (const theme of ['light', 'dark'] as const) {
