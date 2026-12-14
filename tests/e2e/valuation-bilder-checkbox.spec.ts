@@ -1,10 +1,10 @@
 import { test, expect, type Page } from '@playwright/test';
 import {
   installCommanderMocks,
-  seedTrustedSession,
   dismissMobileSidebarIfPresent,
   seedProcessedRows,
   PDF_UPLOAD_PAYLOAD,
+  seedTrustedSessionAs,
 } from './helpers/mockBackend';
 import {
   BILDER_FRAN_KUND,
@@ -47,7 +47,7 @@ async function generatedNote(page: Page): Promise<unknown> {
 
 test.describe('#8420 Bilder från kund', () => {
   test.beforeEach(async ({ page }) => {
-    await seedTrustedSession(page);
+    await seedTrustedSessionAs(page, 'jenny');
     await installCommanderMocks(page);
   });
 

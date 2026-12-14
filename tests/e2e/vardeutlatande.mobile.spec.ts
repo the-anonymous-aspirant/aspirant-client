@@ -1,9 +1,9 @@
 import { test, expect, type Page } from '@playwright/test';
 import {
   installCommanderMocks,
-  seedTrustedSession,
   dismissMobileSidebarIfPresent,
   PDF_UPLOAD_PAYLOAD,
+  seedTrustedSessionAs,
 } from './helpers/mockBackend';
 
 /** Mobile-only assertions on top of the shared regression spec. Native
@@ -18,7 +18,7 @@ test.describe('Värdeutlåtande BR-flow — mobile (iPhone 13)', () => {
       testInfo.project.name !== 'mobile-safari',
       'Mobile-only assertions; the desktop project covers the shared surfaces.',
     );
-    await seedTrustedSession(page);
+    await seedTrustedSessionAs(page, 'jenny');
     await installCommanderMocks(page);
   });
 

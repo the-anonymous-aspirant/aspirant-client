@@ -1,9 +1,9 @@
 import { test, expect, type Page, type Locator } from '@playwright/test';
 import {
   installCommanderMocks,
-  seedTrustedSession,
   dismissMobileSidebarIfPresent,
   seedProcessedRows,
+  seedTrustedSessionAs,
 } from './helpers/mockBackend';
 
 /**
@@ -79,7 +79,7 @@ for (const scheme of ['light', 'dark'] as const) {
   test.describe(`#8503 the history name field (${scheme})`, () => {
     test.beforeEach(async ({ page }) => {
       await page.emulateMedia({ colorScheme: scheme });
-      await seedTrustedSession(page);
+      await seedTrustedSessionAs(page, 'jenny');
       await installCommanderMocks(page);
       seedProcessedRows([{ id: 'row', name: 'Kunden återkom', final_values: { objekt_short: 'Testby Provlunda 1:76' } }]);
       await openHistory(page);

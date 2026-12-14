@@ -1,10 +1,10 @@
 import { test, expect, type Page } from '@playwright/test';
 import {
   installCommanderMocks,
-  seedTrustedSession,
   dismissMobileSidebarIfPresent,
   seedProcessedRows,
   PDF_UPLOAD_PAYLOAD,
+  seedTrustedSessionAs,
 } from './helpers/mockBackend';
 import { findPriorValuations, propertyKeys } from '../../src/components/valuation/priorValuations.js';
 
@@ -79,7 +79,7 @@ const valueRow = (page: Page) =>
 
 test.describe('#8419 Värderad tidigare', () => {
   test.beforeEach(async ({ page }) => {
-    await seedTrustedSession(page);
+    await seedTrustedSessionAs(page, 'jenny');
   });
 
   test('a property valued before shows the earlier date and value, in the banner and at the value field', async ({

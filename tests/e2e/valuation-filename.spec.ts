@@ -1,10 +1,10 @@
 import { test, expect, type Page } from '@playwright/test';
 import {
   installCommanderMocks,
-  seedTrustedSession,
   dismissMobileSidebarIfPresent,
   seedProcessedRows,
   PDF_UPLOAD_PAYLOAD,
+  seedTrustedSessionAs,
 } from './helpers/mockBackend';
 import { safeStem, statementFilename } from '../../src/components/valuation/statementFilename.js';
 
@@ -38,7 +38,7 @@ const pdfLink = (page: Page) => page.getByRole('link', { name: /Ladda ner \.pdf/
 
 test.describe('#8421 the saved statement is named after the property', () => {
   test.beforeEach(async ({ page }) => {
-    await seedTrustedSession(page);
+    await seedTrustedSessionAs(page, 'jenny');
     await installCommanderMocks(page);
   });
 

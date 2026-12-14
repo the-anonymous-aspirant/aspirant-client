@@ -1,9 +1,9 @@
 import { test, expect, type Page } from '@playwright/test';
 import {
   installCommanderMocks,
-  seedTrustedSession,
   dismissMobileSidebarIfPresent,
   seedProcessedRows,
+  seedTrustedSessionAs,
 } from './helpers/mockBackend';
 
 /**
@@ -39,7 +39,7 @@ function contrast(a: number[], b: number[]): number {
 
 test.describe('#8465 Tidigare värderingar on a phone', () => {
   test.beforeEach(async ({ page }) => {
-    await seedTrustedSession(page);
+    await seedTrustedSessionAs(page, 'jenny');
     await installCommanderMocks(page);
     seedProcessedRows([
       {

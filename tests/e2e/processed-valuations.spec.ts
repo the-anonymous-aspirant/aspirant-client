@@ -1,11 +1,11 @@
 import { test, expect, type Page } from '@playwright/test';
 import {
   installCommanderMocks,
-  seedTrustedSession,
   dismissMobileSidebarIfPresent,
   seedProcessedRows,
   processedSeed,
   PDF_UPLOAD_PAYLOAD,
+  seedTrustedSessionAs,
 } from './helpers/mockBackend';
 
 const HISTORY_TAB = 'Tidigare värderingar';
@@ -20,7 +20,7 @@ async function openHistory(page: Page): Promise<void> {
 
 test.describe('Tidigare värderingar tab — list + edit + delete', () => {
   test.beforeEach(async ({ page }) => {
-    await seedTrustedSession(page);
+    await seedTrustedSessionAs(page, 'jenny');
     await installCommanderMocks(page);
   });
 

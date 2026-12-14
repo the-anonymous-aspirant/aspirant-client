@@ -1,10 +1,10 @@
 import { test, expect, type Page } from '@playwright/test';
 import {
   installCommanderMocks,
-  seedTrustedSession,
   dismissMobileSidebarIfPresent,
   seedProcessedRows,
   PDF_UPLOAD_PAYLOAD,
+  seedTrustedSessionAs,
 } from './helpers/mockBackend';
 
 /**
@@ -56,7 +56,7 @@ const pageOverflow = (page: Page) =>
 
 test.describe('#8423 the Värdeutlåtande fits a phone', () => {
   test.beforeEach(async ({ page }) => {
-    await seedTrustedSession(page);
+    await seedTrustedSessionAs(page, 'jenny');
   });
 
   test('the review step has no sideways page scroll, with "Visa rådata" closed and open', async ({ page }) => {

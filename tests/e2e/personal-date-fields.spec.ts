@@ -1,7 +1,6 @@
 import { test, expect, type Page, type Route } from '@playwright/test';
 import {
   installCommanderMocks,
-  seedTrustedSession,
   seedTrustedSessionAs,
   dismissMobileSidebarIfPresent,
   PDF_UPLOAD_PAYLOAD,
@@ -27,7 +26,7 @@ const json = (route: Route, status: number, body: unknown) =>
 
 async function openReview(page: Page): Promise<void> {
   await page.clock.setFixedTime(NOW);
-  await seedTrustedSession(page);
+  await seedTrustedSessionAs(page, 'jenny');
   await installCommanderMocks(page);
   await page.goto('/member/personal/valuation-statement');
   await dismissMobileSidebarIfPresent(page);

@@ -154,5 +154,40 @@ for (const width of [390, 1440]) {
       await expect(page.locator('.chart-card')).toBeVisible();
       await expect(player(page)).toBeVisible();
     });
+
+    // Värdeutlåtande (system_3 #14344, UX walk 2026-12-14 AM.1; operator
+    // c87411 on #12886): Jenny's, and an admin's. It opened in full for any
+    // member, the one personal tool that did.
+    test('Värdeutlåtande refuses a member who is not its owner, and calls no commander route', async ({ page }) => {
+      const commander: string[] = [];
+      await page.route(/\/api\/commander\//, (route) => {
+        commander.push(route.request().url());
+        return json(route, 200, {});
+      });
+      await seedTrustedSessionAs(page, 'e2e_member');
+      await go(page, '/member/personal/valuation-statement');
+
+      await expect(page.getByRole('heading', { name: 'Värdeutlåtande', level: 1 })).toBeVisible();
+      await expect(refused(page)).toContainText(REFUSAL);
+      await expect(refused(page)).toContainText(REFUSAL_WHY);
+      await expect(retry(page)).toHaveCount(0);
+      await expect(page.getByRole('tab')).toHaveCount(0);
+      await expect(page.getByText('1. Ladda upp underlag')).toHaveCount(0);
+      await expect(page.getByRole('button', { name: /Extrahera värden|Fyll i för hand/ })).toHaveCount(0);
+      expect(commander).toEqual([]);
+    });
+
+    for (const who of ['jenny', 'admin'] as const) {
+      test(`Värdeutlåtande opens for ${who === 'jenny' ? 'its owner' : 'an admin'}`, async ({ page }) => {
+        await page.route(/\/api\/commander\//, (route) => json(route, 200, {}));
+        if (who === 'admin') await seedAdminSession(page);
+        else await seedTrustedSessionAs(page, 'jenny');
+        await go(page, '/member/personal/valuation-statement');
+
+        await expect(page.getByRole('tab', { name: 'Skapa' })).toBeVisible();
+        await expect(page.getByText('1. Ladda upp underlag')).toBeVisible();
+        await expect(refused(page)).toHaveCount(0);
+      });
+    }
   });
 }

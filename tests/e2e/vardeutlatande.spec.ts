@@ -1,11 +1,11 @@
 import { test, expect, type Page } from '@playwright/test';
 import {
   installCommanderMocks,
-  seedTrustedSession,
   dismissMobileSidebarIfPresent,
   PDF_UPLOAD_PAYLOAD,
   OPERATOR_DEFAULTS,
   GOLDEN_DOCX,
+  seedTrustedSessionAs,
 } from './helpers/mockBackend';
 
 const REVIEW_LEGEND = 'Granska och justera';
@@ -25,7 +25,7 @@ async function walkToReview(page: Page): Promise<void> {
 
 test.describe('Värdeutlåtande BR-flow regression', () => {
   test.beforeEach(async ({ page }) => {
-    await seedTrustedSession(page);
+    await seedTrustedSessionAs(page, 'jenny');
     await installCommanderMocks(page);
   });
 
@@ -719,7 +719,7 @@ test.describe('#5362 an extraction that recognised nothing', () => {
   };
 
   test('says so, names the file, and does not call it an error', async ({ page }) => {
-    await seedTrustedSession(page);
+    await seedTrustedSessionAs(page, 'jenny');
     await installCommanderMocks(page, { extractResponse: NOTHING_EXTRACTED });
     await walkToReview(page);
 
@@ -755,7 +755,7 @@ test.describe('#5362 an extraction that recognised nothing', () => {
       operator_defaults: {},
     };
 
-    await seedTrustedSession(page);
+    await seedTrustedSessionAs(page, 'jenny');
     await installCommanderMocks(page, { extractResponse: NO_TEXT });
     await walkToReview(page);
 
@@ -786,7 +786,7 @@ test.describe('#5362 an extraction that recognised nothing', () => {
   test('#5910 a re-printed vector PDF is told to upload the original, not called a scan', async ({ page }) => {
     // A digital PDF re-printed to outlined glyphs: the text layer is gone but
     // the original extracts cleanly. "It's a scan" is wrong advice.
-    await seedTrustedSession(page);
+    await seedTrustedSessionAs(page, 'jenny');
     await installCommanderMocks(page, { extractResponse: noTextDoc('reprinted_vector', 'omtryckt.pdf') });
     await walkToReview(page);
 
@@ -800,7 +800,7 @@ test.describe('#5362 an extraction that recognised nothing', () => {
   });
 
   test('#5910 a true raster scan still gets the scan caution', async ({ page }) => {
-    await seedTrustedSession(page);
+    await seedTrustedSessionAs(page, 'jenny');
     await installCommanderMocks(page, { extractResponse: noTextDoc('raster_scan', 'foto.pdf') });
     await walkToReview(page);
 
@@ -815,7 +815,7 @@ test.describe('#5362 an extraction that recognised nothing', () => {
   test('#5910 an unknown sub-kind falls back to the scan caution, never the new copy', async ({ page }) => {
     // The absent-value discipline: only assert the re-printed advice when the
     // field is present and matches. `unknown` (and absent) must fall through.
-    await seedTrustedSession(page);
+    await seedTrustedSessionAs(page, 'jenny');
     await installCommanderMocks(page, { extractResponse: noTextDoc('unknown', 'okänt.pdf') });
     await walkToReview(page);
 
@@ -843,7 +843,7 @@ test.describe('#5362 an extraction that recognised nothing', () => {
       operator_defaults: {},
     };
 
-    await seedTrustedSession(page);
+    await seedTrustedSessionAs(page, 'jenny');
     await installCommanderMocks(page, { extractResponse: ocrPartial });
     await walkToReview(page);
 
@@ -863,7 +863,7 @@ test.describe('#5362 an extraction that recognised nothing', () => {
     // The proxy answers 504 when OCR-era extraction runs past its deadline
     // (jenny's user-reported 502). The client must say "took too long", not the
     // generic "Misslyckades att extrahera" that reads as "your file was refused".
-    await seedTrustedSession(page);
+    await seedTrustedSessionAs(page, 'jenny');
     await installCommanderMocks(page, {
       extractStatus: 504,
       extractErrorBody: {
@@ -891,7 +891,7 @@ test.describe('#5362 an extraction that recognised nothing', () => {
     // A logged-out member's upload 401s. It must NOT reach the timeout/retry
     // message (retrying without a session fails forever) — the 401 interceptor
     // takes them to login and says the session ended.
-    await seedTrustedSession(page);
+    await seedTrustedSessionAs(page, 'jenny');
     await installCommanderMocks(page, {
       extractStatus: 401,
       extractErrorBody: { error: { message: 'unauthorized' } },
@@ -925,7 +925,7 @@ test.describe('#5362 an extraction that recognised nothing', () => {
   test('#5919 a non-timeout extract failure keeps the generic failure framing', async ({ page }) => {
     // A genuine 502 (commander down) is NOT slowness — it must stay the generic
     // message, so the 504 slowness copy stays specific to the timeout it names.
-    await seedTrustedSession(page);
+    await seedTrustedSessionAs(page, 'jenny');
     await installCommanderMocks(page, {
       extractStatus: 502,
       extractErrorBody: { error: { message: 'Commander service unavailable' } },
@@ -946,7 +946,7 @@ test.describe('#5362 an extraction that recognised nothing', () => {
     // extraction and the ~100s edge cut it. The fix sends one request per file;
     // #5979 makes each an async submit (extract-async) so a single long file also
     // survives. Here: two files → two separate submits.
-    await seedTrustedSession(page);
+    await seedTrustedSessionAs(page, 'jenny');
     const submitBodies: string[] = [];
     page.on('request', r => {
       if (/valuation-statement\/extract-async$/.test(r.url())) submitBodies.push(r.postData() ?? '');
@@ -969,7 +969,7 @@ test.describe('#5362 an extraction that recognised nothing', () => {
   test('#5972/#5979 one file failing keeps the other file’s result and names the failure', async ({ page }) => {
     // Per-file isolation over the async path: if one file's job/submit fails, its
     // failure is named and the succeeded file's extraction is NOT discarded (#5969).
-    await seedTrustedSession(page);
+    await seedTrustedSessionAs(page, 'jenny');
     await installCommanderMocks(page);
     // Override the async submit (registered last, so it wins): datavardering gets a
     // job, lgh_utdrag times out (504) at submit.
@@ -1030,7 +1030,7 @@ test.describe('#5362 an extraction that recognised nothing', () => {
   test('#5979 a job that completes via polling reaches the merged review', async ({ page }) => {
     // The async happy path: submit → poll → done → merge. Asserts the client hits
     // extract-async and the jobs poll, then renders the review.
-    await seedTrustedSession(page);
+    await seedTrustedSessionAs(page, 'jenny');
     let sawSubmit = false;
     let sawPoll = false;
     page.on('request', r => {
@@ -1046,7 +1046,7 @@ test.describe('#5362 an extraction that recognised nothing', () => {
   test('#5979 a failed async job names the file, never the bare catch-all', async ({ page }) => {
     // A job that crashes server-side surfaces as a named failure, not the opaque
     // "Servern svarade inte".
-    await seedTrustedSession(page);
+    await seedTrustedSessionAs(page, 'jenny');
     await installCommanderMocks(page, { jobFails: true });
     await page.goto('/member/personal/valuation-statement');
     await dismissMobileSidebarIfPresent(page);
@@ -1063,7 +1063,7 @@ test.describe('#5362 an extraction that recognised nothing', () => {
     // Graceful fallback (#5920 pattern): an older server without extract-async
     // 404s the submit; the client falls back to sync /extract and still reaches
     // the review, so the feature is never dark.
-    await seedTrustedSession(page);
+    await seedTrustedSessionAs(page, 'jenny');
     let sawSyncExtract = false;
     page.on('request', r => {
       if (/valuation-statement\/extract$/.test(r.url())) sawSyncExtract = true;
@@ -1083,7 +1083,7 @@ test.describe('#5362 an extraction that recognised nothing', () => {
     // objekt/kommun (proving doc A's still wins — class-priority order, not
     // latest-wins) plus the adress and date doc A lacks (proving they now merge
     // in rather than being dropped).
-    await seedTrustedSession(page);
+    await seedTrustedSessionAs(page, 'jenny');
     await installCommanderMocks(page, {
       extractResponse: {
         documents: [
@@ -1166,7 +1166,7 @@ test.describe('#5362 an extraction that recognised nothing', () => {
       operator_defaults: {},
     };
 
-    await seedTrustedSession(page);
+    await seedTrustedSessionAs(page, 'jenny');
     await installCommanderMocks(page, { extractResponse: digitalPartial });
     await walkToReview(page);
 
@@ -1208,7 +1208,7 @@ test.describe('#5362 an extraction that recognised nothing', () => {
       operator_defaults: {},
     };
 
-    await seedTrustedSession(page);
+    await seedTrustedSessionAs(page, 'jenny');
     await installCommanderMocks(page, { extractResponse: mixed });
     await walkToReview(page);
 
@@ -1232,7 +1232,7 @@ test.describe('#5362 an extraction that recognised nothing', () => {
     };
     delete withoutOutcome.documents[0].outcome;
 
-    await seedTrustedSession(page);
+    await seedTrustedSessionAs(page, 'jenny');
     await installCommanderMocks(page, { extractResponse: withoutOutcome });
     await walkToReview(page);
 
@@ -1254,7 +1254,7 @@ test.describe('#5362 an extraction that recognised nothing', () => {
     // test cannot catch this — it runs the default mock, where this block
     // never renders.
     await page.setViewportSize({ width: 390, height: 844 });
-    await seedTrustedSession(page);
+    await seedTrustedSessionAs(page, 'jenny');
 
     await installCommanderMocks(page);
     await walkToReview(page);
@@ -1271,7 +1271,7 @@ test.describe('#5362 an extraction that recognised nothing', () => {
   });
 
   test('stays out of the way when the extractor read the documents', async ({ page }) => {
-    await seedTrustedSession(page);
+    await seedTrustedSessionAs(page, 'jenny');
     await installCommanderMocks(page);
     await walkToReview(page);
 
@@ -1281,7 +1281,7 @@ test.describe('#5362 an extraction that recognised nothing', () => {
 
 test.describe('#5914 manual data-entry route', () => {
   test('cold Skapa tab, zero files: reach the review form, fill by hand, generate', async ({ page }) => {
-    await seedTrustedSession(page);
+    await seedTrustedSessionAs(page, 'jenny');
     await installCommanderMocks(page);
     await page.goto('/member/personal/valuation-statement');
     await dismissMobileSidebarIfPresent(page);
@@ -1321,7 +1321,7 @@ test.describe('#5914 manual data-entry route', () => {
   });
 
   test('no extraction banners on a manual review — there is no document to describe', async ({ page }) => {
-    await seedTrustedSession(page);
+    await seedTrustedSessionAs(page, 'jenny');
     await installCommanderMocks(page);
     await page.goto('/member/personal/valuation-statement');
     await dismissMobileSidebarIfPresent(page);
@@ -1339,7 +1339,7 @@ test.describe('#5915 OCR announcement + estimate on the extract step', () => {
   const PDF_UPLOAD = PDF_UPLOAD_PAYLOAD;
 
   test('an OCR upload announces scanning and an estimate, not the generic phases', async ({ page }) => {
-    await seedTrustedSession(page);
+    await seedTrustedSessionAs(page, 'jenny');
     // The extract is held open until the status has been read (system_3 #13719).
     let release!: () => void;
     const extractGate = new Promise<void>((r) => (release = r));
@@ -1371,7 +1371,7 @@ test.describe('#5915 OCR announcement + estimate on the extract step', () => {
   });
 
   test('a digital upload shows the generic phases, no scanning message', async ({ page }) => {
-    await seedTrustedSession(page);
+    await seedTrustedSessionAs(page, 'jenny');
     await installCommanderMocks(page, {
       decideResponse: {
         documents: [{ filename: 'digital.pdf', ocr_required: false, no_text_subkind: null, page_count: 1, estimated_ocr_seconds: 0 }],
@@ -1393,7 +1393,7 @@ test.describe('#5915 OCR announcement + estimate on the extract step', () => {
 
 test.describe('#5915 /decide fallback (old commander)', () => {
   test('a 404 from /decide falls back to the generic phases, never a half-init OCR banner, and extract still proceeds', async ({ page }) => {
-    await seedTrustedSession(page);
+    await seedTrustedSessionAs(page, 'jenny');
     await installCommanderMocks(page, { extractDelayMs: 1800 });
     // An older commander has no /decide: 404 the pre-flight. Registered AFTER
     // installCommanderMocks so it wins (page.route is LIFO). This is the
