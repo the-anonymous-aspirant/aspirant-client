@@ -2,6 +2,20 @@
   <!-- Intended user: sister (värdering) (personal app — #4184 IA) -->
   <div class="valuation-view page">
     <h1>Värdeutlåtande</h1>
+    <!-- The tool is Jenny's, and an admin's (operator, c87411 on system_3
+         #12886). A member who is not its owner gets the refusal every Swedish
+         personal app gives, and nothing else: no tabs, no drop zone, and no
+         request to commander (system_3 #14344, UX walk 2026-12-14 AM.1). The
+         hub's own rule decides, so the page and its card never disagree. The
+         server enforces the same rule (#14343). -->
+    <ReadState
+      v-if="!ownsTool"
+      state="refused"
+      :heading="refusalWords.heading"
+      :message="refusalWords.message"
+      data-test="valuation-read-state"
+    />
+    <template v-else>
     <h2 v-if="activeTab === 'create'" class="page-subtitle">
       Skapa ett värdeutlåtande från PDF-underlag
     </h2>
@@ -835,6 +849,7 @@
         </div>
       </dl>
     </div>
+    </template>
   </div>
 </template>
 
@@ -852,6 +867,9 @@ import {
 } from '@/components/valuation/bilderNote.js';
 
 import ValuationStep from '@/components/ValuationStep.vue';
+import ReadState from '@/components/ReadState.vue';
+import { REFUSAL_WORDS_SV } from '@/components/readError.js';
+import { ownsPersonalApp } from '@/views/member/apps.js';
 import {
   findPriorValuations,
   formatAmount,
@@ -908,9 +926,15 @@ const BLANK_CONFIDENCE = () => ({
 });
 
 export default {
-  components: { AspBadge, AspButton, AspCheckbox, AspDateInput, AspInput, AspModal, AspSegmented, AspSelect, AspTextarea, ValuationStep },
+  components: { AspBadge, AspButton, AspCheckbox, AspDateInput, AspInput, AspModal, AspSegmented, AspSelect, AspTextarea, ReadState, ValuationStep },
   data() {
     return {
+      ownsTool: ownsPersonalApp(
+        'valuation-statement',
+        localStorage.getItem('user_name'),
+        localStorage.getItem('user_role')
+      ),
+      refusalWords: REFUSAL_WORDS_SV,
       step: 'upload',
       isDragging: false,
       uploadedFiles: [],

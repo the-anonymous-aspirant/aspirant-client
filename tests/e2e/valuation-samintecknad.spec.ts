@@ -1,9 +1,9 @@
 import { test, expect, type Page } from '@playwright/test';
 import {
   installCommanderMocks,
-  seedTrustedSession,
   dismissMobileSidebarIfPresent,
   PDF_UPLOAD_PAYLOAD,
+  seedTrustedSessionAs,
 } from './helpers/mockBackend';
 
 const REVIEW_LEGEND = 'Granska och justera';
@@ -60,7 +60,7 @@ async function walkToReview(page: Page): Promise<void> {
 
 test.describe('#6006 OBS! samintecknad', () => {
   test.beforeEach(async ({ page }) => {
-    await seedTrustedSession(page);
+    await seedTrustedSessionAs(page, 'jenny');
   });
 
   test('a samintecknad fastighetsutdrag opens the modal, and the warning stays after closing it', async ({

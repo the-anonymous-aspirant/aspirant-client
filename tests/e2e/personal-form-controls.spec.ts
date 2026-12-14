@@ -1,9 +1,9 @@
 import { test, expect, type Page } from '@playwright/test';
 import {
   installCommanderMocks,
-  seedTrustedSession,
   dismissMobileSidebarIfPresent,
   PDF_UPLOAD_PAYLOAD,
+  seedTrustedSessionAs,
 } from './helpers/mockBackend';
 
 /**
@@ -60,7 +60,7 @@ async function restBoundary(locator: ReturnType<Page['locator']>): Promise<numbe
 
 test.describe('#4480 personal form controls are DS components', () => {
   test.beforeEach(async ({ page }) => {
-    await seedTrustedSession(page);
+    await seedTrustedSessionAs(page, 'jenny');
     await installCommanderMocks(page);
   });
 

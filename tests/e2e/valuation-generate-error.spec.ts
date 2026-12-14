@@ -1,9 +1,9 @@
 import { test, expect, type Page } from '@playwright/test';
 import {
   installCommanderMocks,
-  seedTrustedSession,
   dismissMobileSidebarIfPresent,
   type InstallOpts,
+  seedTrustedSessionAs,
 } from './helpers/mockBackend';
 
 /**
@@ -21,7 +21,7 @@ const DETAIL =
   'Set your appraiser identity before generating.';
 
 async function generateWith(page: Page, opts: InstallOpts): Promise<void> {
-  await seedTrustedSession(page);
+  await seedTrustedSessionAs(page, 'jenny');
   await installCommanderMocks(page, opts);
   await page.goto('/member/personal/valuation-statement');
   await dismissMobileSidebarIfPresent(page);
