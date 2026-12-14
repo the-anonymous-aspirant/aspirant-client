@@ -301,37 +301,45 @@ test.describe('#14378 the counting line', () => {
     await expect(page.locator('[data-test="book-pdf-caption"]')).toContainText('4 entries');
   });
 
-  // Until B2 (#14379) prints the fee rows, the PDF of a book with fees is the
-  // PDF of the same book without them: no fee row, and the totals as before.
-  test('a guard until B2: the PDF of case D is the PDF of case D with no fee', async ({ browser }) => {
-    const pdfOf = async (c: Json) => {
-      const page = await browser.newPage();
-      await page.clock.setFixedTime(OCTOBER);
-      await openBook(page, caseFake(c));
-      await expect(month(page, '2026-10')).toBeVisible();
-      await page.evaluate(() => {
-        document.addEventListener('book-pdf', (e) => { (window as any).__bookPdf = JSON.stringify((e as CustomEvent).detail); }, { once: true });
-      });
-      const done = page.waitForEvent('download');
-      await page.locator('[data-test="book-pdf"]').click();
-      await done;
-      const caption = await page.locator('[data-test="book-pdf-caption"]').textContent();
-      const doc = JSON.parse(await page.evaluate(() => (window as any).__bookPdf)).doc;
-      await page.close();
-      return { caption, content: JSON.stringify(doc.content) };
-    };
-    const noFee = JSON.parse(JSON.stringify(byCase('D')));
-    for (const p of noFee.payments) p.fee_cents = 0;
-    const withFees = await pdfOf(byCase('D'));
-    expect(withFees.content).not.toContain('fees');
-    expect(withFees.content).not.toContain('Gebühren');
-    expect(withFees).toEqual(await pdfOf(noFee));
+  // B2 (#14379): the PDF the button makes holds the tab's fee row, last in
+  // its month, in the file's German, and its totals include it; the caption
+  // still counts the dated rows only.
+  test('#14379 the PDF of case D: the fee row last in October, the totals and the sentence', async ({ page }) => {
+    await page.clock.setFixedTime(OCTOBER);
+    await openBook(page, caseFake(byCase('D')));
+    await expect(month(page, '2026-10')).toBeVisible();
+    await expect(page.locator('[data-test="book-pdf-caption"]')).toContainText('4 entries');
+    await page.evaluate(() => {
+      document.addEventListener('book-pdf', (e) => { (window as any).__bookPdf = JSON.stringify((e as CustomEvent).detail); }, { once: true });
+    });
+    const done = page.waitForEvent('download');
+    await page.locator('[data-test="book-pdf"]').click();
+    await done;
+    const doc = JSON.parse(await page.evaluate(() => (window as any).__bookPdf)).doc;
+    const text = (c: Json) => (Array.isArray(c.text) ? c.text.map((t: any) => (typeof t === 'string' ? t : t.text)).join('') : c.text);
+    const oct = (doc.content as Json[]).find((n) => n.table)!;
+    const rows = oct.table.body.slice(2).map((r: Json[]) => r.map(text));
+    expect(rows).toHaveLength(5);
+    expect(rows[4]).toEqual(['Okt. 2026', 'PayPal-Gebühren · aus 2 Zahlungen', 'Folgt den Zahlungen', '', '', '−4,69 €']);
+    expect(oct.table.body[0][0].columns[1].text).toBe('Einnahmen 170,00 €    Ausgaben gesamt −34,69 €    Ergebnis 135,31 €');
+    expect(doc.content[1].text).toContain('außer Privat. Die Gebühren, die von diesen Zahlungen einbehalten wurden, zählen zu den Ausgaben.');
+    expect(JSON.stringify(doc.content)).not.toContain('PayPal fees');
   });
 });
 
 test.describe('#14378 §3.90 captures', () => {
   test.skip(!process.env.EVIDENCE_DIR, 'evidence only');
   test.skip(({ isMobile }) => isMobile, 'the widths are set here');
+
+  // #14379: the Book entries PDF of case D, as the button saves it.
+  test('the Book entries PDF of case D', async ({ page }) => {
+    await page.clock.setFixedTime(OCTOBER);
+    await openBook(page, caseFake(byCase('D')));
+    await expect(month(page, '2026-10')).toBeVisible();
+    const done = page.waitForEvent('download');
+    await page.locator('[data-test="book-pdf"]').click();
+    await (await done).saveAs(`${process.env.EVIDENCE_DIR}/book-entries-case-d.pdf`);
+  });
 
   for (const width of [1440, 768, 390]) {
     for (const theme of ['light', 'dark'] as const) {

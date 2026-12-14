@@ -190,6 +190,15 @@ export const pageFooterText = (current, count) => `Seite ${current} von ${count}
 
 const GERMAN_MONTHS = Object.freeze(['Januar', 'Februar', 'März', 'April', 'Mai', 'Juni', 'Juli', 'August', 'September', 'Oktober', 'November', 'Dezember']);
 
+// §3.178 Decision 4's short months, for a row dated by its month.
+const GERMAN_MONTHS_SHORT = Object.freeze(['Jan.', 'Feb.', 'März', 'Apr.', 'Mai', 'Juni', 'Juli', 'Aug.', 'Sept.', 'Okt.', 'Nov.', 'Dez.']);
+
+// "2026-10" (or a day in it) -> "Okt. 2026".
+export function fileShortMonth(key) {
+  const m = /^(\d{4})-(\d{2})/.exec(String(key || ''));
+  return m ? `${GERMAN_MONTHS_SHORT[Number(m[2]) - 1]} ${m[1]}` : '';
+}
+
 // "2026-07" -> "Juli 2026"; '' -> the undated group's word.
 export function fileMonth(key) {
   const m = /^(\d{4})-(\d{2})$/.exec(String(key || ''));
@@ -257,6 +266,13 @@ export function bookFileWords({ selection, presets, categories }) {
   const expenseWord = (name) => (isStarter(name) && EXPENSE_FILE_WORDS[name] ? label(EXPENSE_FILE_WORDS[name]) : name);
   const incomeWord = (key) => (INCOME_FILE_WORDS[key] ? label(INCOME_FILE_WORDS[key]) : key);
   const name = fileSelectionName(selection, presets);
+  // The same set "(vorgegeben)" is decided against: every category of zirs
+  // the server lists, removed ones included (#12411 ruling 8).
+  const own = new Set((categories || []).filter((c) => !c.builtin).map((c) => wordKey(c.name)));
+  const feeLabel = (source) => {
+    const word = FEE_FILE_WORDS[source] || source;
+    return own.has(wordKey(word)) ? word + FEE_CLASH_MARK : word;
+  };
 
   const sorted = (words) => [...words].sort(deCollator.compare);
   const income = sorted(INCOME_KEYS.filter((k) => selection.income.includes(k)).map(incomeWord));
@@ -271,7 +287,9 @@ export function bookFileWords({ selection, presets, categories }) {
 
   return {
     selectionName: name,
+    feeLabel,
     category: (row) => {
+      if (isFee(row)) return feeFollowsFileWord(row.payments);
       // A refund or reversal follows its payment (ruling 8), with the app's
       // "(vorgegeben)" when one of zir categories has the same name.
       if (row.follows) return label(FOLLOWS_FILE_WORD);
@@ -313,6 +331,18 @@ export const FOLLOWING_FILE_WORDS = Object.freeze({
   reversal_returned: 'Rückbuchung zurückerhalten',
 });
 export const FOLLOWS_FILE_WORD = 'Folgt der Zahlung';
+
+// A month's fee row (system_3 #12411 ruling 6), in the file's German (design
+// c77047): the provider's fees, how many payments they were taken from, and
+// the payments they follow. The screen's English row is not printed.
+export const FEE_FILE_WORDS = Object.freeze({ paypal: 'PayPal-Gebühren', n26: 'N26-Gebühren' });
+// A category of zirs with the same name: §3.177's mark, kept (c77047).
+export const FEE_CLASH_MARK = ' (aus Zahlungen)';
+export const feeFromFileWords = (n) => (n === 1 ? 'aus 1 Zahlung' : `aus ${n} Zahlungen`);
+export const feeFollowsFileWord = (n) => (n === 1 ? FOLLOWS_FILE_WORD : 'Folgt den Zahlungen');
+// The counting line's sentence while the file holds a fee row (c77047).
+export const FEES_FILE_SENTENCE = 'Die Gebühren, die von diesen Zahlungen einbehalten wurden, zählen zu den Ausgaben.';
+const isFee = (row) => row.type === 'fee';
 const followingWhat = (row) => `${FOLLOWING_FILE_WORDS[row.refund.kind] || row.refund.kind}, Zahlung vom ${fileDay(row.follows.paid_on)}`;
 
 const whoAndWhat = (row) => {
@@ -358,8 +388,10 @@ function columns(withInvoice) {
 function cell(col, row, words) {
   switch (col.key) {
     case 'paid_on':
-      return { text: fileDay(row.paid_on), noWrap: true };
+      return { text: isFee(row) ? fileShortMonth(row.paid_on) : fileDay(row.paid_on), noWrap: true };
     case 'description':
+      // The provider's fees in body ink, then from how many payments, muted.
+      if (isFee(row)) return { text: [words.feeLabel(row.source), { text: ` · ${feeFromFileWords(row.payments)}`, style: 'muted' }] };
       // A row in another currency is listed, not counted, and says so as
       // the Book does (system_3 #12258).
       if (row.counted === false) return { text: [whoAndWhat(row), { text: `\n${FILE_WORDS.notCountedRow}`, style: 'muted' }] };
@@ -371,7 +403,7 @@ function cell(col, row, words) {
     case 'in':
       return { text: row.type === 'in' ? fileMoney(row.amount_cents, row.currency) : '', alignment: RIGHT, noWrap: true };
     default:
-      return { text: row.type === 'out' ? fileMoney(-row.amount_cents, row.currency) : '', alignment: RIGHT, noWrap: true };
+      return { text: row.type === 'out' || isFee(row) ? fileMoney(-row.amount_cents, row.currency) : '', alignment: RIGHT, noWrap: true };
   }
 }
 
@@ -416,7 +448,10 @@ function emptyMonth(month) {
 
 // The texts a row puts on the page from the Book: the cells "Wer und wofür",
 // "Kategorie" and "Rechnung" (the date and the amounts are the app's own).
-const rowTexts = (row, words) => [whoAndWhat(row), words.category(row) || '', (row.issuedInvoice && row.issuedInvoice.number) || ''];
+const rowTexts = (row, words) =>
+  isFee(row)
+    ? [words.feeLabel(row.source), words.category(row)]
+    : [whoAndWhat(row), words.category(row) || '', (row.issuedInvoice && row.issuedInvoice.number) || ''];
 
 // How many entries, and whether the title, hold a character `has` cannot
 // print (`unprintable` from fontCoverage.js does the counting by
@@ -475,13 +510,15 @@ export function bookPdfDoc({ months, words, monthKey = '', madeOn, uncategorised
   );
   total.resultCents = total.inCents - total.outCents;
   const notCounted = notCountedFileLine(months.flatMap((m) => m.rows || []));
+  // Second, while a month of the file has a fee row (#12411 ruling 7).
+  const fees = months.some((m) => (m.rows || []).some(isFee)) ? FEES_FILE_SENTENCE : '';
 
   const content = [
     { text: title, style: 'title' },
     // What is left out comes directly after what counts: rows in another
     // currency (design ack c76261 on system_3 #12258), then Uncategorised.
     // The CSV's line has no full stop; here it runs on, so it takes one.
-    { text: [words.countingSentence, notCounted ? `${notCounted}.` : '', uncategorisedFileLine(uncategorised)].filter(Boolean).join(' '), style: 'counting', margin: [0, 4, 0, 0] },
+    { text: [words.countingSentence, fees, notCounted ? `${notCounted}.` : '', uncategorisedFileLine(uncategorised)].filter(Boolean).join(' '), style: 'counting', margin: [0, 4, 0, 0] },
   ];
   // Where the file says what it counts and leaves out (ruling 2).
   const lost = unprintable ? unprintableFileLine(unprintable) : '';
