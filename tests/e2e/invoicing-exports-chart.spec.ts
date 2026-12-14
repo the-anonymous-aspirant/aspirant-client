@@ -254,8 +254,8 @@ test.describe('#9948 Invoices app — the exports say what they hold', () => {
     await open(page, fake);
     await expect(page.locator('[data-test="export-all-csv"]')).toHaveText('Invoice list (CSV)');
     await expect(page.locator('[data-test="export-zip"]')).toHaveText('Invoice list (PDF)');
-    await expect(page.locator('[data-test="export-csv-scope"]')).toHaveText('3 invoices, one row each: issued and cancelled. Drafts are left out.');
-    await expect(page.locator('[data-test="export-zip-scope"]')).toHaveText('2 PDFs in a ZIP: issued invoices only. Cancelled ones and drafts are left out.');
+    await expect(page.locator('[data-test="export-csv-scope"]')).toHaveText('3 invoices from all months, one row each: issued and cancelled. Drafts are left out.');
+    await expect(page.locator('[data-test="export-zip-scope"]')).toHaveText('2 PDFs from all months, in a ZIP: issued invoices only. Cancelled ones and drafts are left out.');
     await expect(page.locator('[data-test="export-zip"]')).toHaveAttribute('aria-describedby', 'export-zip-scope');
     expect(fake.requests).toContain('/invoicing/invoices');
   });
@@ -279,8 +279,8 @@ test.describe('#9948 Invoices app — the exports say what they hold', () => {
     const fake = newFake();
     fake.issued = [inv(1, '2026-07-03')];
     await open(page, fake);
-    await expect(page.locator('[data-test="export-csv-scope"]')).toHaveText('1 invoice, one row: issued and cancelled. Drafts are left out.');
-    await expect(page.locator('[data-test="export-zip-scope"]')).toHaveText('1 PDF in a ZIP: issued invoices only. Cancelled ones and drafts are left out.');
+    await expect(page.locator('[data-test="export-csv-scope"]')).toHaveText('1 invoice from all months, one row: issued and cancelled. Drafts are left out.');
+    await expect(page.locator('[data-test="export-zip-scope"]')).toHaveText('1 PDF from all months, in a ZIP: issued invoices only. Cancelled ones and drafts are left out.');
     await expect(page.locator('[data-test="export-zip"]')).toBeEnabled();
 
     const empty = newFake();
@@ -291,6 +291,64 @@ test.describe('#9948 Invoices app — the exports say what they hold', () => {
     await expect(page.locator('[data-test="export-zip-scope"]')).toHaveText('No issued invoices yet.');
     await expect(page.locator('[data-test="export-all-csv"]')).toBeDisabled();
     await expect(page.locator('[data-test="export-zip"]')).toBeDisabled();
+  });
+});
+
+// system_3 #14323 (UX walk AM.3): the list can show one month while the files
+// hold every month, so each caption names its scope, "all months", the month
+// control's own word for no filter (D2; §3.159 Decision 2).
+test.describe('#14323 the export captions name all months', () => {
+  // July: two issued. August: one cancelled, one draft. September: one issued.
+  const book = (): Json[] => [
+    inv(1, '2026-07-03'),
+    inv(2, '2026-07-28'),
+    { ...inv(3, '2026-08-01'), status: 'cancelled' },
+    { ...inv(4, '2026-08-05'), status: 'draft', invoice_number: null, issue_date: null },
+    inv(5, '2026-09-02'),
+  ];
+  const pickMonth = async (page: Page, name: string): Promise<void> => {
+    await page.locator('[data-test="filter-month"]').click();
+    await page.getByRole('option', { name, exact: true }).click();
+  };
+
+  test('with no month chosen, each caption says all months', async ({ page }) => {
+    const fake = newFake();
+    fake.issued = book();
+    await open(page, fake);
+    await expect(page.locator('[data-test="export-csv-scope"]')).toHaveText('4 invoices from all months, one row each: issued and cancelled. Drafts are left out.');
+    await expect(page.locator('[data-test="export-zip-scope"]')).toHaveText('3 PDFs from all months, in a ZIP: issued invoices only. Cancelled ones and drafts are left out.');
+  });
+
+  test('with one month chosen, the list shows that month and the captions still count, and say, all months', async ({ page }) => {
+    const fake = newFake();
+    fake.issued = book();
+    await open(page, fake);
+    await pickMonth(page, 'September 2026');
+    // Positive control: the list itself narrowed to September's one issued invoice.
+    await expect(page.locator('[data-test="select-all-shown"]')).toContainText('Select all 1 issued shown');
+    await expect(page.locator('[data-test="export-csv-scope"]')).toHaveText('4 invoices from all months, one row each: issued and cancelled. Drafts are left out.');
+    await expect(page.locator('[data-test="export-zip-scope"]')).toHaveText('3 PDFs from all months, in a ZIP: issued invoices only. Cancelled ones and drafts are left out.');
+  });
+
+  test.describe('§3.90 captures', () => {
+    test.skip(!process.env.EVIDENCE_DIR, 'evidence only');
+    test.skip(({ isMobile }) => isMobile, 'the widths are set here');
+    for (const width of [1440, 390]) {
+      for (const theme of ['light', 'dark'] as const) {
+        test(`September chosen, the Export group at ${width}, ${theme}`, async ({ page }) => {
+          await page.addInitScript((t) => localStorage.setItem('theme', t), theme);
+          await page.emulateMedia({ colorScheme: theme });
+          await page.setViewportSize({ width, height: 900 });
+          const fake = newFake();
+          fake.issued = book();
+          await open(page, fake);
+          await pickMonth(page, 'September 2026');
+          await expect(page.locator('[data-test="select-all-shown"]')).toContainText('Select all 1 issued shown');
+          await page.waitForTimeout(300);
+          await page.screenshot({ path: `${process.env.EVIDENCE_DIR}/invoices-export-${width}-${theme}.png`, animations: 'disabled', fullPage: true });
+        });
+      }
+    }
   });
 });
 
