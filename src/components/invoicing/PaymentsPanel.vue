@@ -917,7 +917,7 @@
   } from './api.js';
   import { latestRead } from './latestRead.js';
   import { showRemovedLabel } from './removedLabel.js';
-  import { followsDoorName, invoiceState, receiptButtonLabel, rowName, transactionRows } from './ledgerRows.js';
+  import { doorWord, followsDoorName, invoiceState, receiptButtonLabel, rowName, transactionRows } from './ledgerRows.js';
   import { groupByMonth, landedRows, monthKey, monthSpanLabel, openGroupKeys } from './listGroups.js';
   import { REFUND_PAID, REVERSAL_RETURNED, nothingKept, nothingKeptCaption, overLine, paymentLine, rowsByPayment } from './refundRows.js';
   import RowLine from './RowLine.vue';
@@ -2433,16 +2433,8 @@
         const what = row.payment ? 'payment' : 'expense';
         return `${this.doorWord(row)} ${what} for ${this.rowRef(row)}`;
       },
-      // A row's door says what it does (D2, system_3 #12308 row 3): "Open"
-      // for a payment on an issued invoice, which cannot be edited there, as
-      // the payment dialog's own `issued` reads it; "Edit" for every other row.
-      doorWord(row) {
-        const p = row.payment;
-        if (!p) return 'Edit';
-        const inv = p.invoice;
-        const issued = (inv && inv.status === 'issued') || (!inv && !!p.on_issued_invoice);
-        return issued ? 'Open' : 'Edit';
-      },
+      // A row's door says what it does (ledgerRows.js, shared with the Book).
+      doorWord,
       openCard(row) {
         if (row.follows) this.openEdit(row.follows);
         else if (row.payment) this.openEdit(row.payment);

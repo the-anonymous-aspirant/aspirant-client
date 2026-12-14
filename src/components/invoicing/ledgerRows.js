@@ -214,6 +214,19 @@ export function followingRows(payments, paypalRows) {
   return out;
 }
 
+// A row's door says what it does (D2, system_3 #12308 row 3; §3.173 Decision
+// 51): "Open" for a payment on an issued invoice, which cannot be edited
+// there, as the payment dialog's own `issued` reads it; "Edit" for every other
+// row, a refund's and an expense's included. Transactions and the Book name it
+// alike (system_3 #14322, UX walk 2026-12-14 AM.2: the Book said "Edit").
+export function doorWord(row) {
+  const p = row.payment;
+  if (!p) return 'Edit';
+  const inv = p.invoice;
+  const issued = (inv && inv.status === 'issued') || (!inv && !!p.on_issued_invoice);
+  return issued ? 'Open' : 'Edit';
+}
+
 // A following row's door, named for where it leads (system_3 #12350, ruling
 // 6): "Edit the payment this refund follows: 3 Oct 2026 · Mara Esempio".
 // Transactions and the Book name it alike.
