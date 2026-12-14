@@ -191,10 +191,23 @@ details[open] > .fold-summary::before {
   overflow-wrap: anywhere;
 }
 
+/* Out of the inline flow (system_3 #14417): as an inline-block it left a
+   break opportunity right after itself, so a fact wider than its cell broke
+   there first, and the clipped dot stood alone on a line of its own (a blank
+   line between two facts, seen at 1280 on #14406's dogfood). Placed in its
+   fact's 3ch, it takes no room in the text, and the fact's first word starts
+   on the dot's line. Its containing block is whatever holds it: a fact is a
+   child of the line, or a grandchild through a `display: contents` group
+   (the Transactions muted line's `.row-detail__facts`). */
+.dot-join :has(> .dot-join__sep) {
+  position: relative;
+}
+
 .dot-join__sep {
-  display: inline-block;
+  position: absolute;
+  top: 0;
+  left: 0;
   width: 3ch;
-  margin-left: -3ch;
   text-align: center;
   white-space: pre;
 }
