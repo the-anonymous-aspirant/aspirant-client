@@ -60,6 +60,11 @@
            #12299 ruling 5; REVIEW4 finding 3). -->
       <p class="counting__line">
         <span class="muted" data-test="book-counting-line">{{ tabSentence }}</span>
+        <!-- The Book counts the fees taken from the counted payments (system_3
+             #12411 ruling 7): said second, while a fee is counted, so "those
+             payments" are the ones the first sentence names, and an Out row
+             under "…, and no expenses." does not contradict it. -->
+        <template v-if="feesCounted">{{ ' ' }}<span class="muted" data-test="book-fees-sentence">{{ FEES_SENTENCE }}</span></template>
         <!-- A total never adds two currencies: rows in another currency are
              listed but not counted, and this says how many (system_3 #12258,
              design ack c76261). -->
@@ -188,9 +193,29 @@
 
         <template v-if="narrow">
           <ul class="book-cards" aria-label="Book entries">
+            <template v-for="row in month.rows" :key="row.key">
+            <!-- A month's fee row (system_3 #12411 ruling 5): the card's own
+                 lines, with no door. It is not a button and a tap opens
+                 nothing; each payment's fee is in its own dialog. -->
             <li
-              v-for="row in month.rows"
-              :key="row.key"
+              v-if="row.type === 'fee'"
+              class="book-card"
+              data-test="book-row"
+              data-type="fee"
+              :data-row-key="row.key"
+            >
+              <div class="card-body" data-test="card-body">
+                <div class="book-card__top">
+                  <span class="book-card__who" data-test="book-card-who">{{ row.who }}</span>
+                  <strong class="nowrap amount out-amount">{{ formatSignedMoney(-row.amount_cents, row.currency) }}</strong>
+                </div>
+                <span class="muted card-text" data-test="book-card-date-line"><span class="nowrap">{{ writtenMonth(row.paid_on) }}</span></span>
+                <span class="book-card__what" data-test="book-card-what">{{ row.what }}</span>
+                <span class="muted card-text" data-test="book-card-category">{{ row.categoryLabel }}</span>
+              </div>
+            </li>
+            <li
+              v-else
               class="book-card book-card--tap"
               data-test="book-row"
               :data-type="row.type"
@@ -236,6 +261,7 @@
                 </AspButton>
               </div>
             </li>
+            </template>
           </ul>
         </template>
         <AspDataTable
@@ -247,7 +273,7 @@
           :caption="`Book entries for ${month.label}`"
           :row-attrs="(row) => ({ 'data-test': 'book-row', 'data-type': row.type, 'data-row-key': row.key })"
         >
-          <template #cell-paid_on="{ row }"><span class="nowrap">{{ writtenDay(row.paid_on) }}</span></template>
+          <template #cell-paid_on="{ row }"><span class="nowrap">{{ row.type === 'fee' ? writtenMonth(row.paid_on) : writtenDay(row.paid_on) }}</span></template>
           <template #cell-description="{ row }">
             <span class="description" data-test="book-row-description">
               <template v-if="row.who">{{ row.who }}</template>
@@ -265,7 +291,7 @@
             <span v-if="row.type === 'in'" class="nowrap in-amount">{{ formatMoney(row.amount_cents, row.currency) }}</span>
           </template>
           <template #cell-out="{ row }">
-            <span v-if="row.type === 'out'" class="nowrap out-amount">{{ formatSignedMoney(-row.amount_cents, row.currency) }}</span>
+            <span v-if="row.type === 'out' || row.type === 'fee'" class="nowrap out-amount">{{ formatSignedMoney(-row.amount_cents, row.currency) }}</span>
           </template>
           <!-- The row's door, in the last column on every tab (§3.159
                Decision 3, system_3 #11501; #11497 item 7, operator c70806 on
@@ -274,7 +300,8 @@
                removing lives in the dialog. An expense's Receipt sits left
                of it, so the Out column holds the amount alone. -->
           <template #cell-actions="{ row }">
-            <span class="row-actions">
+            <!-- A fee row has no door and no Receipt (#12411 ruling 5). -->
+            <span v-if="row.type !== 'fee'" class="row-actions">
               <AspButton v-if="row.expense" variant="secondary" size="sm" data-test="book-expense-receipt" @click="openReceipt(row)">{{ receiptLabel(row) }}</AspButton>
               <AspButton variant="secondary" size="sm" data-test="book-row-edit" @click="openEdit(row)">{{ doorWord(row) }}</AspButton>
             </span>
@@ -471,6 +498,7 @@
   import { BOOK_PDF_BUTTON, NOT_COUNTED_ROW, bookPdfCaption, bookPdfFromState, unprintableBookLine } from './bookPdf.js';
   import { coverage, unprintable } from './fontCoverage.js';
   import { rowsByPayment } from './refundRows.js';
+  import { feeCentsWithin, feeRowsByMonth, writtenMonth } from './bookFees.js';
   import { INCOME_ORDER, WORK_ONLY, countableExpenseNames, countingSentence, countsInBook, nothingTicked, selectionName } from './bookSelection.js';
   import { categoryDisplay, inCategoryOrder, stillListed, withCategory } from './expenseCategories.js';
 
@@ -516,6 +544,9 @@
   }
 
   const ROWS_UNREAD = 'The Book could not be loaded: your refunds and reversals did not arrive.';
+  // The counting line's second sentence, while a fee is counted (system_3
+  // #12411 ruling 7).
+  const FEES_SENTENCE = 'Fees taken from those payments count as money out.';
   const BOTH_UNREAD = 'The Book could not be loaded: your expenses, refunds and reversals did not arrive.';
 
   const uncategorisedText = (n) => (n === 1 ? '1 payment is still Uncategorised and not counted.' : `${n} payments are still Uncategorised and not counted.`);
@@ -594,6 +625,7 @@
         pdfChoice: rememberedChoice('book'),
         NOT_COUNTED_ROW,
         ROWS_UNREAD,
+        FEES_SENTENCE,
         BOTH_UNREAD,
         // The month the export is scoped to, "YYYY-MM", or '' for the whole
         // book. Not remembered between visits: an export scoped by a
@@ -715,7 +747,26 @@
         return this.rows.filter((r) => r.counted && r.type === 'in').map((r) => ({ kind: 'incoming', paid_on: r.paid_on, gross_cents: r.amount_cents }));
       },
       chartOut() {
-        return this.rows.filter((r) => r.counted && r.type === 'out').map((r) => ({ paid_on: r.paid_on, amount_cents: r.amount_cents }));
+        const out = this.rows.filter((r) => r.counted && r.type === 'out').map((r) => ({ paid_on: r.paid_on, amount_cents: r.amount_cents }));
+        // Each month's fee rows, as its head counts them (#12411 ruling 6):
+        // the chart is handed the sums, and works out no fee of its own.
+        for (const [month, fees] of this.feeRows) {
+          for (const f of fees) out.push({ paid_on: `${month}-01`, amount_cents: f.amount_cents });
+        }
+        return out;
+      },
+      // The payments whose fees the Book counts: money in that counts, in
+      // euros (system_3 #12411 ruling 2, #12258).
+      feePayments() {
+        return this.countedPayments.filter((p) => p.kind === 'incoming' && inEuros(p));
+      },
+      // Each month's fee rows, "YYYY-MM" to rows (bookFees.js).
+      feeRows() {
+        return feeRowsByMonth(this.feePayments);
+      },
+      // While a fee is counted, the counting line says so (ruling 7).
+      feesCounted() {
+        return this.feeRows.size > 0;
       },
       notCountedSentence() {
         return notCountedText(this.rows);
@@ -819,8 +870,11 @@
       months() {
         const grouped = groupByMonth(this.rows, (r) => r.paid_on);
         return fillEmptyMonths(grouped, this.today.slice(0, 7)).map((g) => {
-          const t = totalsOf(g.rows);
-          return { ...g, ...t };
+          // A month's fee rows stand last, after every dated row, and count
+          // in its Out (system_3 #12411 rulings 5 and 6). A month with a fee
+          // has its payment, so a fee never makes a month.
+          const rows = g.empty ? g.rows : [...g.rows, ...(this.feeRows.get(g.key) || [])];
+          return { ...g, rows, ...totalsOf(rows) };
         });
       },
       // "All months", then every month the Book shows, newest first, named as
@@ -853,8 +907,16 @@
       // The months the PDF holds: every month the Book shows, or the chosen
       // one. A chosen month the Book does not show is an empty month.
       pdfMonths() {
-        if (!this.exportMonth) return this.months;
-        const shown = this.months.find((m) => m.key === this.exportMonth);
+        // The PDF prints no fee row yet (system_3 #12411-B2, #14379), so it
+        // gets each month as it was before the fees, totals included, and
+        // never a total with no row to show for it.
+        const months = this.months.map((m) => {
+          if (!m.rows.some((r) => r.type === 'fee')) return m;
+          const rows = m.rows.filter((r) => r.type !== 'fee');
+          return { ...m, rows, ...totalsOf(rows) };
+        });
+        if (!this.exportMonth) return months;
+        const shown = months.find((m) => m.key === this.exportMonth);
         return [shown || { key: this.exportMonth, label: monthLabel(this.exportMonth), rows: [], empty: true, inCents: 0, outCents: 0, resultCents: 0 }];
       },
       pdfEntries() {
@@ -899,9 +961,18 @@
         const sofar = this.rows.filter((r) => String(r.paid_on || '').slice(0, 10) <= this.today);
         const inYear = sofar.filter((r) => monthKey(r.paid_on).slice(0, 4) === year);
         const inQuarter = inYear.filter((r) => Math.floor((Number(monthKey(r.paid_on).slice(5, 7)) - 1) / 3) === quarter);
+        // Each counted payment's fee is added by its own day, under the same
+        // "up to today" test as its gross; a month's fee row is never added
+        // whole (system_3 #12411 ruling 6, case S).
+        const inQuarterDay = (day) => day <= this.today && day.slice(0, 4) === year && Math.floor((Number(day.slice(5, 7)) - 1) / 3) === quarter;
+        const inYearDay = (day) => day <= this.today && day.slice(0, 4) === year;
+        const withFees = (t, within) => {
+          const fees = feeCentsWithin(this.feePayments, within);
+          return { inCents: t.inCents, outCents: t.outCents + fees, resultCents: t.resultCents - fees };
+        };
         return [
-          { key: 'quarter', label: `This quarter, Q${quarter + 1} ${year}`, ...totalsOf(inQuarter) },
-          { key: 'year', label: `Year to date, ${year}`, ...totalsOf(inYear) },
+          { key: 'quarter', label: `This quarter, Q${quarter + 1} ${year}`, ...withFees(totalsOf(inQuarter), inQuarterDay) },
+          { key: 'year', label: `Year to date, ${year}`, ...withFees(totalsOf(inYear), inYearDay) },
         ];
       },
     },
@@ -972,6 +1043,7 @@
       categoryDisplay,
       formatDay,
       writtenDay,
+      writtenMonth,
       formatMoney,
       // Records only zir own toggles: a default already matches `openKeys`.
       // Zir toggle also ends the reveal, so a late reload cannot reopen what
@@ -1344,6 +1416,8 @@
       },
       // §3.143 Decision 7: the row opens the dialog it opens on Transactions.
       async openEdit(row) {
+        // A fee row opens nothing (system_3 #12411 ruling 5).
+        if (row.type === 'fee') return;
         // A refund or reversal opens its payment's dialog (ruling 8).
         if (row.follows || row.type === 'in') {
           this.editPayment = row.follows || row.payment;
@@ -1363,6 +1437,7 @@
       // A phone card's body opens its row's dialog; its Receipt button keeps
       // its own job.
       onCardTap(row, event) {
+        if (row.type === 'fee') return;
         if (event.target.closest('button, input, select, label, a, [role="combobox"], [role="listbox"], [role="option"]')) return;
         this.openEdit(row);
       },
