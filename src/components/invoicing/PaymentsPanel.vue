@@ -917,9 +917,9 @@
   } from './api.js';
   import { latestRead } from './latestRead.js';
   import { showRemovedLabel } from './removedLabel.js';
-  import { invoiceState, receiptButtonLabel, rowName, transactionRows } from './ledgerRows.js';
+  import { followsDoorName, invoiceState, receiptButtonLabel, rowName, transactionRows } from './ledgerRows.js';
   import { groupByMonth, landedRows, monthKey, monthSpanLabel, openGroupKeys } from './listGroups.js';
-  import { REFUND_PAID, REVERSAL, REVERSAL_RETURNED, overLine, paymentLine, rowsByPayment } from './refundRows.js';
+  import { REFUND_PAID, REVERSAL_RETURNED, overLine, paymentLine, rowsByPayment } from './refundRows.js';
   import RowLine from './RowLine.vue';
   import { ALREADY_RESTORED, DELETED_FOR_GOOD, SAVED_HIDDEN, isLine, lineRow, removedText, savedMovedText, withLines } from './rowLines.js';
   import { countsInBook } from './bookSelection.js';
@@ -2415,10 +2415,7 @@
       // opens, and its press opens it. The card's own tap handler below
       // skips buttons, so a press opens the dialog once.
       cardBodyName(row) {
-        if (row.follows) {
-          const noun = { [REFUND_PAID]: 'refund', [REVERSAL]: 'reversal', [REVERSAL_RETURNED]: 'return' }[row.refund.kind] || 'refund';
-          return `Edit the payment this ${noun} follows: ${writtenDay(row.follows.paid_on)} · ${row.who || '—'}`;
-        }
+        if (row.follows) return followsDoorName(row);
         const what = row.payment ? 'payment' : 'expense';
         return `${this.doorWord(row)} ${what} for ${this.rowRef(row)}`;
       },

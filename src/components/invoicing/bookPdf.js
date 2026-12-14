@@ -271,7 +271,12 @@ export function bookFileWords({ selection, presets, categories }) {
 
   return {
     selectionName: name,
-    category: (row) => (row.direction === 'in' ? incomeWord(row.category) : expenseWord(row.category)),
+    category: (row) => {
+      // A refund or reversal follows its payment (ruling 8), with the app's
+      // "(vorgegeben)" when one of zir categories has the same name.
+      if (row.follows) return label(FOLLOWS_FILE_WORD);
+      return row.direction === 'in' ? incomeWord(row.category) : expenseWord(row.category);
+    },
     totalIn: label(FILE_WORDS.totalIn),
     totalOut: label(FILE_WORDS.totalOut),
     result: label(FILE_WORDS.result),
@@ -300,7 +305,18 @@ export function notCountedFileLine(rows) {
 // ── Document ─────────────────────────────────────────────────────────────
 
 // A cell reads as the tab's does: "who · what", and "—" when both are empty.
+// A refund or reversal row's What, in the file's German (system_3 #12350,
+// ruling 8; design c77048): its kind, and its payment's day.
+export const FOLLOWING_FILE_WORDS = Object.freeze({
+  refund_paid: 'Erstattung gezahlt',
+  reversal: 'Rückbuchung',
+  reversal_returned: 'Rückbuchung zurückerhalten',
+});
+export const FOLLOWS_FILE_WORD = 'Folgt der Zahlung';
+const followingWhat = (row) => `${FOLLOWING_FILE_WORDS[row.refund.kind] || row.refund.kind}, Zahlung vom ${fileDay(row.follows.paid_on)}`;
+
 const whoAndWhat = (row) => {
+  if (row.follows) return [row.who, followingWhat(row)].filter(Boolean).join(' · ');
   if (row.who && row.what) return `${row.who} · ${row.what}`;
   return row.who || row.what || '—';
 };

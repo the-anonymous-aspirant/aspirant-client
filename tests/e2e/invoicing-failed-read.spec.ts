@@ -265,6 +265,44 @@ test.describe('#12316 a read that did not answer is said, and a failed refresh k
     }
   }
 
+  // The refund and reversal rows (system_3 #13055, design c90729): once they
+  // have arrived, a failed refresh of them is the stale case, not the unread
+  // one. The Book stays, and its exports wait.
+  test('a failed refresh of the refund rows after they arrived keeps the Book, and the exports wait', async ({ page }) => {
+    const fake = newFake();
+    await pickNotInvoiced(page, fake);
+    fake.steps['/invoicing/paypal-rows'] = [{ status: 500 }, { status: 500 }];
+    await row(page, 'M-p6').locator('[data-test="payment-category"]').click();
+    await page.getByRole('option', { name: 'Paid work', exact: true }).click();
+    await expect(page.locator('[data-test="invoicing-refresh-failed"]')).toHaveText('The last refresh failed, so this page may be out of date.');
+    await tab(page, 'Book').click();
+    await expect(page.locator('[data-test="book-rows-unread"]')).toHaveCount(0);
+    await expect(page.locator('[data-test="book-month"]').first()).toBeVisible();
+    await expectExports(page, false);
+  });
+
+  test('both reads missing: one line, and its Try again retries both', async ({ page }) => {
+    const fake = newFake();
+    fake.steps['/invoicing/expenses'] = [{ status: 500 }];
+    fake.steps['/invoicing/paypal-rows'] = [{ status: 500 }];
+    await open(page, fake);
+    await tab(page, 'Book').click();
+    await expect(page.locator('[data-test="book-expenses-unread"]')).toContainText('The Book could not be loaded: your expenses, refunds and reversals did not arrive.');
+    await expect(page.locator('[data-test="book-rows-unread"]')).toHaveCount(0);
+    await expect(page.locator('[data-test="book-month"]')).toHaveCount(0);
+    await expect(page.locator('[data-test="book-export"]')).toHaveCount(0);
+    const before = fake.requests.length;
+    await page.locator('[data-test="book-expenses-retry"]').click();
+    // The Book's period needs both reads, and the rows are read last, so
+    // wait for it before reading what the retry asked for.
+    await expect(page.locator('[data-test="book-period"]')).toBeVisible();
+    await expect(page.locator('[data-test="book-expenses-unread"]')).toHaveCount(0);
+    await expect(page.locator('[data-test="book-rows-unread"]')).toHaveCount(0);
+    const again = fake.requests.slice(before).map((r) => r.path);
+    expect(again).toContain('/invoicing/expenses');
+    expect(again).toContain('/invoicing/paypal-rows');
+  });
+
   test('a refresh that fails once says "Refreshing…", the one more try answers, and no line stays', async ({ page }) => {
     const fake = newFake();
     await pickNotInvoiced(page, fake);

@@ -10,8 +10,19 @@
          Book shows no totals, rows, chart or export, only this, in the form
          the Book has when the selection cannot be read. -->
     <p v-if="expensesUnread" class="error refusal unread" role="alert" data-test="book-expenses-unread">
-      <span>The Book could not be loaded: your expenses did not arrive.</span>
+      <!-- Both reads missing are one fault on one panel, so one line, and
+           its Try again retries both (design c90729 on system_3 #13055). -->
+      <span>{{ refundRowsUnread ? BOTH_UNREAD : 'The Book could not be loaded: your expenses did not arrive.' }}</span>
       {{ ' ' }}<AspButton variant="secondary" size="sm" data-test="book-expenses-retry" @click="$emit('retry')">Try again</AspButton>
+    </p>
+    <!-- The same for the refund and reversal rows (system_3 #13055, design
+         c90729): without them a month with a refund shows too much In or too
+         little Out, and the PDF made from the page would print it. Once they
+         have arrived, a failed refresh is the stale case instead (#12316
+         Decision 20): the page stays and the exports wait. -->
+    <p v-else-if="refundRowsUnread" class="error refusal unread" role="alert" data-test="book-rows-unread">
+      <span>{{ ROWS_UNREAD }}</span>
+      {{ ' ' }}<AspButton variant="secondary" size="sm" data-test="book-rows-retry" @click="$emit('retry')">Try again</AspButton>
     </p>
 
     <template v-else>
@@ -91,6 +102,7 @@
               :data-test="`book-tick-in-${c.value}`"
               @update:model-value="tickIncome(c.value, $event)"
             />
+            <p class="muted ticks__note" data-test="book-ticks-in-note">A refund or reversal counts when its payment does.</p>
           </fieldset>
           <fieldset class="ticks" data-test="book-ticks-out">
             <legend>Out</legend>
@@ -213,12 +225,12 @@
               </span>
               <span v-if="row.who && row.what" class="book-card__what" data-test="book-card-what">{{ row.what }}</span>
               <span class="muted card-text dot-join" data-test="book-card-category"><span class="dot-join__line"><span>{{ row.categoryLabel }}</span><span
-                v-if="row.type === 'in' && cardClient(row.payment) !== null"
+                v-if="row.type === 'in' && row.payment && cardClient(row.payment) !== null"
               ><span class="dot-join__sep"> · </span><span data-test="book-card-client">{{ cardClient(row.payment) }}</span></span></span></span>
               <span v-if="row.issuedInvoice && row.issuedInvoice.line" class="muted card-text" data-test="book-row-invoice">{{ row.issuedInvoice.line }}</span>
               <span v-if="!row.counted" class="muted card-text" data-test="book-row-not-counted">{{ NOT_COUNTED_ROW }}</span>
               </button>
-              <div v-if="row.type === 'out'" class="book-card__expense-actions">
+              <div v-if="row.expense" class="book-card__expense-actions">
                 <AspButton variant="ghost" size="sm" data-test="book-expense-receipt" @click="openReceipt(row)">
                   {{ receiptLabel(row) }}
                 </AspButton>
@@ -263,7 +275,7 @@
                of it, so the Out column holds the amount alone. -->
           <template #cell-actions="{ row }">
             <span class="row-actions">
-              <AspButton v-if="row.type === 'out'" variant="secondary" size="sm" data-test="book-expense-receipt" @click="openReceipt(row)">{{ receiptLabel(row) }}</AspButton>
+              <AspButton v-if="row.expense" variant="secondary" size="sm" data-test="book-expense-receipt" @click="openReceipt(row)">{{ receiptLabel(row) }}</AspButton>
               <AspButton variant="secondary" size="sm" data-test="book-row-edit" @click="openEdit(row)">Edit</AspButton>
             </span>
           </template>
@@ -271,7 +283,7 @@
       </details>
       </template>
 
-      <BookChart :payments="euroPayments" :expenses="euroExpenses" />
+      <BookChart :payments="chartIn" :expenses="chartOut" />
     </template>
 
     <!-- Export is the last part of every tab that exports, below the list and
@@ -400,6 +412,7 @@
       v-model:open="paymentEditOpen"
       :payment="editPayment"
       :clients="clients"
+      :followers="(editPayment && followersOf.get(editPayment.id)) || []"
       @edited="(was, saved) => $emit('saved', { payments: [saved] })"
       @removed="$emit('saved', { removedPayments: [$event.id] })"
       @changed="changed"
@@ -451,12 +464,13 @@
   import { focusAfterRefusal, focusIfDropped } from './refusalFocus.js';
   import { refusalOf } from './refusals.js';
   import { ArmedPress } from './armedPress.js';
-  import { bookInvoice, expenseParts, newestFirst, paymentParts, receiptButtonLabel, rowName, sourceLabel } from './ledgerRows.js';
+  import { bookFollowingRows, bookInvoice, expenseParts, followsDoorName, newestFirst, paymentParts, receiptButtonLabel, rowName, sourceLabel } from './ledgerRows.js';
   import { namesAreSame } from './payerMatch.js';
   import { clientLabels, labelOf } from './clientLabels.js';
   import { fillEmptyMonths, groupByMonth, landedRows, monthKey, monthLabel, openGroupKeys } from './listGroups.js';
   import { BOOK_PDF_BUTTON, NOT_COUNTED_ROW, bookPdfCaption, bookPdfFromState, unprintableBookLine } from './bookPdf.js';
   import { coverage, unprintable } from './fontCoverage.js';
+  import { rowsByPayment } from './refundRows.js';
   import { INCOME_ORDER, WORK_ONLY, countableExpenseNames, countingSentence, countsInBook, nothingTicked, selectionName } from './bookSelection.js';
   import { categoryDisplay, inCategoryOrder, stillListed, withCategory } from './expenseCategories.js';
 
@@ -500,6 +514,9 @@
     }
     return pdfMakeLoad;
   }
+
+  const ROWS_UNREAD = 'The Book could not be loaded: your refunds and reversals did not arrive.';
+  const BOTH_UNREAD = 'The Book could not be loaded: your expenses, refunds and reversals did not arrive.';
 
   const uncategorisedText = (n) => (n === 1 ? '1 payment is still Uncategorised and not counted.' : `${n} payments are still Uncategorised and not counted.`);
 
@@ -551,6 +568,10 @@
       bookError: { type: String, default: '' },
       // The expenses have not arrived once in this visit (#12316 ruling 1).
       expensesUnread: { type: Boolean, default: false },
+      // The refund and reversal rows stored from PayPal files (system_3
+      // #12350), and whether they have not arrived once in this visit.
+      refundRows: { type: Array, default: () => [] },
+      refundRowsUnread: { type: Boolean, default: false },
       // The last refresh failed: the exports are not offered (#12316).
       stale: { type: Boolean, default: false },
     },
@@ -572,6 +593,8 @@
         // The PDF's format and size, remembered in this browser (#13293).
         pdfChoice: rememberedChoice('book'),
         NOT_COUNTED_ROW,
+        ROWS_UNREAD,
+        BOTH_UNREAD,
         // The month the export is scoped to, "YYYY-MM", or '' for the whole
         // book. Not remembered between visits: an export scoped by a
         // forgotten choice would be a wrong file that looks right. It stays
@@ -679,13 +702,20 @@
         if (!this.selection) return [];
         return this.expenses.filter((e) => countsInBook(this.selection, { direction: 'out', category: e.category }));
       },
-      // What the chart draws: the counted rows in euros (system_3 #12258).
-      // It says nothing of its own; the counting line above it does.
-      euroPayments() {
-        return this.countedPayments.filter(inEuros);
+      // Each payment's rows, for its dialog's list and its fixed Method and
+      // Reference (system_3 #12350, rulings 1 and 7), as on Transactions.
+      followersOf() {
+        return rowsByPayment(this.refundRows);
       },
-      euroExpenses() {
-        return this.countedExpenses.filter(inEuros);
+      // What the chart draws: the Book's own counted rows (system_3 #12258),
+      // refunds and reversals among them (#13055), so its bars add exactly
+      // what the month heads add. It says nothing of its own; the counting
+      // line above it does.
+      chartIn() {
+        return this.rows.filter((r) => r.counted && r.type === 'in').map((r) => ({ kind: 'incoming', paid_on: r.paid_on, gross_cents: r.amount_cents }));
+      },
+      chartOut() {
+        return this.rows.filter((r) => r.counted && r.type === 'out').map((r) => ({ paid_on: r.paid_on, amount_cents: r.amount_cents }));
       },
       notCountedSentence() {
         return notCountedText(this.rows);
@@ -773,9 +803,13 @@
           counted: inEuros(e),
           expense: e,
         }));
+        // The refunds and reversals of the payments counted here (system_3
+        // #12350, ruling 8), each in its own month at what it counts.
+        const incoming = this.countedPayments.filter((p) => p.kind === 'incoming');
+        const following = bookFollowingRows(incoming, this.refundRows, inEuros);
         // Newest day first, and on one day the row entered last first: the
         // order Transactions uses (§3.145 Decision 1).
-        return [...income, ...outgoing].sort(newestFirst);
+        return [...income, ...outgoing, ...following].sort(newestFirst);
       },
       // By the month the money moved (§3.140 Decision 1), newest month first
       // (§3.145 Decision 1), each with its totals.
@@ -1305,12 +1339,14 @@
       // The card's body button's name (system_3 #11661): what it opens, and
       // the row, named as Transactions names it (#11567, #12257; rowName).
       cardBodyName(row) {
+        if (row.follows) return followsDoorName(row);
         return `${row.type === 'in' ? 'Edit payment' : 'Edit expense'} for ${rowName(row)}`;
       },
       // §3.143 Decision 7: the row opens the dialog it opens on Transactions.
       async openEdit(row) {
-        if (row.type === 'in') {
-          this.editPayment = row.payment;
+        // A refund or reversal opens its payment's dialog (ruling 8).
+        if (row.follows || row.type === 'in') {
+          this.editPayment = row.follows || row.payment;
           this.paymentEditOpen = true;
           return;
         }

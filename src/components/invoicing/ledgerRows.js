@@ -3,7 +3,7 @@
 // Payer- and bank-written text is only ever rendered as text interpolation.
 import { CATEGORY_LABELS, SOURCE_LABELS, writtenDay } from './api.js';
 import { categoryDisplay } from './expenseCategories.js';
-import { REVERSAL_RETURNED, countRefundRows, rowWhat, rowsByPayment } from './refundRows.js';
+import { REFUND_PAID, REVERSAL, REVERSAL_RETURNED, countRefundRows, rowWhat, rowsByPayment } from './refundRows.js';
 
 // "What it was for" as two parts (design_agent's Design ack c64353 on
 // system_3 #10459): `who`, the counterparty in body ink, then `what`, the
@@ -212,4 +212,42 @@ export function followingRows(payments, paypalRows) {
     }
   }
   return out;
+}
+
+// A following row's door, named for where it leads (system_3 #12350, ruling
+// 6): "Edit the payment this refund follows: 3 Oct 2026 · Mara Esempio".
+// Transactions and the Book name it alike.
+export function followsDoorName(row) {
+  const noun = { [REFUND_PAID]: 'refund', [REVERSAL]: 'reversal', [REVERSAL_RETURNED]: 'return' }[row.refund.kind] || 'refund';
+  return `Edit the payment this ${noun} follows: ${writtenDay(row.follows.paid_on)} · ${row.who || '—'}`;
+}
+
+// The Book's rows for the refunds and reversals of the payments it counts
+// (system_3 #12350, ruling 8): each in its own month, with the amount it
+// counts, in Out with its minus, or in In for a return. A row that counts for
+// nothing is not listed: the Book lists what counts (case P). A row of a
+// payment not in euros is listed as its payment is, and counted only when
+// `counted` says so.
+export function bookFollowingRows(payments, paypalRows, counted) {
+  return followingRows(payments, paypalRows)
+    .filter((r) => r.changeCents !== 0)
+    .map((r) => ({
+      key: r.key,
+      id: r.id,
+      type: r.changeCents > 0 ? 'out' : 'in',
+      direction: r.changeCents > 0 ? 'out' : 'in',
+      paid_on: r.paid_on,
+      created_at: r.created_at,
+      who: r.who,
+      what: r.what,
+      source: r.source,
+      categoryLabel: r.categoryLabel,
+      category: FOLLOWS_CATEGORY,
+      issuedInvoice: { number: '', line: '' },
+      amount_cents: Math.abs(r.changeCents),
+      currency: r.currency,
+      counted: counted(r.follows),
+      follows: r.follows,
+      refund: r.refund,
+    }));
 }
