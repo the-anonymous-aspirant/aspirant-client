@@ -14,6 +14,7 @@ import {
   uncategorisedFileLine,
   unprintableFileLine,
 } from '../../src/components/invoicing/bookPdf.js';
+import { feeRowsByMonth } from '../../src/components/invoicing/bookFees.js';
 
 /** The Book entries PDF speaks German (§3.178, system_3 #12415): its
  *  glossary, its sentences and its file name, built from the tab's raw state
@@ -217,6 +218,25 @@ test.describe('#12415 no English in the file the module writes', () => {
     }
   });
 
+  // system_3 #12411-B2 (#14379): the fee rows the tab builds, in two months
+  // and from both providers, print no English either.
+  test('with fee rows from both providers: German only', () => {
+    const fees = feeRowsByMonth([
+      { source: 'paypal', paid_on: '2026-10-10T00:00:00Z', fee_cents: -349 },
+      { source: 'paypal', paid_on: '2026-10-11T00:00:00Z', fee_cents: -120 },
+      { source: 'n26', paid_on: '2026-10-12T00:00:00Z', fee_cents: 150 },
+      { source: 'paypal', paid_on: '2026-01-07T00:00:00Z', fee_cents: -90 },
+    ]);
+    const months = MONTHS.map((m) => (fees.has(m.key) ? { ...m, rows: [...m.rows, ...fees.get(m.key)!] } : m));
+    expect(months.flatMap((m) => m.rows).filter((r: Json) => r.type === 'fee')).toHaveLength(3);
+    for (const selection of [workOnly(), workOnly({ changed: true })]) {
+      const texts = scan(build(selection, { months }).doc);
+      expect(texts.some((t) => t.includes('PayPal-Gebühren'))).toBe(true);
+      expect(texts.some((t) => t.includes('N26-Gebühren'))).toBe(true);
+      scan(build(selection, { monthKey: '2026-01', months: months.filter((m) => m.key === '2026-01') }).doc);
+    }
+  });
+
   test('the German words are there, and zir names keep theirs', () => {
     const { doc, fileName } = build(workOnly());
     const texts = scan(doc);
@@ -283,5 +303,114 @@ test.describe('#12415 the file name', () => {
     expect(name(workOnly({ preset: 'p9' }))).toBe('Eintraege-auswahl-p9-2026-01-05-0907.pdf');
     expect(name(workOnly(), '2026-07')).toBe('Eintraege-nur-arbeit-monat-2026-07-2026-01-05-0907.pdf');
     expect(name(workOnly({ preset: 'p7', changed: true }), '2025-12')).toBe('Eintraege-buero-koeln-strasse-geaendert-monat-2025-12-2026-01-05-0907.pdf');
+  });
+});
+
+// system_3 #12411-B2 (#14379), ruling 6 in design c77047's German: the fee rows
+// the tab builds are printed last in their month, and every total includes
+// them. The rows here are built as the tab builds them (bookFees.js).
+test.describe('#14379 the fee rows in the file', () => {
+  let id = 0;
+  const payment = (paid_on: string, gross: number, fee: number, source = 'paypal') => ({ id: ++id, source, paid_on: `${paid_on}T00:00:00Z`, gross_cents: gross, fee_cents: fee });
+  const inRow = (p: Json, who: string) => ({ id: p.id, type: 'in', direction: 'in', category: 'paid_work', paid_on: p.paid_on, who, what: '', amount_cents: p.gross_cents, currency: 'EUR', counted: true });
+  const outRow = (paid_on: string, cents: number) => ({ id: ++id, type: 'out', direction: 'out', category: 'materials and supplies', paid_on: `${paid_on}T00:00:00Z`, who: 'Papier', what: '', amount_cents: cents, currency: 'EUR', counted: true });
+  // A month as the tab hands it on: its dated rows, newest first, then its
+  // fee rows.
+  const monthOf = (key: string, payments: Json[], dated: Json[]) => {
+    const fees = feeRowsByMonth(payments).get(key) || [];
+    return { key, rows: [...dated, ...fees] };
+  };
+  // Case D of the epic's table: three PayPal payments in October, two with
+  // a fee, and one expense of €30.00.
+  const caseD = () => {
+    const a = payment('2026-10-03', 12000, -239);
+    const b = payment('2026-10-20', 4000, -230);
+    const c = payment('2026-10-21', 1000, 0);
+    return monthOf('2026-10', [a, b, c], [inRow(c, 'Kunde C'), inRow(b, 'Kunde B'), outRow('2026-10-09', 3000), inRow(a, 'Kunde A')]);
+  };
+  // The built-ins only, so no word of the app's takes "(vorgegeben)".
+  const BUILT_INS = [...STARTERS.map((name) => ({ name, builtin: true })), { name: 'private', builtin: true }];
+  const build = (months: Json[], over: Json = {}) =>
+    bookPdfFromState({ selection: workOnly(), presets: [WORK_ONLY], categories: BUILT_INS, months, madeOn: '2026-10-28', withInvoice: true, now: NOW, ...over }).doc;
+  const tables = (doc: Json) => (doc.content as Json[]).filter((n) => n.table);
+  const cellText = (c: Json) => (Array.isArray(c.text) ? c.text.map((t: any) => (typeof t === 'string' ? t : t.text)).join('') : c.text);
+  const rowsOf = (table: Json) => table.table.body.slice(2).map((r: Json[]) => r.map(cellText));
+  const totalsOf = (table: Json) => table.table.body[0][0].columns[1].text;
+
+  test('case D: the fee row stands last in October, in German, and the totals include it', () => {
+    const doc = build([caseD()]);
+    const [oct] = tables(doc);
+    const rows = rowsOf(oct);
+    expect(rows).toHaveLength(5);
+    expect(rows[4]).toEqual(['Okt. 2026', 'PayPal-Gebühren · aus 2 Zahlungen', 'Folgt den Zahlungen', '', '', '−4,69 €']);
+    // The provider's word in body ink, the count muted (c77047).
+    const desc = oct.table.body[6][1].text;
+    expect(desc[0]).toBe('PayPal-Gebühren');
+    expect(desc[1]).toEqual({ text: ' · aus 2 Zahlungen', style: 'muted' });
+    expect(totalsOf(oct)).toBe('Einnahmen 170,00 €    Ausgaben gesamt −34,69 €    Ergebnis 135,31 €');
+    // The fee sentence is second in the counting line.
+    expect(doc.content[1].text).toBe('Gezählt mit Nur Arbeit: bei den Einnahmen Zahlungen der Kategorie Bezahlte Arbeit, bei den Ausgaben alle Kategorien außer Privat. Die Gebühren, die von diesen Zahlungen einbehalten wurden, zählen zu den Ausgaben.');
+  });
+
+  test('one payment: "aus 1 Zahlung" and "Folgt der Zahlung"; N26 after PayPal', () => {
+    const a = payment('2026-10-03', 12000, -349);
+    const n = payment('2026-10-05', 5000, 150, 'n26');
+    const doc = build([monthOf('2026-10', [a, n], [inRow(n, 'Kunde N'), inRow(a, 'Kunde A')])]);
+    const rows = rowsOf(tables(doc)[0]);
+    expect(rows.slice(2)).toEqual([
+      ['Okt. 2026', 'PayPal-Gebühren · aus 1 Zahlung', 'Folgt der Zahlung', '', '', '−3,49 €'],
+      ['Okt. 2026', 'N26-Gebühren · aus 1 Zahlung', 'Folgt der Zahlung', '', '', '−1,50 €'],
+    ]);
+    expect(totalsOf(tables(doc)[0])).toBe('Einnahmen 170,00 €    Ausgaben gesamt −4,99 €    Ergebnis 165,01 €');
+  });
+
+  test('every month of the year in its short German form', () => {
+    const want = ['Jan.', 'Feb.', 'März', 'Apr.', 'Mai', 'Juni', 'Juli', 'Aug.', 'Sept.', 'Okt.', 'Nov.', 'Dez.'];
+    const months = want.map((_, i) => {
+      const key = `2026-${String(i + 1).padStart(2, '0')}`;
+      const p = payment(`${key}-15`, 1000, -100);
+      return monthOf(key, [p], [inRow(p, 'Kunde')]);
+    }).reverse();
+    const got = tables(build(months)).map((t: Json) => rowsOf(t)[1][0]).reverse();
+    expect(got).toEqual(want.map((m) => `${m} 2026`));
+  });
+
+  test('"All months of this file" includes the fees of every month', () => {
+    const nov = payment('2026-11-04', 5000, -200);
+    const doc = build([monthOf('2026-11', [nov], [inRow(nov, 'Kunde N')]), caseD()]);
+    const total = (doc.content as Json[]).find((n) => n.stack && n.stack.some((s: Json) => s.columns))!;
+    const line = total.stack.find((s: Json) => s.columns).columns[1].text;
+    expect(line).toBe('Einnahmen 220,00 €    Ausgaben gesamt −36,69 €    Ergebnis 183,31 €');
+  });
+
+  test('a category of zirs with the same name: "PayPal-Gebühren (aus Zahlungen)"', () => {
+    for (const name of ['PayPal-Gebühren', 'paypal-gebühren ']) {
+      const doc = build([caseD()], { categories: [...BUILT_INS, { name, builtin: false, removed_at: '2026-09-01T00:00:00Z' }] });
+      expect(rowsOf(tables(doc)[0])[4][1]).toBe('PayPal-Gebühren (aus Zahlungen) · aus 2 Zahlungen');
+    }
+    // A starter never clashes.
+    expect(rowsOf(tables(build([caseD()]))[0])[4][1]).toBe('PayPal-Gebühren · aus 2 Zahlungen');
+  });
+
+  test('the sentence only when a month of the file has a fee row; a one-month file without one has none', () => {
+    const nov = payment('2026-11-04', 5000, 0);
+    const novMonth = monthOf('2026-11', [nov], [inRow(nov, 'Kunde N')]);
+    const sentence = 'Die Gebühren, die von diesen Zahlungen einbehalten wurden';
+    expect(build([novMonth, caseD()]).content[1].text).toContain(sentence);
+    expect(build([novMonth], { monthKey: '2026-11' }).content[1].text).not.toContain(sentence);
+    expect(build([caseD()], { monthKey: '2026-10' }).content[1].text).toContain(sentence);
+    // Before the not-counted and Uncategorised lines.
+    const usd = { ...inRow(payment('2026-10-07', 2000, 0), 'Kunde U'), currency: 'USD', counted: false };
+    const oct = caseD();
+    const line = build([{ ...oct, rows: [usd, ...oct.rows] }], { uncategorised: 2 }).content[1].text;
+    expect(line.indexOf(sentence)).toBeGreaterThan(line.indexOf('außer Privat.'));
+    expect(line.indexOf(sentence)).toBeLessThan(line.indexOf('Nicht enthalten'));
+    expect(line.indexOf('Nicht enthalten')).toBeLessThan(line.indexOf('2 Zahlungen sind noch ohne Kategorie'));
+  });
+
+  test('a guard: a book with no fee has no fee row and no sentence', () => {
+    const a = payment('2026-10-03', 12000, 0);
+    const doc = build([monthOf('2026-10', [a], [inRow(a, 'Kunde A')])]);
+    expect(JSON.stringify(doc.content)).not.toContain('Gebühren');
   });
 });

@@ -907,20 +907,18 @@
       // The months the PDF holds: every month the Book shows, or the chosen
       // one. A chosen month the Book does not show is an empty month.
       pdfMonths() {
-        // The PDF prints no fee row yet (system_3 #12411-B2, #14379), so it
-        // gets each month as it was before the fees, totals included, and
-        // never a total with no row to show for it.
-        const months = this.months.map((m) => {
-          if (!m.rows.some((r) => r.type === 'fee')) return m;
-          const rows = m.rows.filter((r) => r.type !== 'fee');
-          return { ...m, rows, ...totalsOf(rows) };
-        });
+        // The tab's months, fee rows and their totals included: the file
+        // prints a month's fee rows last, as the tab does (system_3 #12411
+        // ruling 6, B2 #14379).
+        const months = this.months;
         if (!this.exportMonth) return months;
         const shown = months.find((m) => m.key === this.exportMonth);
         return [shown || { key: this.exportMonth, label: monthLabel(this.exportMonth), rows: [], empty: true, inCents: 0, outCents: 0, resultCents: 0 }];
       },
+      // The entries the file holds: its dated rows. A fee row is a month's
+      // sum and not an entry, so it is not counted (#12411 ruling 6).
       pdfEntries() {
-        return this.pdfMonths.reduce((n, m) => n + m.rows.length, 0);
+        return this.pdfMonths.reduce((n, m) => n + m.rows.filter((r) => r.type !== 'fee').length, 0);
       },
       pdfCaption() {
         const caption = bookPdfCaption({
