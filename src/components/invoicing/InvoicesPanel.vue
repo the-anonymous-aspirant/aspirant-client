@@ -701,19 +701,22 @@
       zipCount() {
         return this.allRows ? this.allRows.filter((r) => r.status === 'issued').length : null;
       },
+      // Each names its scope, "all months", the month control's own word for
+      // no filter: the list above may show one month while the files hold
+      // every one (system_3 #14323, UX walk AM.3; D2, §3.159 Decision 2).
       csvScope() {
         const n = this.csvCount;
-        if (n === null) return 'Issued and cancelled invoices, one row each. Drafts are left out.';
+        if (n === null) return 'Issued and cancelled invoices from all months, one row each. Drafts are left out.';
         // At 0 the button is disabled and this line is the reason (design_agent
         // on #9948, §3.114): issuing an invoice is what enables it.
         if (n === 0) return 'No issued or cancelled invoices yet.';
-        return `${n === 1 ? '1 invoice, one row' : `${n} invoices, one row each`}: issued and cancelled. Drafts are left out.`;
+        return `${n === 1 ? '1 invoice from all months, one row' : `${n} invoices from all months, one row each`}: issued and cancelled. Drafts are left out.`;
       },
       zipScope() {
         const n = this.zipCount;
-        if (n === null) return 'Issued invoices only, one PDF each, in a ZIP. Cancelled ones and drafts are left out.';
+        if (n === null) return 'Issued invoices from all months, one PDF each, in a ZIP. Cancelled ones and drafts are left out.';
         if (n === 0) return 'No issued invoices yet.';
-        return `${n === 1 ? '1 PDF' : `${n} PDFs`} in a ZIP: issued invoices only. Cancelled ones and drafts are left out.`;
+        return `${n === 1 ? '1 PDF' : `${n} PDFs`} from all months, in a ZIP: issued invoices only. Cancelled ones and drafts are left out.`;
       },
     },
     watch: {
