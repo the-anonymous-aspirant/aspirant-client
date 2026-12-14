@@ -804,9 +804,14 @@ export default {
   text-transform: uppercase;
 }
 
+/* White text on a status fill needs the fill's -solid step to clear 4.5:1
+   (D9): white is 2.67:1 on --feedback-success and 3.59:1 on
+   --feedback-error, but 5.13:1 on --feedback-success-solid and 5.62:1 on
+   --feedback-error-solid. AspButton's danger fill took the same step
+   (system_3 #14320, UX walk AA.1). */
 .status-badge.healthy,
 .status-badge.connected {
-  background-color: var(--feedback-success);
+  background-color: var(--feedback-success-solid);
   color: var(--text-on-dark);
 }
 
@@ -818,7 +823,7 @@ export default {
 .status-badge.unhealthy,
 .status-badge.unavailable,
 .status-badge.error {
-  background-color: var(--feedback-error);
+  background-color: var(--feedback-error-solid);
   color: var(--text-on-dark);
 }
 
@@ -909,9 +914,12 @@ export default {
 }
 
 .section-header h3 {
-  color: var(--text-heading-card);
-  /* A section heading on the page ground, not in a card: the section
+  /* A section heading on the page ground, not in a card, so it takes the
+     page's heading ink, as the h1 and h2 do, and not the amber made for
+     headings on the dark card: that amber was 1.41:1 on the light page
+     (system_3 #14320, UX walk AA.1; §1.2, D9). The size is the section
      step (§3.120 Q1, #11010). */
+  color: var(--text-on-light);
   font-size: var(--text-lg);
   margin: 0;
 }
