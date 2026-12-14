@@ -146,7 +146,7 @@ const EXPENSES = [...STARTER, CUSTOM_20, CUSTOM_100].map((category, i) =>
 const json = (route: Route, status: number, body: Json) =>
   route.fulfill({ status, contentType: 'application/json', body: JSON.stringify(body) });
 
-async function open(page: Page, width = 1440): Promise<void> {
+async function open(page: Page, width = 1440, extra: Json[] = []): Promise<void> {
   await page.setViewportSize({ width, height: 900 });
   await page.route(/\/api\//, (route) =>
     json(route, 404, { error: { code: 'not_found', message: 'not stubbed' } })
@@ -169,7 +169,7 @@ async function open(page: Page, width = 1440): Promise<void> {
       });
     if (path === '/invoicing/clients') return json(route, 200, { clients: CLIENTS });
     if (path === '/invoicing/payments' && method === 'GET')
-      return json(route, 200, { payments: PAYMENTS });
+      return json(route, 200, { payments: [...PAYMENTS, ...extra] });
     if (path === '/invoicing/invoices' && method === 'GET')
       return json(route, 200, { invoices: [] });
     if (path === '/invoicing/expenses' && method === 'GET')
@@ -414,5 +414,113 @@ test.describe('#12275 Transactions at desktop: a row in two lines, every categor
     const scroll = page.locator('[data-test="payments-panel"] .data-table__scroll').first();
     const [sw, cw] = await scroll.evaluate((el) => [el.scrollWidth, el.clientWidth]);
     expect(sw, 'no sideways scroll').toBeLessThanOrEqual(cw + 1);
+  });
+});
+
+// system_3 #14324 (UX walk AM.4): the muted line is dot-joined, as the
+// phone's lines are (§3.167 Decision 2 as amended), so where it wraps no line
+// of it starts or ends with "·". The reviewer's row: a bank transfer by hand
+// with a reference, whose payer is its client.
+test.describe('#14324 the muted line never starts a line with a dot', () => {
+  test.skip(({ isMobile }) => isMobile, 'the phone card leaves the method to Edit payment (#12287 ruling 6)');
+
+  const WALK = [
+    pay({
+      id: 7,
+      transaction_id: 'M-walk',
+      paid_on: '2026-11-21T00:00:00Z',
+      method: 'bank_transfer',
+      reference: 'E2E-007',
+      sender_name: 'Mara Esempio',
+      note: 'Tattoo (small)',
+      client_id: 1,
+      gross_cents: 6000,
+    }),
+    // The same, paid by someone else: method, reference and client.
+    pay({
+      id: 8,
+      transaction_id: 'M-walk-other',
+      paid_on: '2026-11-21T00:00:00Z',
+      method: 'bank_transfer',
+      reference: 'E2E-008',
+      sender_name: 'Jonas Beispiel',
+      note: 'Tattoo',
+      client_id: 2,
+      gross_cents: 22000,
+    }),
+  ];
+
+  // The line as the reader sees it: each visual line's visible characters,
+  // left to right. A character outside an ancestor's inline clip (a
+  // dot-join's hung dot) is not seen.
+  const seenLines = (loc: Locator) =>
+    loc.evaluate((el) => {
+      let left = -Infinity;
+      let right = Infinity;
+      for (let n: HTMLElement | null = el as HTMLElement; n; n = n.parentElement) {
+        if (getComputedStyle(n).overflowX === 'visible') continue;
+        const r = n.getBoundingClientRect();
+        left = Math.max(left, r.left);
+        right = Math.min(right, r.right);
+      }
+      const chars: { c: string; top: number; left: number }[] = [];
+      const walker = document.createTreeWalker(el, NodeFilter.SHOW_TEXT);
+      for (let n = walker.nextNode(); n; n = walker.nextNode()) {
+        const t = n.textContent || '';
+        for (let i = 0; i < t.length; i += 1) {
+          if (!t[i].trim()) continue;
+          const range = document.createRange();
+          range.setStart(n, i);
+          range.setEnd(n, i + 1);
+          const box = [...range.getClientRects()].find((x) => x.width > 0);
+          if (!box || box.right <= left + 1 || box.left >= right - 1) continue;
+          chars.push({ c: t[i], top: box.top, left: box.left });
+        }
+      }
+      const lines: { top: number; chars: typeof chars }[] = [];
+      for (const ch of chars) {
+        let line = lines.find((l) => Math.abs(l.top - ch.top) < 4);
+        if (!line) lines.push((line = { top: ch.top, chars: [] }));
+        line.chars.push(ch);
+      }
+      return lines
+        .sort((x, y) => x.top - y.top)
+        .map((l) => l.chars.sort((x, y) => x.left - y.left).map((x) => x.c).join(''));
+    });
+
+  for (const width of [1440, 1280]) {
+    test(`at ${width}: the reviewer's row and its three-fact sibling read whole, and no line of either starts or ends with "·"`, async ({ page }) => {
+      await open(page, width, WALK);
+      const walk = row(page, 'M-walk').locator('[data-test="row-detail"]');
+      const other = row(page, 'M-walk-other').locator('[data-test="row-detail"]');
+      // The text is what it was: the facts, joined by their dots.
+      await expect(walk).toHaveText('Banküberweisung (Bank transfer) · E2E-007');
+      await expect(row(page, 'M-walk').locator('[data-test="payment-manual"]')).toHaveText('Banküberweisung (Bank transfer) · E2E-007');
+      await expect(other).toHaveText('Banküberweisung (Bank transfer) · E2E-008 · Client: Lena Maier');
+      await expect(row(page, 'M-walk-other').locator('[data-test="row-client"]')).toHaveText('Client: Lena Maier');
+      for (const [name, line] of [['M-walk', walk], ['M-walk-other', other]] as const) {
+        const lines = await seenLines(line);
+        expect(lines.length, `${name} has a muted line`).toBeGreaterThan(0);
+        for (const l of lines) {
+          expect(l.startsWith('·'), `${name}: a line starts with a dot: ${JSON.stringify(lines)}`).toBe(false);
+          expect(l.endsWith('·'), `${name}: a line ends with a dot: ${JSON.stringify(lines)}`).toBe(false);
+        }
+      }
+    });
+  }
+
+  test.describe('§3.90 captures', () => {
+    test.skip(!process.env.EVIDENCE_DIR, 'evidence only');
+    for (const width of [1440, 390]) {
+      for (const theme of ['light', 'dark'] as const) {
+        test(`the reviewer's row at ${width}, ${theme}`, async ({ page }) => {
+          await page.addInitScript((t) => localStorage.setItem('theme', t), theme);
+          await page.emulateMedia({ colorScheme: theme });
+          await open(page, width, WALK);
+          await page.waitForTimeout(300);
+          await page.screenshot({ path: `${process.env.EVIDENCE_DIR}/transactions-${width}-${theme}.png`, animations: 'disabled' });
+        });
+      }
+    }
   });
 });

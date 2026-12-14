@@ -693,10 +693,20 @@
         <span class="who-what" data-test="row-who-what"><span class="who-what__who" data-test="row-who">{{ row.who || row.what || '—' }}</span><template
           v-if="row.who && row.what"
         >{{ ' · ' }}<span class="who-what__what" data-test="row-what">{{ row.what }}</span></template></span>
-        <span v-if="row.payment && rowDetail(row.payment).length" class="muted row-detail" data-test="row-detail"><template
+        <!-- Dot-joined, as the phone's lines are (§3.167 Decision 2 as
+             amended, system_3 #12287 ruling 10): a break falls between two
+             facts and hides the dot, so no line of it starts with "·"
+             (system_3 #14324, UX walk AM.4). Method and reference are two
+             facts inside one `payment-manual`, which lays out no box of its
+             own; a one-fact part's test id is on its text, without the dot. -->
+        <span v-if="row.payment && rowDetail(row.payment).length" class="muted row-detail dot-join" data-test="row-detail"><span class="dot-join__line"><template
           v-for="(part, i) in rowDetail(row.payment)"
           :key="part.test"
-        ><template v-if="i">{{ ' · ' }}</template><span :data-test="part.test">{{ part.text }}</span></template></span>
+        ><span v-if="part.facts.length > 1" :data-test="part.test" class="row-detail__facts"><span
+          v-for="(fact, j) in part.facts"
+          :key="j"
+        ><span v-if="i || j" class="dot-join__sep"> · </span>{{ fact }}</span></span><span v-else
+        ><span v-if="i" class="dot-join__sep"> · </span><span :data-test="part.test">{{ part.facts[0] }}</span></span></template></span></span>
         <!-- The last lines of the cell: what happened to the payment
              (system_3 #12350 ruling 7). -->
         <template v-if="row.payment">
@@ -2132,8 +2142,10 @@
         return METHOD_LABELS[row.method] || row.method;
       },
       // "By hand" is on the date line; this line adds how and the reference.
-      manualLine(p) {
-        return p.reference ? `${this.methodLabel(p)} · ${p.reference}` : this.methodLabel(p);
+      // How a hand-entered payment was paid, then its reference: two facts
+      // of the row's muted line (system_3 #14324).
+      manualFacts(p) {
+        return p.reference ? [this.methodLabel(p), p.reference] : [this.methodLabel(p)];
       },
       // §3.140 Decision 2: money out carries a minus sign as well as its ink.
       signedAmount(row) {
@@ -2204,11 +2216,11 @@
       // it is (system_3 #12393-B1).
       rowDetail(payment) {
         const parts = [];
-        if (payment.entry === 'manual') parts.push({ test: 'payment-manual', text: this.manualLine(payment) });
+        if (payment.entry === 'manual') parts.push({ test: 'payment-manual', facts: this.manualFacts(payment) });
         const c = this.clientOf(payment);
         const written = c ? this.clientWritten(c, payment) : null;
-        if (!c) parts.push({ test: 'row-client', text: 'No client' });
-        else if (written !== null) parts.push({ test: 'row-client', text: `Client: ${written}` });
+        if (!c) parts.push({ test: 'row-client', facts: ['No client'] });
+        else if (written !== null) parts.push({ test: 'row-client', facts: [`Client: ${written}`] });
         return parts;
       },
       // The card's client (system_3 #12287): "no client" when none is
@@ -3652,8 +3664,22 @@
     color: var(--text-muted);
   }
 
+  /* As a dot-join the muted line is a block, so this gap now applies, as it
+     does to the follow-lines below it (system_3 #14324). */
   .row-detail {
     margin-top: var(--space-2xs);
+  }
+
+  /* A part of the line holds one or two facts and lays out no box, so each
+     fact is a fact of the dot-join line (style.css .dot-join__line > *). */
+  .row-detail__facts {
+    display: contents;
+  }
+
+  .row-detail__facts > * {
+    min-width: 0;
+    padding-left: 3ch;
+    overflow-wrap: anywhere;
   }
 
   /* Ruling 7's lines on a payment (system_3 #12350): each its own line. */
