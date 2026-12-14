@@ -690,9 +690,13 @@
            say (ruling 2). The payer's e-mail is in Edit payment (#12287 review
            point 2). -->
       <template #cell-who="{ row }">
-        <span class="who-what" data-test="row-who-what"><span class="who-what__who" data-test="row-who">{{ row.who || row.what || '—' }}</span><template
+        <!-- Who and what are two facts of a dot-join (§3.167 Decision 2 as
+             amended, #12287): a break falls between them and hides the dot,
+             so no line ends with "·" (system_3 #14406). `row-what` holds the
+             text without its dot. -->
+        <span class="who-what dot-join" data-test="row-who-what"><span class="dot-join__line"><span class="who-what__who" data-test="row-who">{{ row.who || row.what || '—' }}</span><span
           v-if="row.who && row.what"
-        >{{ ' · ' }}<span class="who-what__what" data-test="row-what">{{ row.what }}</span></template></span>
+        ><span class="dot-join__sep"> · </span><span class="who-what__what" data-test="row-what">{{ row.what }}</span></span></span></span>
         <!-- Dot-joined, as the phone's lines are (§3.167 Decision 2 as
              amended, system_3 #12287 ruling 10): a break falls between two
              facts and hides the dot, so no line of it starts with "·"
