@@ -188,7 +188,9 @@ test.describe('#12287 a payment card on a phone', () => {
       const mara = rows.filter({ hasText: 'Mara Esempio' });
       const got = await lines(mara);
       expect(got[0]).toMatch(/^Mara Esempio\s*€120\.00$/);
-      expect(got[1]).toMatch(/^12 Sep 2026 · PayPal\s*Edit$/);
+      // On issued invoice 2026-014, so its door reads "Open", as on
+      // Transactions (system_3 #14322, UX walk 2026-12-14 AM.2).
+      expect(got[1]).toMatch(/^12 Sep 2026 · PayPal\s*Open$/);
       expect(got[2]).toBe('Portrait');
       expect(got[3]).toBe('Paid work · Galerie Nord');
       expect(got).toHaveLength(5);

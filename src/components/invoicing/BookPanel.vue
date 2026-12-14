@@ -221,7 +221,7 @@
                  reader and a keyboard are #11661's. -->
               <span class="card-line">
                 <span class="muted card-text" data-test="book-card-date-line"><span class="nowrap">{{ writtenDay(row.paid_on) }}</span> · {{ row.source }}</span>
-                <span class="muted card-door" aria-hidden="true" data-test="card-door">Edit</span>
+                <span class="muted card-door" aria-hidden="true" data-test="card-door">{{ doorWord(row) }}</span>
               </span>
               <span v-if="row.who && row.what" class="book-card__what" data-test="book-card-what">{{ row.what }}</span>
               <span class="muted card-text dot-join" data-test="book-card-category"><span class="dot-join__line"><span>{{ row.categoryLabel }}</span><span
@@ -276,7 +276,7 @@
           <template #cell-actions="{ row }">
             <span class="row-actions">
               <AspButton v-if="row.expense" variant="secondary" size="sm" data-test="book-expense-receipt" @click="openReceipt(row)">{{ receiptLabel(row) }}</AspButton>
-              <AspButton variant="secondary" size="sm" data-test="book-row-edit" @click="openEdit(row)">Edit</AspButton>
+              <AspButton variant="secondary" size="sm" data-test="book-row-edit" @click="openEdit(row)">{{ doorWord(row) }}</AspButton>
             </span>
           </template>
         </AspDataTable>
@@ -464,7 +464,7 @@
   import { focusAfterRefusal, focusIfDropped } from './refusalFocus.js';
   import { refusalOf } from './refusals.js';
   import { ArmedPress } from './armedPress.js';
-  import { bookFollowingRows, bookInvoice, expenseParts, followsDoorName, newestFirst, paymentParts, receiptButtonLabel, rowName, sourceLabel } from './ledgerRows.js';
+  import { bookFollowingRows, bookInvoice, doorWord, expenseParts, followsDoorName, newestFirst, paymentParts, receiptButtonLabel, rowName, sourceLabel } from './ledgerRows.js';
   import { namesAreSame } from './payerMatch.js';
   import { clientLabels, labelOf } from './clientLabels.js';
   import { fillEmptyMonths, groupByMonth, landedRows, monthKey, monthLabel, openGroupKeys } from './listGroups.js';
@@ -1340,7 +1340,7 @@
       // the row, named as Transactions names it (#11567, #12257; rowName).
       cardBodyName(row) {
         if (row.follows) return followsDoorName(row);
-        return `${row.type === 'in' ? 'Edit payment' : 'Edit expense'} for ${rowName(row)}`;
+        return `${doorWord(row)} ${row.type === 'in' ? 'payment' : 'expense'} for ${rowName(row)}`;
       },
       // §3.143 Decision 7: the row opens the dialog it opens on Transactions.
       async openEdit(row) {
@@ -1356,6 +1356,10 @@
         // server refuses an unknown one, so nothing wrong can be stored.
         await this.readCategories();
       },
+      // A row's door says what it does, as on Transactions (ledgerRows.js;
+      // system_3 #14322, UX walk 2026-12-14 AM.2): "Open" on an issued
+      // payment, "Edit" on every other row.
+      doorWord,
       // A phone card's body opens its row's dialog; its Receipt button keeps
       // its own job.
       onCardTap(row, event) {
