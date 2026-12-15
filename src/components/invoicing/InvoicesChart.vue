@@ -28,12 +28,12 @@
       </figure>
       <figure class="stat" data-test="stat-income">
         <figcaption><h4>Income per month</h4></figcaption>
-        <AspChart type="bar" :data="incomeData" :options="optionsFor('money', incomeEuros)" :plugins="[plotAreaProbe, axisProbe]" :height="140" aria-label="Income per month in euros, issued invoices by the month the work was done" />
+        <AspChart type="bar" :data="incomeData" :options="optionsFor('money', incomeEuros)" :plugins="[plotAreaProbe, axisProbe, barProbe]" :height="140" aria-label="Income per month in euros, issued invoices by the month the work was done" />
         <p class="stat__range muted" data-test="stat-income-range">{{ incomeCaption }}</p>
       </figure>
       <figure class="stat" data-test="stat-invoices">
         <figcaption><h4>Invoices issued per month</h4></figcaption>
-        <AspChart type="bar" :data="chartData" :options="optionsFor('count', counts)" :plugins="[plotAreaProbe, axisProbe]" :height="140" aria-label="Invoices issued per month" />
+        <AspChart type="bar" :data="chartData" :options="optionsFor('count', counts)" :plugins="[plotAreaProbe, axisProbe, barProbe]" :height="140" aria-label="Invoices issued per month" />
         <p class="stat__range muted" data-test="stat-invoices-range">{{ invoiceCountCaption }}</p>
       </figure>
     </div>
@@ -45,7 +45,7 @@
   import { MONTHS_SHORT as MONTHS, berlinMonthKey, formatMoney, listInvoices } from './api.js';
   import { latestRead } from './latestRead.js';
   import { comparedMonths } from './chartCaption.js';
-  import { axisProbe, monthAxis, moneyTick } from './chartAxis.js';
+  import { ZERO_MARK_PX, axisProbe, barProbe, monthAxis, moneyTick } from './chartAxis.js';
 
   // An invoice holds one currency; a missing one reads as EUR.
   const inEuros = (invoice) => (invoice.currency || 'EUR') === 'EUR';
@@ -122,7 +122,7 @@
     },
     data() {
       // read: 'pending' | 'ok' | 'failed' (system_3 #12316 ruling 6).
-      return { invoices: [], read: 'pending', plotAreaProbe, axisProbe };
+      return { invoices: [], read: 'pending', plotAreaProbe, axisProbe, barProbe };
     },
     computed: {
       issued() {
@@ -182,11 +182,14 @@
       clientTotals() {
         return this.months.map((k) => this.clientFirstMonths.filter((m) => m <= k).length);
       },
+      // A month at zero draws the Book's flat mark (system_3 #14329, UX walk
+      // AM.6): with no mark, a zero month read as a month with no data, and
+      // only the caption told them apart.
       chartData() {
-        return { labels: this.labels, datasets: [{ label: 'Invoices issued', data: this.counts }] };
+        return { labels: this.labels, datasets: [{ label: 'Invoices issued', data: this.counts, minBarLength: ZERO_MARK_PX }] };
       },
       incomeData() {
-        return { labels: this.labels, datasets: [{ label: 'Income (EUR)', data: this.incomeEuros }] };
+        return { labels: this.labels, datasets: [{ label: 'Income (EUR)', data: this.incomeEuros, minBarLength: ZERO_MARK_PX }] };
       },
       clientsData() {
         // Stepped, no smoothing: a count that only rises must not dip
