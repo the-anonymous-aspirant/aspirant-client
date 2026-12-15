@@ -11,7 +11,8 @@ import { dismissMobileSidebarIfPresent, openMobileSidebarIfPresent, seedAdminSes
  * AG.2: every page's tab is "<its h1> · The Aspirant".
  * AA.3: Browser Flows has its subtitle and a banner at the cards' width;
  *   Card Editor's subtitle is the admin pages' one subtitle; a Users date
- *   never wraps; Comment shows only when some user has one. (The tile's
+ *   never breaks inside its day or time, Delete is never trimmed; Comment
+ *   shows only when some user has one. (The tile's
  *   "imports" is asserted in admin-tiles-glance.spec.ts.)
  * AA.5: a sidebar icon shows its registry glyph, in the drawing's box, from
  *   the first render, and keeps it when the drawing fails.
@@ -168,20 +169,47 @@ test.describe('AA.3: small admin defects', () => {
     expect(size).toBe(users);
   });
 
-  for (const width of [390, 1440]) {
-    test(`Users at ${width}: a date is one line, and Comment only when a user has one`, async ({ page }) => {
+  // A stamp never breaks inside its day or its time, and breaks between them
+  // only when the table is tight; Delete is never trimmed for it.
+  // The first cut made the whole stamp unbreakable, and the table's yield
+  // (§3.119) then trimmed its widest column: Actions, with Delete under the
+  // ellipsis at 1440 (as it already was at 1024 and 1280).
+  for (const width of [390, 1024, 1280, 1440, 1920]) {
+    test(`Users at ${width}: dates and Delete are whole, and Comment only when a user has one`, async ({ page }) => {
       await page.setViewportSize({ width, height: width === 390 ? 844 : 900 });
       await openAdmin(page, '/admin/users');
       await expect(page.getByText('2026-12-14 06:47 UTC').first()).toBeVisible();
-      for (const d of await page.locator('.user-date').all()) {
-        const lines = await d.evaluate((el) => {
+      const lines = (loc) =>
+        loc.evaluate((el) => {
           const r = document.createRange();
           r.selectNodeContents(el);
           return new Set([...r.getClientRects()].map((x) => Math.round(x.top))).size;
         });
-        expect(lines, 'a date never wraps').toBe(1);
+      for (const d of await page.locator('.user-date').all()) {
+        for (const part of await d.locator('.user-date__part').all()) expect(await lines(part), 'a day or a time never breaks').toBe(1);
+        if (width === 1920) expect(await lines(d), 'with room, a stamp is one line').toBe(1);
+        const cell = await d.evaluate((el) => {
+          const td = el.closest('td');
+          return { clipped: td.scrollWidth > td.clientWidth + 1, title: td.getAttribute('title') };
+        });
+        // At 1024 (a 760px table) the eight columns' narrowest still overflow,
+        // so the table's yield trims dates there, each keeping its stamp as
+        // its title. From 1280 up a date is never trimmed.
+        if (width >= 1280) expect(cell.clipped, 'a date is never trimmed').toBe(false);
+        else if (cell.clipped) expect(cell.title, 'a trimmed date keeps its stamp').toBe('2026-12-14 06:47 UTC');
       }
-      if (width === 1440) await expect(page.getByRole('columnheader', { name: 'Comment' })).toHaveCount(0);
+      const del = page.getByRole('button', { name: 'Delete', exact: true }).first();
+      await expect(del).toBeVisible();
+      const shown = await del.evaluate((b) => {
+        const cell = b.closest('td') ?? b.closest('.data-table__card') ?? b.parentElement;
+        const cs = getComputedStyle(cell);
+        const r = b.getBoundingClientRect();
+        const c = cell.getBoundingClientRect();
+        const clips = cs.overflow !== 'visible';
+        return clips ? Math.min(r.right, c.right - parseFloat(cs.paddingRight)) - r.left >= r.width - 0.5 : true;
+      });
+      expect(shown, 'Delete is never under the ellipsis').toBe(true);
+      if (width >= 1024) await expect(page.getByRole('columnheader', { name: 'Comment' })).toHaveCount(0);
       await expect(page.getByText('Comment', { exact: true })).toHaveCount(0);
     });
   }
