@@ -52,7 +52,9 @@
     border-radius: 50%;
     overflow: hidden;
     background: var(--brand-primary);
-    color: var(--text-on-dark);
+    /* Dark ink on the amber, as the amber buttons use, at every size
+       (system_3 #14329, UX walk AA.6; D9): #ffffff on #ffb300 is 1.79:1, #424242 on it 5.6:1. */
+    color: var(--text-on-fixed-light);
     font-weight: 600;
     flex-shrink: 0;
     line-height: 1;

@@ -1,11 +1,13 @@
 <template>
   <div class="cardgen-app page" data-test="cardgen-app">
     <header class="cardgen-head">
-      <h1>Card Editor</h1>
-      <p class="meta">
+      <ApplicationHeader title="Card Editor" back-to="/admin" back-label="Admin" />
+      <!-- The admin pages' one subtitle (system_3 #14329, from #11010 AA8): an
+           h2.page-subtitle, as on Users or Assets, not a smaller paragraph. -->
+      <h2 class="page-subtitle">
         Templated cards for the Constellations game: assets, templates with inheritance,
         cards with version history, and print export.
-      </p>
+      </h2>
     </header>
 
     <div class="tabs-row">
@@ -34,6 +36,7 @@
 </template>
 
 <script>
+import ApplicationHeader from '../../../components/applications/ApplicationHeader.vue';
 // system_3 #8634 / #8645: the admin-only card editor's shell. Operator decision
 // 1 makes the whole app admin-only: the route carries meta ADMIN and the
 // server gates every /cardgen/* route to Admin; what this view renders is
@@ -58,7 +61,7 @@ const TAB_VALUES = new Set(CARDGEN_TABS.map((t) => t.value));
 
 export default {
   name: 'CardgenApp',
-  components: { AspSegmented, AssetsPanel, CardsPanel, TemplatesPanel, ExportPanel },
+  components: { ApplicationHeader, AspSegmented, AssetsPanel, CardsPanel, TemplatesPanel, ExportPanel },
   data() {
     return { tabOptions: CARDGEN_TABS };
   },
@@ -92,19 +95,8 @@ export default {
   max-width: 1200px;
   margin: 0;
 }
-.meta {
-  color: var(--text-muted);
-  max-width: 70ch;
-}
 .tabs-row {
   margin: var(--space-4, 16px) 0;
-}
-.cardgen-head h1 {
-  margin: 0 0 var(--space-2, 8px);
-}
-.cardgen-head .meta {
-  margin: 0 0 var(--space-4, 16px);
-  max-width: 70ch;
 }
 .tabs-row {
   display: flex;

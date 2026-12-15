@@ -1,7 +1,7 @@
 <template>
   <div class="christmas-app page" data-test="christmas-app">
     <header class="christmas-head">
-      <h1>Christmas cards</h1>
+      <ApplicationHeader title="Christmas cards" back-to="/member" back-label="Member" />
       <!-- #13666 (design ack c86584 3): the admin's Play and Control both
            read and move flowah's one hunt, so the admin is told so, on both
            tabs. Plain text, no live region. -->
@@ -49,6 +49,7 @@
 </template>
 
 <script>
+import ApplicationHeader from '../../../components/applications/ApplicationHeader.vue';
 // system_3 #12582: the Christmas cards, a picture puzzle for one player.
 // Since #13666 the page is the player's Personal app
 // (/member/personal/christmas): the player sees Play alone, and an admin sees
@@ -74,7 +75,7 @@ const isAdminRole = () => (localStorage.getItem('user_role') || '').toLowerCase(
 
 export default {
   name: 'ChristmasApp',
-  components: { AspSegmented, ChristmasControl, ChristmasPlay, ReadState },
+  components: { ApplicationHeader, AspSegmented, ChristmasControl, ChristmasPlay, ReadState },
   data() {
     return {
       tabOptions: TABS,

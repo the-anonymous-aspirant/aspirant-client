@@ -39,7 +39,7 @@
   const QUIZZES = [
     {
       title: 'RGB Guesser',
-      description: 'Test your color perception skills',
+      description: 'Test your colour perception skills',
       route: 'rbguesser',
       icon: 'rbguesser_icon',
     },

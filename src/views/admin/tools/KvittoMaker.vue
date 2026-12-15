@@ -1,6 +1,6 @@
 <template>
   <div class="kvitto-maker page">
-    <h1>Kvitto Maker</h1>
+    <ApplicationHeader title="Kvitto Maker" back-to="/admin" back-label="Admin" />
     <h2 class="page-subtitle">Generate 12-month rent receipt PDFs</h2>
 
     <div class="form-container">
@@ -126,6 +126,7 @@
 </template>
 
 <script>
+  import ApplicationHeader from '../../../components/applications/ApplicationHeader.vue';
   import { AspButton, AspCheckbox, AspInput } from '@aspirant/design-system';
   import pdfMake from 'pdfmake/build/pdfmake';
   import pdfFonts from 'pdfmake/build/vfs_fonts';
@@ -165,7 +166,7 @@
   const isUnauthorized = (err) => err?.response?.status === 401;
 
   export default {
-    components: { AspButton, AspCheckbox, AspInput },
+    components: { ApplicationHeader, AspButton, AspCheckbox, AspInput },
     data() {
       return {
         form: {

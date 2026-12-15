@@ -8,7 +8,10 @@
   </div>
 
   <div v-else class="browser-flows-view page" data-test="browser-flows-view">
-    <h1>Browser Flows</h1>
+    <ApplicationHeader title="Browser Flows" back-to="/admin" back-label="Admin" />
+    <!-- Its tile's words (system_3 #14329, UX walk AA.3): every admin page has
+         a subtitle under its title. -->
+    <h2 class="page-subtitle">Selenium flow runs and their probes</h2>
     <!-- Reading instructions for a grid: say nothing about a grid that is not
          drawn (UX walk AA6, system_3 #11008; D1/D2). -->
     <p v-if="!cardLeftOut" class="meta">
@@ -197,6 +200,7 @@
 </template>
 
 <script>
+  import ApplicationHeader from '../../components/applications/ApplicationHeader.vue';
   import { AspButton, AspTooltip } from '@aspirant/design-system';
   import { useBrowserFlows } from '../../composables/useBrowserFlows.js';
 
@@ -217,7 +221,7 @@
 
   export default {
     name: 'BrowserFlows',
-    components: { AspButton, AspTooltip },
+    components: { ApplicationHeader, AspButton, AspTooltip },
     data() {
       return {
         flows: [],
@@ -449,8 +453,12 @@
     color: var(--feedback-error);
     font-weight: 600;
   }
-  /* The house outage banner, as Voice Commander draws it (§3.188 Decision 1). */
+  /* The house outage banner, as Voice Commander draws it (§3.188 Decision 1).
+     At Voice Commander's and System Health's width, 900px, where their cards
+     end (system_3 #14329, UX walk AA.3): this page has no width cap of its
+     own, because the run grid needs the room. */
   .status-banner {
+    max-width: 900px;
     display: flex;
     align-items: center;
     gap: var(--space-sm);

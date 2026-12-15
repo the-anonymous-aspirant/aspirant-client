@@ -1,6 +1,6 @@
 <template>
   <div class="assets-view page">
-    <h1>Assets</h1>
+    <ApplicationHeader title="Assets" back-to="/admin" back-label="Admin" />
     <h2 class="page-subtitle">Files stored in asset storage</h2>
 
     <div class="toolbar">
@@ -111,12 +111,13 @@
 </template>
 
 <script>
+  import ApplicationHeader from '../../components/applications/ApplicationHeader.vue';
   import axios from 'axios';
   import { AspButton, AspModal, AspTooltip } from '@aspirant/design-system';
   import { overlayHistoryWatch } from '../../directives/overlayHistory.js';
 
   export default {
-    components: { AspButton, AspModal, AspTooltip },
+    components: { ApplicationHeader, AspButton, AspModal, AspTooltip },
     data() {
       return {
         assets: [],

@@ -4,6 +4,7 @@
   import { collapsed } from '../../global_state_manager.js';
   import { isMobile, sidebarHidden } from '../../global_state_manager.js';
   import asset_manager from '../../asset_manager.js';
+  import { registryFallback } from '@aspirant/design-system';
 
   export default {
     props: {
@@ -27,6 +28,21 @@
         type: Array,
         default: () => [],
       },
+      // Paths under a `match` prefix that are not this item's pages (system_3
+      // #14329): /admin/login is a sign-in page, not an admin page.
+      except: {
+        type: Array,
+        default: () => [],
+      },
+      // The design-system registry's name for this item's icon (system_3
+      // #14329, UX walk AA.5; §1.4). Its glyph is drawn in the icon's box from
+      // the first render and the drawing replaces it when it arrives; if the
+      // drawing fails, the glyph stays. Empty keeps the older fallback (the
+      // shared `default` asset).
+      icon: {
+        type: String,
+        default: '',
+      },
       // True while the sidebar's asset batch is still loading (#9581). An empty
       // `image` then means "not here yet", shown as the sized loading box; only
       // once the batch has resolved does an empty `image` mean "failed", and
@@ -41,8 +57,10 @@
       const isActive = computed(() => {
         const path = route.path;
         if (path === props.to) return true;
+        if (props.except.includes(path)) return false;
         return props.match.some((prefix) => path === prefix || path.startsWith(`${prefix}/`));
       });
+      const glyph = computed(() => (props.icon ? registryFallback(props.icon) || '' : ''));
       const loadedImage = ref('');
       const isLoading = ref(false);
 
@@ -69,7 +87,7 @@
           isLoading.value = false;
         } else if (props.pending) {
           isLoading.value = true;
-        } else if (!loadedImage.value) {
+        } else if (!loadedImage.value && !glyph.value) {
           loadDefaultImage();
         }
       };
@@ -88,7 +106,7 @@
         }
       };
 
-      return { isActive, collapsed, loadedImage, isLoading, handleClick, isMobile };
+      return { isActive, collapsed, glyph, loadedImage, isLoading, handleClick, isMobile };
     },
   };
 </script>
@@ -100,6 +118,7 @@
     <template v-if="loadedImage">
       <img :src="loadedImage" alt="" class="sidebar-image" />
     </template>
+    <span v-else-if="glyph" class="sidebar-image sidebar-image--glyph" data-test="sidebar-glyph" aria-hidden="true">{{ glyph }}</span>
     <template v-else-if="isLoading">
       <div class="sidebar-image loading"></div>
     </template>
@@ -184,6 +203,18 @@
     background-color: var(--brand-primary);
     border-radius: 20%; /* makes the edges rounded */
     box-shadow: 0 0 10px rgba(0, 0, 0, 0.5); /* adds a shadow for a faded edge effect */
+  }
+
+  /* The registry glyph in the drawing's own box (system_3 #14329, §1.4):
+     same size and amber ground, so the label does not move when the drawing
+     replaces it; dark ink on the amber, as the amber buttons use (D9). */
+  .sidebar-image--glyph {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    color: var(--text-on-fixed-light);
+    font-size: 26px;
+    line-height: 1;
   }
 
   .sidebar-image.loading {

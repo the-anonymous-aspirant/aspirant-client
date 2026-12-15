@@ -64,18 +64,27 @@ async function open(page: Page, path: string, fail: string[] = []): Promise<void
   await openMobileSidebarIfPresent(page);
 }
 
-/** label -> the naturalWidth of the icon beside it, once every icon has loaded. */
-async function navIcons(page: Page): Promise<Record<string, number>> {
+/** label -> the naturalWidth of the icon beside it, once every icon has
+ *  loaded; or the registry glyph an item keeps when its drawing failed
+ *  (system_3 #14329, UX walk AA.5, design ack c91835). */
+async function navIcons(page: Page, glyphs = 0): Promise<Record<string, number | string>> {
   const read = () =>
     page.evaluate(() =>
       Object.fromEntries(
         Array.from(document.querySelectorAll<HTMLElement>('.nav-links a')).map((a) => {
           const img = a.querySelector('img');
-          return [a.textContent!.trim(), img && img.complete ? img.naturalWidth : 0];
+          const glyph = a.querySelector<HTMLElement>('[data-test="sidebar-glyph"]');
+          const label = a.textContent!.replace(glyph?.textContent ?? '', '').trim();
+          return [label, img && img.complete ? img.naturalWidth : glyph ? glyph.textContent!.trim() : 0];
         }),
       ),
     );
-  await expect.poll(async () => Object.values(await read()).every((w) => w > 0)).toBe(true);
+  await expect
+    .poll(async () => {
+      const icons = Object.values(await read());
+      return icons.every((w) => w !== 0) && icons.filter((w) => typeof w === 'string').length === glyphs;
+    })
+    .toBe(true);
   const icons = await read();
   console.log(`ICONS ${test.info().project.name} ${JSON.stringify(icons)}`);
   return icons;
@@ -86,9 +95,11 @@ test('each nav item shows its own icon', async ({ page }) => {
   expect(await navIcons(page)).toEqual({ Home: 11, Applications: 12, Support: 13 });
 });
 
-test('a failed Home icon leaves the other items their own icons', async ({ page }) => {
+test('a failed Home icon keeps its glyph and leaves the other items their own icons', async ({ page }) => {
   await open(page, '/', [HASH.nav_home_icon]);
-  expect(await navIcons(page)).toEqual({ Home: 14, Applications: 12, Support: 13 });
+  expect(await navIcons(page, 1)).toEqual({ Home: '⌂', Applications: 12, Support: 13 });
+  // The glyph is decorative, as the drawing is: the link is named by its label.
+  await expect(page.locator('.nav-links').getByRole('link', { name: 'Home', exact: true })).toHaveCount(1);
 });
 
 test('nav icons are decorative and the home hero describes its drawing', async ({ page }) => {

@@ -54,7 +54,7 @@
         apps: [
           {
             title: 'Transperator',
-            description: 'Quickly make parts of pngs transparent',
+            description: 'Quickly make parts of PNGs transparent',
             route: 'transparencymapper',
             icon: 'transparency_icon',
           },

@@ -60,10 +60,13 @@ async function sampleFirstSixSeconds(page: Page): Promise<Sample[]> {
         links: Array.from(document.querySelectorAll<HTMLElement>('.nav-links a')).map((a) => {
           const img = a.querySelector('img');
           const label = a.querySelector<HTMLElement>('#sidebar-link');
+          // A pending icon shows its registry glyph (system_3 #14329, UX walk
+          // AA.5); the glyph is not part of the label.
+          const glyph = a.querySelector<HTMLElement>('[data-test="sidebar-glyph"]');
           return {
-            label: a.textContent!.trim(),
+            label: a.textContent!.replace(glyph?.textContent ?? '', '').trim(),
             y: Math.round(a.getBoundingClientRect().top * 10) / 10,
-            src: img ? img.src : a.querySelector('.sidebar-image.loading') ? 'loading' : 'none',
+            src: img ? img.src : glyph || a.querySelector('.sidebar-image.loading') ? 'loading' : 'none',
             opacity: label ? Number(getComputedStyle(label).opacity) : 0,
           };
         }),

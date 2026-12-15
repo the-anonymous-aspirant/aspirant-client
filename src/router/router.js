@@ -129,48 +129,48 @@ const routes = [
   // operator ruling c57325). Old links land on the home page, not the 404.
   { path: '/about', redirect: '/' },
 
-  { path: '/applications', component: ApplicationsView, meta: VIEWER },
-  { path: '/applications/emotional-excellence', component: EmotionalExcellenceView, meta: VIEWER },
-  { path: '/applications/transparencymapper', component: TransparencyMapperView, meta: VIEWER },
-  { path: '/applications/qr-generator', component: QrGeneratorView, meta: VIEWER },
+  { path: '/applications', component: ApplicationsView, meta: { ...VIEWER, title: 'Applications' } },
+  { path: '/applications/emotional-excellence', component: EmotionalExcellenceView, meta: { ...VIEWER, title: 'Emotional Excellence' } },
+  { path: '/applications/transparencymapper', component: TransparencyMapperView, meta: { ...VIEWER, title: 'Transperator' } },
+  { path: '/applications/qr-generator', component: QrGeneratorView, meta: { ...VIEWER, title: 'QR Generator' } },
 
   // Constellations (#4587) moved from the member area onto the applications
   // page at the viewer tier (#5113-B1 / operator D2) — a signed-up viewer can
   // create/join/play. The room component is a placeholder here (#4598/B3);
   // #4601 mounts the board. Server enforces the per-room membership boundary.
-  { path: '/applications/constellations', component: Constellations, meta: VIEWER },
-  { path: '/applications/constellations/room/:code', component: ConstellationsRoom, meta: VIEWER },
+  { path: '/applications/constellations', component: Constellations, meta: { ...VIEWER, title: 'Constellations' } },
+  { path: '/applications/constellations/room/:code', component: ConstellationsRoom, meta: { ...VIEWER, title: 'Constellations' } },
 
   // Quiz routes
-  { path: '/applications/quizzes', component: QuizHubView, meta: VIEWER },
-  { path: '/quizzes', component: QuizHubView, meta: VIEWER },
-  { path: '/quizzes/rbguesser', component: GameRBGuesserView, meta: VIEWER },
-  { path: '/quizzes/sql', component: GameSql, meta: VIEWER },
-  { path: '/quizzes/timeline-tech', component: GameTimelineTechView, meta: VIEWER },
-  { path: '/quizzes/timeline-people', component: GameTimelinePeopleView, meta: VIEWER },
-  { path: '/quizzes/timeline-conflicts', component: GameTimelineConflictsView, meta: VIEWER },
+  { path: '/applications/quizzes', component: QuizHubView, meta: { ...VIEWER, title: 'Quiz Center' } },
+  { path: '/quizzes', component: QuizHubView, meta: { ...VIEWER, title: 'Quiz Center' } },
+  { path: '/quizzes/rbguesser', component: GameRBGuesserView, meta: { ...VIEWER, title: 'RGB Guesser' } },
+  { path: '/quizzes/sql', component: GameSql, meta: { ...VIEWER, title: 'Personality Test: SQL' } },
+  { path: '/quizzes/timeline-tech', component: GameTimelineTechView, meta: { ...VIEWER, title: 'Innovation Quiz' } },
+  { path: '/quizzes/timeline-people', component: GameTimelinePeopleView, meta: { ...VIEWER, title: 'People Quiz' } },
+  { path: '/quizzes/timeline-conflicts', component: GameTimelineConflictsView, meta: { ...VIEWER, title: 'Conflict Quiz' } },
 
   // Game routes
-  { path: '/applications/games', component: GameHubView, meta: VIEWER },
-  { path: '/games', component: GameHubView, meta: VIEWER },
-  { path: '/games/wordweaver', component: GameWordWeaverView, meta: VIEWER },
-  { path: '/games/flappyduo', component: GameFlappyDuoView, meta: VIEWER },
-  { path: '/games/easter-hunt', component: EasterHuntView, meta: MEMBER_ROLES },
+  { path: '/applications/games', component: GameHubView, meta: { ...VIEWER, title: 'Game Center' } },
+  { path: '/games', component: GameHubView, meta: { ...VIEWER, title: 'Game Center' } },
+  { path: '/games/wordweaver', component: GameWordWeaverView, meta: { ...VIEWER, title: 'WordWeaver' } },
+  { path: '/games/flappyduo', component: GameFlappyDuoView, meta: { ...VIEWER, title: 'Flappy Duo' } },
+  { path: '/games/easter-hunt', component: EasterHuntView, meta: { ...MEMBER_ROLES, title: 'Easter Egg Hunt' } },
 
   // Member area (#4184): the former /trusted area, renamed and split into a
   // Shared sub-area (logged-in, multi-person / general utilities) and a
   // Personal sub-area (apps built for one specific person). Every entry keeps
   // the member gate.
-  { path: '/member', component: MemberView, meta: MEMBER_ROLES },
+  { path: '/member', component: MemberView, meta: { ...MEMBER_ROLES, title: 'Member' } },
 
   // Shared
-  { path: '/member/shared/files', component: FilesManagerView, meta: MEMBER_ROLES },
-  { path: '/member/shared/message-board', component: MessageBoardView, meta: MEMBER_ROLES },
-  { path: '/member/shared/translator', component: Translator, meta: MEMBER_ROLES },
-  { path: '/member/shared/goals', component: Goals, meta: MEMBER_ROLES },
-  { path: '/member/shared/goals/:id', component: GoalTreeCanvas, meta: MEMBER_ROLES },
-  { path: '/member/shared/remarkable-pdfs', component: RemarkablePdfsView, meta: MEMBER_ROLES },
-  { path: '/member/shared/scratchpad', component: Scratchpad, meta: MEMBER_ROLES },
+  { path: '/member/shared/files', component: FilesManagerView, meta: { ...MEMBER_ROLES, title: 'Files' } },
+  { path: '/member/shared/message-board', component: MessageBoardView, meta: { ...MEMBER_ROLES, title: 'Anything to say?' } },
+  { path: '/member/shared/translator', component: Translator, meta: { ...MEMBER_ROLES, title: 'Translator' } },
+  { path: '/member/shared/goals', component: Goals, meta: { ...MEMBER_ROLES, title: 'Goal Trees' } },
+  { path: '/member/shared/goals/:id', component: GoalTreeCanvas, meta: { ...MEMBER_ROLES, title: 'Goal Trees' } },
+  { path: '/member/shared/remarkable-pdfs', component: RemarkablePdfsView, meta: { ...MEMBER_ROLES, title: 'Remarkable PDFs' } },
+  { path: '/member/shared/scratchpad', component: Scratchpad, meta: { ...MEMBER_ROLES, title: 'Scratchpad' } },
   // Constellations moved to /applications/constellations (#5113-B1); redirect
   // the old member-area bookmarks, carrying the room code through.
   { path: '/member/shared/constellations', redirect: '/applications/constellations' },
@@ -180,13 +180,13 @@ const routes = [
   },
 
   // Personal
-  { path: '/member/personal/ludde-analytics', component: LuddeAnalytics, meta: MEMBER_ROLES },
-  { path: '/member/personal/30-year-gift', component: ThirtyYearGiftView, meta: MEMBER_ROLES },
-  { path: '/member/personal/valuation-statement', component: ValuationStatement, meta: MEMBER_ROLES },
-  { path: '/member/personal/pappas-pushups', component: PappasPushups, meta: MEMBER_ROLES },
-  { path: '/member/personal/pappas-sit-ups', component: PappasSitups, meta: MEMBER_ROLES },
-  { path: '/member/personal/jobs', component: JobsView, meta: MEMBER_ROLES },
-  { path: '/member/personal/invoicing', component: InvoicingView, meta: MEMBER_ROLES },
+  { path: '/member/personal/ludde-analytics', component: LuddeAnalytics, meta: { ...MEMBER_ROLES, title: 'Ludde Meal Time Tracker (LMTT)' } },
+  { path: '/member/personal/30-year-gift', component: ThirtyYearGiftView, meta: { ...MEMBER_ROLES, title: 'Den Stökiga Väggen' } },
+  { path: '/member/personal/valuation-statement', component: ValuationStatement, meta: { ...MEMBER_ROLES, title: 'Värdeutlåtande' } },
+  { path: '/member/personal/pappas-pushups', component: PappasPushups, meta: { ...MEMBER_ROLES, title: 'Pappas pushups' } },
+  { path: '/member/personal/pappas-sit-ups', component: PappasSitups, meta: { ...MEMBER_ROLES, title: 'Pappas sit-ups' } },
+  { path: '/member/personal/jobs', component: JobsView, meta: { ...MEMBER_ROLES, title: 'Jobs' } },
+  { path: '/member/personal/invoicing', component: InvoicingView, meta: { ...MEMBER_ROLES, title: 'Invoices' } },
   // The Christmas cards (system_3 #12582, #13666): the player plays; an admin
   // also has Control. :tab is Play (absent) or control. The server gates Play
   // to the player and Admin, and Control to Admin.
@@ -215,7 +215,7 @@ const routes = [
   // Own profile — any authenticated user (the three real roles). An anonymous
   // visitor has no cached user_role and is bounced to '/' by the guard below;
   // the server enforces the real boundary on /api/profile regardless.
-  { path: '/profile', component: ProfileView, meta: VIEWER },
+  { path: '/profile', component: ProfileView, meta: { ...VIEWER, title: 'Your profile' } },
 
   // Catch-all for unknown paths. Kept public (no role meta) so anonymous
   // visitors see a graceful 404 instead of being silently redirected to /.
