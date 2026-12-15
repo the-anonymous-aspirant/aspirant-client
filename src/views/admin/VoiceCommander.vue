@@ -1,6 +1,6 @@
 <template>
   <div class="voice-commander page">
-    <h1>Voice Commander</h1>
+    <ApplicationHeader title="Voice Commander" back-to="/admin" back-label="Admin" />
     <h2 class="page-subtitle">Record voice commands and manage extracted tasks</h2>
 
     <!-- One line, in words, before any per-card detail: the service not
@@ -368,6 +368,7 @@
 </template>
 
 <script>
+import ApplicationHeader from '../../components/applications/ApplicationHeader.vue';
 import { AspInput, AspButton, AspSelect, AspTooltip, AspDataTable, AspBadge } from '@aspirant/design-system';
 import axios from 'axios';
 
@@ -393,7 +394,7 @@ const joinNames = (names) =>
   names.length <= 1 ? names.join('') : `${names.slice(0, -1).join(', ')} and ${names[names.length - 1]}`;
 
 export default {
-  components: { AspInput, AspButton, AspSelect, AspTooltip, AspDataTable, AspBadge },
+  components: { ApplicationHeader, AspInput, AspButton, AspSelect, AspTooltip, AspDataTable, AspBadge },
   data() {
     return {
       // #4278-A2: the recent-messages table is a uniform read, so it rides the

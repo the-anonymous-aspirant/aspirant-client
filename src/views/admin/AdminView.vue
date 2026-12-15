@@ -208,8 +208,8 @@
           : null;
         this.statuses.importFailures = Array.isArray(rows)
           ? rows.length === 0
-            ? { text: 'No failed uploads', tone: 'ok' }
-            : { text: `${rows.length} failed upload${rows.length === 1 ? '' : 's'}`, tone: 'warn' }
+            ? { text: 'No failed imports', tone: 'ok' }
+            : { text: `${rows.length} failed import${rows.length === 1 ? '' : 's'}`, tone: 'warn' }
           : { text: 'Not read', tone: 'unknown' };
       },
       healthGlance(reads) {

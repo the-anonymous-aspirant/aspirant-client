@@ -23,15 +23,21 @@ const noSideways = (page: Page) =>
 
 for (const width of [390, 1440]) {
   test.describe(`AG7 at ${width}px`, () => {
-    test('a failed sidebar icon and the stuck logo both take the neutral box, not red or amber', async ({ page }) => {
+    // A failed nav icon now keeps its registry glyph on the drawn tile's own
+    // amber ground (system_3 #14329, UX walk AA.5, design ack c91835; §1.4):
+    // a glyph, not an empty block, and never a status red. The logo has no
+    // glyph and keeps the neutral box.
+    test('a failed sidebar icon keeps its glyph, and the stuck logo takes the neutral box, not red or amber', async ({ page }) => {
       await failEveryAssetFetch(page);
       await page.setViewportSize({ width, height: width === 390 ? 844 : 900 });
       await page.goto('/');
       if (width === 390) await openMobileSidebarIfPresent(page);
       else await dismissMobileSidebarIfPresent(page);
 
-      const errorIcon = page.locator('.sidebar-image.error').first();
-      await expect(errorIcon).toBeVisible();
+      const glyphIcon = page.locator('.nav-links [data-test="sidebar-glyph"]').first();
+      await expect(glyphIcon).toBeVisible();
+      await expect(glyphIcon).not.toBeEmpty();
+      await expect(page.locator('.nav-links .sidebar-image.error')).toHaveCount(0);
       const logo = page.locator('.aspiring-hand-logo.logo-failed');
       await expect(logo).toBeVisible();
 
@@ -48,9 +54,17 @@ for (const width of [390, 1440]) {
       // mid-fade and failed main intermittently at 1440 (rgb(252,215,128),
       // rgb(249,244,230), rgb(249,247,243) on three runs; system_3 #11314).
       // The assertion is about where the colour settles, not how fast.
+      const amber = await page.evaluate(() => {
+        const probe = document.createElement('span');
+        probe.style.backgroundColor = 'var(--brand-primary)';
+        document.body.appendChild(probe);
+        const c = getComputedStyle(probe).backgroundColor;
+        probe.remove();
+        return c;
+      });
       await expect
-        .poll(() => errorIcon.evaluate(bg), { message: 'failed icon matches the neutral reference box' })
-        .toBe(referenceColor);
+        .poll(() => glyphIcon.evaluate(bg), { message: "the glyph sits on a drawn tile's amber ground" })
+        .toBe(amber);
       await expect
         .poll(() => logo.evaluate(bg), { message: 'stuck logo matches the neutral reference box' })
         .toBe(referenceColor);

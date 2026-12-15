@@ -1,6 +1,6 @@
 <template>
   <div class="import-failures page" data-test="import-failures">
-    <h1>Failed imports</h1>
+    <ApplicationHeader title="Failed imports" back-to="/admin" back-label="Admin" />
     <h2 class="page-subtitle">Uploads that could not be imported, kept for checking.</h2>
 
     <ReadState
@@ -42,6 +42,7 @@
 </template>
 
 <script>
+  import ApplicationHeader from '../../components/applications/ApplicationHeader.vue';
   import axios from 'axios';
   import { AspButton } from '@aspirant/design-system';
   import ReadState from '../../components/ReadState.vue';
@@ -68,7 +69,7 @@
   // every download is audited server-side.
   export default {
     name: 'ImportFailures',
-    components: { AspButton, ReadState },
+    components: { ApplicationHeader, AspButton, ReadState },
     data() {
       return { loading: true, loadError: '', failures: [], downloading: null, rowErrors: {} };
     },

@@ -1,6 +1,6 @@
 <template>
   <div class="advisor-view page">
-    <h1>Advisor</h1>
+    <ApplicationHeader title="Advisor" back-to="/admin" back-label="Admin" />
     <h2 class="page-subtitle">Ask questions about your contracts, insurance, and legal documents</h2>
 
     <!-- The service not answering is one fact, said once, with one Try again, as
@@ -238,6 +238,7 @@
 </template>
 
 <script>
+import ApplicationHeader from '../../components/applications/ApplicationHeader.vue';
 import axios from 'axios';
 import { AspButton, AspSelect, AspTextarea } from '@aspirant/design-system';
 
@@ -249,6 +250,7 @@ function isUnreachable(err) {
 
 export default {
   components: {
+    ApplicationHeader,
     AspButton,
     AspSelect,
     AspTextarea,

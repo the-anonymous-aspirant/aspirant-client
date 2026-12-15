@@ -40,7 +40,7 @@
   const GAMES = [
     {
       title: 'WordWeaver',
-      description: 'Weave words as tetris blocks fall',
+      description: 'Weave words as Tetris blocks fall',
       route: 'wordweaver',
       icon: 'wordweaver_icon',
     },

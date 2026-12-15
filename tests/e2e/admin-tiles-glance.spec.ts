@@ -91,7 +91,7 @@ test.describe('#11009 the admin home answers "does anything need me?"', () => {
     await expect(health).toHaveText('Server and database HEALTHY');
     await expect(health).toHaveAttribute('data-tone', 'ok');
     const failed = card(page, 'Failed imports').locator('[data-test="card-status"]');
-    await expect(failed).toHaveText('3 failed uploads');
+    await expect(failed).toHaveText('3 failed imports');
     await expect(failed).toHaveAttribute('data-tone', 'warn');
     // Both share the first row: the same top edge at either width.
     const [a, b] = await Promise.all([card(page, 'System Health').boundingBox(), card(page, 'Failed imports').boundingBox()]);
@@ -103,7 +103,7 @@ test.describe('#11009 the admin home answers "does anything need me?"', () => {
     await mockReads(page, { health: { status: 'ok', checks: {} }, failures: [] });
     await page.goto('/admin');
     await dismissMobileSidebarIfPresent(page);
-    await expect(card(page, 'Failed imports').locator('[data-test="card-status"]')).toHaveText('No failed uploads');
+    await expect(card(page, 'Failed imports').locator('[data-test="card-status"]')).toHaveText('No failed imports');
     await expect(card(page, 'System Health').locator('[data-test="card-status"]')).toHaveText('Server OK');
   });
 

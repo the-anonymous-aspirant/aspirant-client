@@ -13,8 +13,9 @@ import { seedTrustedSessionAs, dismissMobileSidebarIfPresent } from './helpers/m
  */
 
 const SITUPS = '/member/personal/pappas-sit-ups';
-// The route has no meta.title, so router.afterEach gives it the site's own.
-const TITLE = 'The Aspirant';
+// The route's own title, from its meta.title through router.afterEach
+// (every page is titled by its h1 since system_3 #14329, UX walk AG.2).
+const TITLE = 'Pappas sit-ups · The Aspirant';
 const CHUNK = /\/assets\/PappasSitups-[^/]+\.js$/;
 const HTML = '<!doctype html><html><head><title>The Aspirant</title></head><body><div id="app"></div></body></html>';
 

@@ -5,7 +5,7 @@
   <div class="RBGuesser page">
     <ApplicationHeader title="RGB Guesser" back-to="/applications/quizzes" back-label="Quiz Center">
       <!-- The hub card's own description, written once (system_3 #12885, design ack c82681). -->
-      <h2 class="page-subtitle" data-test="application-subtitle">Test your color perception skills</h2>
+      <h2 class="page-subtitle" data-test="application-subtitle">Test your colour perception skills</h2>
     </ApplicationHeader>
     <p class="how-to" data-test="rgb-how-to">
       Match the target colour with the R, G and B sliders. After each guess, every channel says

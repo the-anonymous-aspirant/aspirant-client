@@ -194,12 +194,14 @@
     </div>
 
     <div class="nav-links">
-      <SidebarLink :pending="!imagesLoaded" :image="homeIconUrl" to="/">Home</SidebarLink>
+      <SidebarLink :pending="!imagesLoaded" :image="homeIconUrl" icon="home" to="/">Home</SidebarLink>
       <!-- Marked on every page below it too: the quizzes and games live at
-           /quizzes and /games (system_3 #11000). -->
+           /quizzes and /games (system_3 #11000). Member and Admin are marked
+           on every page below them the same way (#14329, UX walk AA.2). -->
       <SidebarLink
         :pending="!imagesLoaded"
         :image="applicationsIconUrl"
+        icon="applications"
         to="/applications"
         :match="['/applications', '/quizzes', '/games']"
         >Applications</SidebarLink
@@ -213,7 +215,9 @@
         <SidebarLink
           :pending="!imagesLoaded"
           :image="memberIconUrl"
+          icon="family"
           to="/member"
+          :match="['/member']"
           >Member</SidebarLink
         >
       </template>
@@ -221,12 +225,16 @@
         v-if="canSeeAdmin"
         :pending="!imagesLoaded"
         :image="adminIconUrl"
+        icon="admin"
         to="/admin"
+        :match="['/admin']"
+        :except="['/admin/login']"
         >Admin</SidebarLink
       >
       <SidebarLink
         :pending="!imagesLoaded"
         :image="supportIconUrl"
+        icon="support"
         to="/support"
         >Support</SidebarLink
       >

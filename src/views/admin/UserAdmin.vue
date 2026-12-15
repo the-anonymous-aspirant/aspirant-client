@@ -1,6 +1,6 @@
 <template>
   <div class="user-admin-view page">
-    <h1>Users</h1>
+    <ApplicationHeader title="Users" back-to="/admin" back-label="Admin" />
     <h2 class="page-subtitle">User accounts and permissions</h2>
 
     <!-- Sign-up kill-switch (system_3 #5291, server half #5289). A labelled
@@ -70,8 +70,10 @@
           </AspBadge>
           <AspBadge v-else status="caution" size="sm" data-testid="unverified-badge">Never verified</AspBadge>
         </template>
-        <template #cell-CreatedAt="{ row }">{{ formatDate(row.CreatedAt) }}</template>
-        <template #cell-UpdatedAt="{ row }">{{ formatDate(row.UpdatedAt) }}</template>
+        <!-- A date never breaks inside itself (system_3 #14329, UX walk AA.3):
+             it read "2026-12-" / "14 06:47" / "UTC". -->
+        <template #cell-CreatedAt="{ row }"><span class="user-date"><span class="user-date__part">{{ stampParts(row.CreatedAt)[0] }}</span> <span class="user-date__part">{{ stampParts(row.CreatedAt)[1] }}</span></span></template>
+        <template #cell-UpdatedAt="{ row }"><span class="user-date"><span class="user-date__part">{{ stampParts(row.UpdatedAt)[0] }}</span> <span class="user-date__part">{{ stampParts(row.UpdatedAt)[1] }}</span></span></template>
         <template #cell-actions="{ row }">
           <!-- Quiet at rest, Delete set apart and last (§3.122 P5); red is the
                confirmation's. Block and Delete are not offered on the account
@@ -177,6 +179,7 @@
 </template>
 
 <script>
+  import ApplicationHeader from '../../components/applications/ApplicationHeader.vue';
   import axios from 'axios';
   import { AspBadge, AspButton, AspDataTable, AspModal } from '@aspirant/design-system';
   import UserForm from '../../components/UserForm.vue';
@@ -191,6 +194,7 @@
 
   export default {
     components: {
+    ApplicationHeader,
       UserForm,
       AspBadge,
       AspButton,
@@ -235,7 +239,7 @@
         // restores rather than guesses.
         priorRole: {},
         // sortable:false throughout — the native table had no sort; preserve parity.
-        columns: [
+        allColumns: [
           { key: 'ID', label: 'ID', sortable: false },
           // On a phone card the username heads it and the role, which is
           // also where Blocked shows, sits at the right (§3.122 P5; system_3
@@ -248,11 +252,28 @@
           // from here (server half: #5290).
           { key: 'verified', label: 'Verified', sortable: false },
           { key: 'comment', label: 'Comment', sortable: false },
-          { key: 'CreatedAt', label: 'Created', sortable: false },
-          { key: 'UpdatedAt', label: 'Updated', sortable: false },
-          { key: 'actions', label: 'Actions', sortable: false },
+          // Where the table trims a date (1024), its title is the stamp as
+          // shown, not the raw ISO value the table would title it with.
+          { key: 'CreatedAt', label: 'Created', sortable: false, title: (row) => utcStamp(row.CreatedAt) },
+          { key: 'UpdatedAt', label: 'Updated', sortable: false, title: (row) => utcStamp(row.UpdatedAt) },
+          // Never trimmed: the table's yield (§3.119) caps the WIDEST secondary
+          // column, which here was Actions, and Delete went under the ellipsis
+          // (0 of 68px shown at 1024 and 1280; at 1440 once the dates stopped
+          // wrapping, system_3 #14329). A `width` exempts it; email and the
+          // dates give up the room instead, with their titles.
+          { key: 'actions', label: 'Actions', sortable: false, width: 'max-content' },
         ],
       };
+    },
+    computed: {
+      // Comment is shown only when some loaded user has one (system_3 #14329,
+      // UX walk AA.3; §1.8), decided over every row the table holds, not the
+      // rows on screen, so it does not come and go while scrolling (design
+      // ack c91835).
+      columns() {
+        const anyComment = this.users.some((u) => String(u.comment ?? '').trim() !== '');
+        return anyComment ? this.allColumns : this.allColumns.filter((c) => c.key !== 'comment');
+      },
     },
     methods: {
       async fetchUsers() {
@@ -412,6 +433,16 @@
       formatDate(dateString) {
         return utcStamp(dateString);
       },
+      // The day and the time each hold together; the stamp breaks only between
+      // them, and only when the table has no room for both on one line. With
+      // the whole stamp unbreakable the table trimmed a column to fit instead:
+      // first Actions (Delete under the ellipsis), then, with Actions exempt,
+      // the dates themselves ("06:47 …", system_3 #14329).
+      stampParts(dateString) {
+        const stamp = utcStamp(dateString);
+        const cut = stamp.indexOf(' ');
+        return cut < 0 ? [stamp, ''] : [stamp.slice(0, cut), stamp.slice(cut + 1)];
+      },
     },
     mounted() {
       this.fetchUsers();
@@ -421,6 +452,10 @@
 </script>
 
 <style scoped>
+  .user-date__part {
+    white-space: nowrap;
+  }
+
   /* The shell's .app-main carries the one gutter and .page the one title y
      (system_3 #9192, #9501): no root padding, no 100vh box (it scrolled 64 px
      past the content), nothing centred at page level (§3.114). */

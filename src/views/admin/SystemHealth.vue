@@ -1,6 +1,6 @@
 <template>
   <div class="system-health-view page">
-    <h1>System Health</h1>
+    <ApplicationHeader title="System Health" back-to="/admin" back-label="Admin" />
     <h2 class="page-subtitle">Container metrics, disk usage, and database statistics</h2>
 
     <!-- One treatment for the three things this read can be doing (#5302).
@@ -326,6 +326,7 @@
 </template>
 
 <script>
+import ApplicationHeader from '../../components/applications/ApplicationHeader.vue';
 import axios from 'axios';
 import ReadState from '../../components/ReadState.vue';
 import { AspButton, AspModal } from '@aspirant/design-system';
@@ -378,6 +379,7 @@ export function readFailure(key, err) {
 
 export default {
   components: {
+    ApplicationHeader,
     AspButton,
     AspModal,
     ReadState,
