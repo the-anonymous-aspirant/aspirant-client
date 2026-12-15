@@ -238,6 +238,11 @@ test.describe('#12264 a second client of one name is asked about', () => {
     await address.fill(Array.from({ length: 11 }, (_, i) => `Zeile ${i + 1}`).join('\n'));
     await save(page).click();
     const field = form(page).locator('[data-test="client-address-input"]');
+    // AspTextarea describes the field by its hint (`<id>-hint`) until the
+    // refusal comes back, then by its error (`<id>-error`). Read too early,
+    // the hint's id never shows again (system_3 #14366), so wait for the
+    // refusal to land on the field first.
+    await expect(field).toHaveAttribute('aria-invalid', 'true');
     const described = await field.getAttribute('aria-describedby');
     await expect(page.locator(`[id="${described}"]`)).toHaveText('Keep the address to 10 lines of at most 200 characters each.');
     await expect(field).toBeFocused();

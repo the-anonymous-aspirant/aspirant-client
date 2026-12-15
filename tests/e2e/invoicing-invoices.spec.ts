@@ -432,6 +432,17 @@ test.describe('#8367 Invoices app — draft, issue, Storno', () => {
       await open(page, fake);
       await createFromTwo(page);
       await expect(lines(page)).toHaveText(['Nordweg 2', '13353 Berlin']);
+      // Create invoice refreshes the page, and the block can show before that
+      // refresh's last read, GET /invoicing/paypal-rows (InvoicingView's
+      // readRest()), has gone out. Counted then, that read lands after
+      // `before` and looks like the switch's (system_3 #14366). Count from
+      // the end of the refresh.
+      const posted = fake.requests.findIndex((r) => r.method === 'POST' && r.path === '/invoicing/invoices');
+      await expect
+        .poll(() => fake.requests.slice(posted + 1).some((r) => r.path === '/invoicing/paypal-rows'), {
+          message: 'the refresh after Create invoice has made its last read',
+        })
+        .toBe(true);
       const before = fake.requests.length;
       await clientSelect(page).click();
       await page.getByRole('option', { name: 'Atelier Süd', exact: true }).click();
