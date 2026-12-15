@@ -42,6 +42,7 @@
       v-if="canRetry"
       variant="secondary"
       size="sm"
+      class="read-state__retry"
       data-testid="read-state-retry"
       @click="$emit('retry')"
     >
@@ -56,6 +57,10 @@
        refusal can be one sentence (system_3 #12296). '' and no message both
        keep the default: Jobs and Translator bind '' outside their failed
        state, and their refusals keep both lines. -->
+  <!-- A refusal draws the registry's "disabled" glyph, not the inbox that
+       means "nothing here yet", and offers the way back to the index the
+       app is listed on (system_3 #14329, UX walk AM.5, design ack c91835).
+       Every refusing caller is a member app, so the default is Member. -->
   <AspEmptyState
     v-else-if="state === 'refused'"
     class="read-state"
@@ -64,7 +69,16 @@
     :heading="heading || 'This app belongs to another account'"
     :message="message === null ? '' : message || 'Only its owner and an administrator can open it.'"
     variant="empty"
-  />
+  >
+    <template #icon>
+      <span class="read-state__glyph" data-testid="read-state-refused-glyph">{{ refusedGlyph }}</span>
+    </template>
+    <template #action>
+      <RouterLink :to="backTo" class="read-state__back" data-testid="read-state-back">
+        <AspIcon name="back" size="sm" />{{ backLabel }}
+      </RouterLink>
+    </template>
+  </AspEmptyState>
 
   <!-- signed-out: the session ended (a 401). Not a refusal, which would tell
        them they lost access, and not a failure a retry can fix: the door is
@@ -127,7 +141,7 @@
    * own `try/catch`.
    */
   import { computed, getCurrentInstance, watchEffect } from 'vue'
-  import { AspButton, AspEmptyState, AspSkeleton } from '@aspirant/design-system'
+  import { AspButton, AspEmptyState, AspIcon, AspSkeleton, registryFallback } from '@aspirant/design-system'
 
   defineOptions({ inheritAttrs: false })
 
@@ -177,7 +191,12 @@
     retryLabel: { type: String, default: 'Try again' },
     /** `signed-out` only — the sign-in link's words. */
     signInLabel: { type: String, default: 'Sign in' },
+    /** `refused` only — where "back" goes, and what it is called. */
+    backTo: { type: String, default: '/member' },
+    backLabel: { type: String, default: 'Member' },
   })
+
+  const refusedGlyph = registryFallback('disabled')
 
   defineEmits(['retry'])
 
@@ -232,6 +251,41 @@
     color: var(--text-muted);
     text-align: center;
     max-width: 46ch;
+  }
+
+  /* The refusal's glyph, at the size of the 40px drawings the other states
+     put in the same slot. */
+  .read-state__glyph {
+    display: inline-block;
+    font-size: 40px;
+    line-height: 1;
+  }
+
+  /* ApplicationHeader's back link (muted ink, the registry's back glyph, a
+     44px target), so "← Member" looks the same wherever it appears. */
+  .read-state__back {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--space-xs);
+    min-height: 44px;
+    color: var(--text-muted);
+    font-family: var(--font-family-base);
+    font-size: var(--text-sm);
+    text-decoration: none;
+  }
+
+  .read-state__back:hover {
+    color: var(--text-on-light);
+  }
+
+  /* On a phone "Try again" is the page's one control: a 44px target
+     (system_3 #14329, UX walk AM.5; §3.99, D12). Under the failed state's
+     class: AspButton's own `.btn--size-sm` min-height has a class's weight
+     too, and loads later. */
+  @media (max-width: 639px) {
+    .read-state__failed .read-state__retry {
+      min-height: 44px;
+    }
   }
 
   /* The skeleton has its own announcement; the visual is decorative. */

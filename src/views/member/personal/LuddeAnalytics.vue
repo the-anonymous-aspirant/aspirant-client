@@ -5,9 +5,12 @@
 
     <!-- A refused read is not a failure: this log belongs to someone else, and
          trying again cannot help. The same words as the Invoices app's refusal,
-         in place of the page body (D5; system_3 #11018, #11025). -->
-    <AspEmptyState
+         in place of the page body (D5; system_3 #11018, #11025). The shared
+         refusal, so it has the refusal glyph and "← Member" as the other
+         member apps' do (system_3 #14329, UX walk AM.5). -->
+    <ReadState
       v-if="readState === 'refused'"
+      state="refused"
       heading="This app belongs to another account"
       message="Only its owner and an administrator can open it."
       data-test="meal-log-refused"
@@ -146,7 +149,7 @@
 
 <script>
   import axios from 'axios';
-  import { AspButton, AspDataTable, AspDateInput, AspEmptyState, AspTextarea } from '@aspirant/design-system';
+  import { AspButton, AspDataTable, AspDateInput, AspTextarea } from '@aspirant/design-system';
   import assetManager from '../../../asset_manager';
   import ReadState from '../../../components/ReadState.vue';
 
@@ -176,7 +179,6 @@
       AspButton,
       AspDataTable,
       AspDateInput,
-      AspEmptyState,
       AspTextarea,
       ReadState,
     },

@@ -544,3 +544,61 @@ test.describe('#12269 the charts\' current month is Berlin\'s', () => {
     await expect(chart).toHaveAttribute('data-counts', '2,0,1,0');
   });
 });
+
+// system_3 #14329 (UX walk AM.6): a month at zero on Invoices' two bar charts
+// draws the Book's flat mark (#12888), so a zero month does not read as a
+// month with no data. Income is zero in Sep; invoices issued are zero in Jun
+// and Aug. "Shows" means the bar stands at least 1px tall and a pixel in the
+// two rows above the baseline is within 4 (largest channel difference,
+// 0–255) of the colour at the middle of a non-zero bar of the same chart.
+test.describe('#14329 a month at zero on Invoices draws its mark', () => {
+  for (const width of [390, 1440]) {
+    for (const theme of ['light', 'dark'] as const) {
+      test(`at ${width} in ${theme}`, async ({ page }) => {
+        await page.setViewportSize({ width, height: 900 });
+        await page.addInitScript((t) => localStorage.setItem('theme', t), theme);
+        await page.emulateMedia({ colorScheme: theme, reducedMotion: 'reduce' });
+        const fake = newFake();
+        fake.issued = [
+          served(1, 1, '2026-06-20', '2026-07-03', 35000),
+          served(2, 1, '2026-07-10', '2026-07-28', 12000),
+          served(3, 2, '2026-08-25', '2026-09-02', 9000),
+        ];
+        await open(page, fake);
+        const chart = page.locator('[data-test="invoices-chart"]');
+        await expect(chart).toHaveAttribute('data-income', '350,120,90,0');
+        await expect(chart).toHaveAttribute('data-counts', '0,2,0,1');
+        for (const [id, values] of [['stat-income', [350, 120, 90, 0]], ['stat-invoices', [0, 2, 0, 1]]] as const) {
+          const wrap = page.locator(`[data-test="${id}"] .asp-chart`);
+          await expect(wrap).toHaveAttribute('data-bars', /\[/);
+          const sample = () =>
+            wrap.evaluate((el, values) => {
+              const bars: number[][] = JSON.parse((el as HTMLElement).dataset.bars || '[]')[0] || [];
+              const canvas = el.querySelector('canvas') as HTMLCanvasElement;
+              const ctx = canvas.getContext('2d')!;
+              const scale = canvas.width / canvas.getBoundingClientRect().width;
+              const tall = values.findIndex((v) => v > 0);
+              const [tx, ttop, tbase] = bars[tall];
+              const ink = ctx.getImageData(Math.floor(tx * scale), Math.floor(((ttop + tbase) / 2) * scale), 1, 1).data;
+              return values.flatMap((v, j) => {
+                if (v !== 0) return [];
+                const [x, top, base, w] = bars[j];
+                const x0 = Math.floor((x - w / 4) * scale);
+                const y0 = Math.floor((base - 2) * scale);
+                const rows = Math.max(1, Math.floor((base - 1) * scale) - y0 + 1);
+                const img = ctx.getImageData(x0, y0, Math.max(1, Math.floor((w / 2) * scale)), rows).data;
+                let best = 255;
+                for (let p = 0; p < img.length; p += 4) {
+                  best = Math.min(best, Math.max(...[0, 1, 2].map((c) => Math.abs(img[p + c] - ink[c]))));
+                }
+                const height = Math.round((base - top) * 10) / 10;
+                return [height >= 1 && best <= 4 ? `${j}: shows` : `${j}: height ${height}, off-ink ${best}`];
+              });
+            }, values as unknown as number[]);
+          const expected = values.flatMap((v, j) => (v === 0 ? [`${j}: shows`] : []));
+          await expect.poll(sample, { message: id }).toEqual(expected);
+        }
+      });
+    }
+  }
+});

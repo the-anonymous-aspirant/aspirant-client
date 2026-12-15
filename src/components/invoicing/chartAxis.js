@@ -64,3 +64,10 @@ export const barProbe = {
     );
   },
 };
+
+// The height in pixels of the mark a month at zero draws (system_3 #12888,
+// §3.79): a bar at zero has no height in Chart.js, so a zero month read the
+// same as a month with no data. Every bar chart on Invoicing gives its bars
+// `minBarLength: ZERO_MARK_PX`, so a zero month is drawn one way on every tab
+// (the Book since #12888, Invoices since #14329, UX walk AM.6).
+export const ZERO_MARK_PX = 2;

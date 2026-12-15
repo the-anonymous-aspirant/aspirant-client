@@ -27,11 +27,9 @@
 <script>
   import { AspChart } from '@aspirant/design-system';
   import { MONTHS_SHORT as MONTHS, berlinMonthKey, formatMoney } from './api.js';
-  import { axisProbe, barProbe, monthAxis, moneyTick } from './chartAxis.js';
+  import { ZERO_MARK_PX, axisProbe, barProbe, monthAxis, moneyTick } from './chartAxis.js';
 
   const Y_AXIS_WIDTH = 56;
-  // The height in pixels of the mark a month at zero draws (#12888).
-  const ZERO_MARK_PX = 2;
 
   const monthOf = (d) => {
     const m = String(d || '').slice(0, 7);
