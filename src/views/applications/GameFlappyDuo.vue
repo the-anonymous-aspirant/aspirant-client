@@ -870,9 +870,10 @@
     font-family: var(--font-family-base);
   }
 
+  /* The house card (system_3 #14329, UX walk AG.1, design ack c91835). */
   .high-scores-panel {
-    background-color: rgba(66, 66, 66, 0.8);
-    border: 3px solid var(--brand-primary);
+    background-color: var(--surface-card);
+    border: 2px solid var(--border-card);
     border-radius: var(--radius-lg);
     padding: var(--space-md);
     z-index: 25;
@@ -896,12 +897,11 @@
   }
 
   .high-scores-panel h3 {
-    color: var(--text-on-dark);
+    color: var(--text-heading-card);
     text-align: center;
     margin-top: 0;
     margin-bottom: var(--space-sm);
     font-size: var(--text-lg);
-    text-shadow: 1px 1px 2px black;
   }
 
   .high-scores-list {
@@ -934,7 +934,22 @@
   /* The panel's ink follows its own fill, in both themes (#10993): the fill
      was a fixed near-white while the text took the page's ink, so in dark
      it read light on light, about 1.08:1. */
-  .game-instructions,
+  /* The instructions are the house card (system_3 #14329, UX walk AG.1, design ack c91835). Game over keeps
+     its panel: the ack names the instructions and High Scores only. */
+  .game-instructions {
+    background-color: var(--surface-card);
+    color: var(--text-on-dark);
+    padding: var(--space-lg);
+    border-radius: var(--radius-lg);
+    margin: var(--space-lg) auto;
+    max-width: 600px;
+    border: 2px solid var(--border-card);
+  }
+
+  .game-instructions h2 {
+    color: var(--text-heading-card);
+  }
+
   .game-over {
     background-color: var(--surface-elevated);
     color: var(--text-body);
@@ -945,7 +960,6 @@
     border: 4px solid var(--border-subtle);
   }
 
-  .game-instructions h2,
   .game-over h2 {
     color: inherit;
   }

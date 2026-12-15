@@ -1384,12 +1384,18 @@
     justify-content: center;
   }
 
+  /* The house card (system_3 #14329, UX walk AG.1, design ack c91835). */
   .admin-visualization {
     margin-top: var(--space-lg);
-    padding: var(--space-sm);
-    border: 1px solid var(--border-subtle);
-    border-radius: var(--radius-sm);
-    background-color: var(--surface-elevated);
+    padding: var(--space-md);
+    border: 2px solid var(--border-card);
+    border-radius: var(--radius-lg);
+    background-color: var(--surface-card);
+    color: var(--text-on-dark);
+  }
+
+  .admin-visualization h3 {
+    color: var(--text-heading-card);
   }
 
   /* AspInput's wrapper is a block-level flex column, so it would otherwise

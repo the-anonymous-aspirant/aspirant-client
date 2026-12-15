@@ -1659,16 +1659,20 @@ export default {
 }
 
 /* Leaderboard */
+/* The house card, as the challenge cards above it (system_3 #14329, UX walk AG.1, design ack c91835). A table in a
+   dark card rules its rows in the card's divider ink, as AspCard sets it. */
 .leaderboard-section {
   margin-top: var(--space-xl);
   padding: var(--space-lg);
-  background: var(--surface-elevated);
+  background: var(--surface-card);
+  color: var(--text-on-dark);
+  --border-divider: var(--border-divider-on-dark);
   border-radius: var(--radius-xl);
-  border: 1px solid var(--border-subtle);
+  border: 2px solid var(--border-card);
 }
 
 .leaderboard-section h4 {
-  color: var(--text-on-light);
+  color: var(--text-heading-card);
   margin-bottom: var(--space-lg);
   font-size: var(--text-lg);
 }

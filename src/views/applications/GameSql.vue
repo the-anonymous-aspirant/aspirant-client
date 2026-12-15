@@ -198,6 +198,7 @@
             plugins: {
               legend: {
                 position: 'top',
+                labels: { color: tokenColor('--text-on-dark', '#ffffff') },
               },
               tooltip: {
                 callbacks: {
@@ -210,17 +211,25 @@
             scales: {
               r: {
                 beginAtZero: true,
+                // The chart sits on the dark house card (system_3 #14329): a
+                // light grid and light labels, and no white chip behind a tick.
                 grid: {
-                  color: 'rgba(0, 0, 0, 0.1)',
+                  color: 'rgba(255, 255, 255, 0.15)',
+                },
+                angleLines: {
+                  color: 'rgba(255, 255, 255, 0.15)',
                 },
                 ticks: {
                   stepSize: 1,
+                  color: tokenColor('--text-on-dark', '#ffffff'),
+                  showLabelBackdrop: false,
                 },
                 pointLabels: {
                   callback: (label, index) => {
                     // Create a multiline label with type and name
                     return [this.personalities[index].type, this.personalities[index].name];
                   },
+                  color: tokenColor('--text-on-dark', '#ffffff'),
                   font: {
                     size: 12,
                   },
@@ -245,11 +254,16 @@
 <style scoped>
   /* The gutter is the shell's (.page, #9501, §3.121). The panel keeps its
      800px cap at the gutter, not centred (§3.114). */
+  /* The house card: dark in both themes, amber border, the question as its
+     amber heading (system_3 #14329, UX walk AG.1, design ack c91835). Inner
+     panels take the card's inner surface; text takes the card's light ink. */
   .quiz-container {
     max-width: 800px;
     margin: 0;
     padding: var(--space-lg);
-    background-color: var(--surface-elevated);
+    background-color: var(--surface-card);
+    color: var(--text-on-dark);
+    border: 2px solid var(--border-card);
     border-radius: var(--radius-lg);
     box-shadow: var(--shadow-sm);
   }
@@ -258,7 +272,7 @@
      ground. The page title is ApplicationHeader's (system_3 #11000). */
   .quiz-container h1 {
     font-family: var(--font-family-base);
-    color: var(--text-on-light);
+    color: var(--text-on-dark);
     margin-bottom: var(--space-lg);
     text-align: center;
   }
@@ -267,33 +281,33 @@
     color: var(--brand-primary);
   }
 
-  h2 {
+  .quiz-container h2 {
     margin-bottom: var(--space-md);
-    color: var(--text-on-light);
+    color: var(--text-heading-card);
   }
 
-  p {
-    color: var(--text-on-light);
+  .quiz-container p {
+    color: var(--text-on-dark);
   }
 
   .option {
     margin-bottom: var(--space-md);
     padding: var(--space-sm);
     border-radius: var(--radius-md);
-    background-color: var(--surface-elevated);
-    border: 1px solid var(--border-subtle);
+    background-color: var(--surface-card-inner);
+    border: 1px solid var(--border-card);
     cursor: pointer;
     transition: filter var(--transition-moderate), transform var(--transition-moderate);
   }
 
   .option:hover {
-    filter: brightness(0.95);
+    filter: brightness(1.15);
     transform: translateY(-1px);
   }
 
   label {
     font-size: var(--text-base);
-    color: var(--text-on-light);
+    color: var(--text-on-dark);
     display: block;
     cursor: pointer;
     padding-left: var(--space-lg);
@@ -319,7 +333,7 @@
     border-left: 5px solid var(--brand-primary);
     margin: var(--space-lg) 0;
     padding: var(--space-sm) var(--space-lg);
-    background-color: var(--surface-elevated);
+    background-color: var(--surface-card-inner);
     border-radius: 0 var(--radius-sm) var(--radius-sm) 0;
   }
 
@@ -331,8 +345,8 @@
   li {
     margin: var(--space-xs) 0;
     padding: var(--space-2xs) 0;
-    border-bottom: 1px solid var(--border-subtle);
-    color: var(--text-on-light);
+    border-bottom: 1px solid var(--border-divider-on-dark);
+    color: var(--text-on-dark);
   }
 
   .progress-bar {
@@ -341,7 +355,7 @@
     gap: var(--space-sm);
     margin: var(--space-xl) 0;
     padding: var(--space-sm);
-    background-color: var(--surface-elevated);
+    background-color: var(--surface-card-inner);
     border-radius: var(--radius-2xl);
     box-shadow: var(--shadow-sm);
   }
@@ -402,8 +416,8 @@
   .debug-info {
     margin-top: var(--space-xl);
     padding: var(--space-lg);
-    background: var(--surface-elevated);
-    border: 1px solid var(--border-subtle);
+    background: var(--surface-card-inner);
+    border: 1px solid var(--border-card);
     border-radius: var(--radius-lg);
   }
 

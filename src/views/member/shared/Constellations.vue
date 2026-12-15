@@ -302,14 +302,15 @@ export default {
 }
 
 .constellations-card {
+  /* The house card: dark, amber border, amber heading (system_3 #14329, UX walk AG.1, design ack c91835). */
   background: var(--surface-card, #fff);
   /* --surface-card is dark in BOTH themes, so pair it with the theme-absolute
      light ink (as AspCard does). Without this, text inherits --text-body, which
      flips to #424242 in light mode and vanishes on the dark card — the "gray
      button" whose create/join label was invisible in light mode only (#4779). */
   color: var(--text-on-dark);
-  border: 1px solid var(--border-subtle, #e5e7eb);
-  border-radius: 12px;
+  border: 2px solid var(--border-card);
+  border-radius: var(--radius-lg);
   padding: 1.25rem;
   margin-bottom: 1.25rem;
 }
@@ -318,8 +319,9 @@ export default {
   margin: 0 0 1rem;
   font-size: 1.05rem;
   /* The global `h2` rule paints --text-on-light, which flips to #424242 in light
-     and vanishes on the dark card. Re-pair it with the card's own ink (#4779). */
-  color: var(--text-on-dark);
+     and vanishes on the dark card. Re-pair it with the card's heading ink
+     (#4779; the amber heading since #14329). */
+  color: var(--text-heading-card);
 }
 
 .constellations-identity {
