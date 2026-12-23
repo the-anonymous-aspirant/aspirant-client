@@ -303,21 +303,68 @@ test.describe('Admin sign-in at /admin/login', () => {
     });
 
     test('states 3+5: a check that neither answers nor fails within ~2s falls back to the form, and a later answer is ignored', async ({ page }) => {
+      // One clock for both sides of the race. This test used to pit the
+      // view's real 2s fallback (in the browser) against a real 3s delay in
+      // this route handler (in the test runner); under load the answer could
+      // land first, show the Continue card, and leave no form (1 of 10 on
+      // mobile-safari at load ~20; system_3 #14718). Now the fallback fires
+      // only when the fake clock is run past it, and the answer only when
+      // the test releases the gate, so the order is fixed on any load.
+      const start = Date.now();
+      await page.clock.install({ time: start });
+      await page.clock.pauseAt(start + 60_000);
       await seedAdminSession(page);
+      let resolveProfile: () => void = () => {};
+      const profileGate = new Promise<void>(resolve => { resolveProfile = resolve; });
+      // Counts, in the page, every /api/profile XHR opened and every one
+      // whose loadend has fired. axios settles from loadend, so ended ===
+      // opened means the view has received the late answer.
+      await page.addInitScript(() => {
+        const counts = { opened: 0, ended: 0 };
+        (window as unknown as { __profileXhr: typeof counts }).__profileXhr = counts;
+        const open = XMLHttpRequest.prototype.open;
+        XMLHttpRequest.prototype.open = function (this: XMLHttpRequest, method: string, url: string | URL, ...rest: unknown[]) {
+          if (/\/api\/profile$/.test(String(url))) {
+            counts.opened++;
+            this.addEventListener('loadend', () => { counts.ended++; });
+          }
+          return (open as (...args: unknown[]) => void).call(this, method, url, ...rest);
+        } as typeof XMLHttpRequest.prototype.open;
+      });
       await page.route(/\/api\/profile$/, async (route: Route) => {
-        await new Promise(resolve => setTimeout(resolve, 3_000));
+        await profileGate;
         await route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ username: 'e2e-admin' }) });
       });
-      await page.goto('/admin/login?redirect=/admin');
+      // domcontentloaded, not load: the held answer can stop WebKit's load
+      // event (system_3 #14712).
+      await page.goto('/admin/login?redirect=/admin', { waitUntil: 'domcontentloaded' });
+      await expect(page.getByRole('status')).toHaveText('Checking your session…');
+      // Past the 2s cap with the check still unanswered: the form (state 5).
+      await page.clock.runFor(2_100);
       await dismissMobileSidebarIfPresent(page);
-      // The 2s cap puts the form up well before the 3s answer arrives.
-      await expect(page.getByRole('heading', { level: 1, name: 'Admin sign-in' })).toBeVisible({ timeout: 2_500 });
+      await expect(page.getByRole('heading', { level: 1, name: 'Admin sign-in' })).toBeVisible();
       await expect(page.locator('input[name="username"]')).toBeVisible();
-      // Give the late 3s answer time to land, then confirm it changed nothing:
-      // still the form, still this URL, and no Continue card appeared behind
-      // it — the late answer must not pull the form away or navigate out
-      // from under the operator (D13).
-      await page.waitForTimeout(1_500);
+      // Now let the late answer land, wait until the page has received every
+      // held profile answer, and yield to it through a MessageChannel (the
+      // fake clock does not control it) so the handlers queued behind
+      // loadend have run. Only then is "it changed nothing" a reading, not an
+      // early look: still the form, still this URL, and no Continue card
+      // behind it. The late answer must not pull the form away or navigate
+      // out from under the operator (D13).
+      resolveProfile();
+      await expect.poll(() => page.evaluate(() => {
+        const counts = (window as unknown as { __profileXhr: { opened: number; ended: number } }).__profileXhr;
+        return counts.opened > 0 && counts.ended === counts.opened;
+      })).toBe(true);
+      await page.evaluate(async () => {
+        for (let i = 0; i < 2; i++) {
+          await new Promise<void>(resolve => {
+            const channel = new MessageChannel();
+            channel.port1.onmessage = () => resolve();
+            channel.port2.postMessage(0);
+          });
+        }
+      });
       await expect(page).toHaveURL('/admin/login?redirect=/admin');
       await expect(page.locator('input[name="username"]')).toBeVisible();
       await expect(page.getByRole('link', { name: 'Continue' })).toHaveCount(0);
