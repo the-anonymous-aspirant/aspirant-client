@@ -243,7 +243,13 @@ test.describe('Admin sign-in at /admin/login', () => {
         await profileGate;
         await route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ username: 'e2e-admin' }) });
       });
-      await page.goto('/admin/login?redirect=/admin');
+      // Not the default `load`: when the view's /api/profile call starts
+      // before the document has finished loading, WebKit holds `load` until
+      // that request ends, and the gate above holds it until after goto()
+      // returns, so goto() timed out (2 of 10 runs on mobile-safari, with
+      // readyState stuck at "interactive"; system_3 #14712). The assertions
+      // below wait for their own elements and need no `load`.
+      await page.goto('/admin/login?redirect=/admin', { waitUntil: 'domcontentloaded' });
       await expect(page.getByRole('status')).toHaveText('Checking your session…');
       await expect(page.locator('input[name="username"]')).toHaveCount(0);
       resolveProfile();
