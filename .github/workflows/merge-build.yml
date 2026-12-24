@@ -23,7 +23,12 @@
 #
 # Trust: read-only contents and no `secrets.*`. The inputs reach the shell
 # through `env:`, never by `${{ }}` inside a script, and they are checked for
-# shape before any git command runs.
+# shape before any git command runs. The job runs the PR's own install/build
+# scripts in a job scoped to main's Actions cache (`build-image.yml` restores
+# it when it builds the production image), so a same-repo PR's own `pr` input
+# could still point at a fork's PR of the same number; the "Refuse a fork PR"
+# step below reads the PR from the API and refuses before any such code runs
+# (security review c96167 on #14609).
 
 name: Merge build
 
@@ -47,6 +52,7 @@ on:
 
 permissions:
   contents: read
+  pull-requests: read
 
 # No concurrency group: auto-merge waits on a run by its exact title. A
 # cancelled older dispatch would leave a run under a title it may still read.
@@ -66,13 +72,30 @@ jobs:
         echo "$PR" | grep -Eqx '[0-9]+' || { echo "bad input: pr=$PR is not a PR number"; exit 1; }
         echo "$BASE_SHA" | grep -Eqx '[0-9a-f]{40}' || { echo "bad input: base_sha=$BASE_SHA is not a 40-hex SHA"; exit 1; }
         echo "$HEAD_SHA" | grep -Eqx '[0-9a-f]{40}' || { echo "bad input: head_sha=$HEAD_SHA is not a 40-hex SHA"; exit 1; }
+    # Refuses before any checkout: a same-repo `pr` input could still be a
+    # fork's PR of the same number, and the repo allows forking. An API
+    # failure (including a deleted fork, which reads a null repo) fails the
+    # step rather than passing it (security review c96167 on #14609).
+    - name: Refuse a fork PR
+      env:
+        GH_TOKEN: ${{ github.token }}
+        PR: ${{ inputs.pr }}
+        HEAD_SHA: ${{ inputs.head_sha }}
+      run: |
+        repo=$(gh api "repos/$GITHUB_REPOSITORY/pulls/$PR" --jq .head.repo.full_name)
+        sha=$(gh api "repos/$GITHUB_REPOSITORY/pulls/$PR" --jq .head.sha)
+        [ "$repo" = "$GITHUB_REPOSITORY" ] || { echo "refused: PR $PR's head is in $repo, not $GITHUB_REPOSITORY"; exit 1; }
+        [ "$sha" = "$HEAD_SHA" ] || { echo "stale head: PR $PR is at $sha, want $HEAD_SHA"; exit 1; }
     # fetch-depth 2 brings in the merge commit and both of its parents.
+    # persist-credentials: false so the PR's own build scripts (which run
+    # below) cannot read the job token out of .git/config.
     - name: Check out aspirant-client
       uses: actions/checkout@v4
       with:
         ref: refs/pull/${{ inputs.pr }}/merge
         fetch-depth: 2
         path: aspirant-client
+        persist-credentials: false
     - name: Check the merge ref's parents
       working-directory: aspirant-client
       env:
@@ -95,13 +118,13 @@ jobs:
         repository: the-anonymous-aspirant/aspirant-design-system
         ref: main
         path: aspirant-design-system
+        persist-credentials: false
+    # No `cache: npm` here: its post step would save `~/.npm` into main's
+    # cache scope after the PR's own install/build scripts have already run
+    # (security review c96167 on #14609).
     - uses: actions/setup-node@v4
       with:
         node-version: 22
-        cache: npm
-        cache-dependency-path: |
-          aspirant-client/package-lock.json
-          aspirant-design-system/package-lock.json
     # Install without scripts, then build, as Dockerfile-Client does: the
     # package's `prepare` would otherwise build it a second time.
     - name: Build the design system
