@@ -11,7 +11,7 @@
     <div v-if="serviceUnreachable" class="status-banner degraded" role="alert" data-test="advisor-service-banner">
       <span class="status-dot degraded"></span>
       <span class="status-label">{{ serviceBannerMessage }}</span>
-      <AspButton variant="secondary" size="sm" data-test="advisor-service-retry" :disabled="retrying" @click="retryAll">{{ retrying ? 'Trying again…' : 'Try again' }}</AspButton>
+      <AspButton class="lone-retry" variant="secondary" size="sm" data-test="advisor-service-retry" :disabled="retrying" @click="retryAll">{{ retrying ? 'Trying again…' : 'Try again' }}</AspButton>
     </div>
 
     <!-- Source Registry -->
@@ -21,7 +21,7 @@
       <div v-if="sourcesLoading" class="loading-text">Loading sources...</div>
       <div v-else-if="sourcesError" class="read-failed" role="alert" data-test="advisor-sources-failed">
         <p class="error-text">{{ sourcesError }}</p>
-        <AspButton variant="secondary" size="sm" data-test="advisor-sources-retry" @click="retrySources">Try again</AspButton>
+        <AspButton class="lone-retry" variant="secondary" size="sm" data-test="advisor-sources-retry" @click="retrySources">Try again</AspButton>
       </div>
       <template v-else>
         <div class="sources-stats">
@@ -214,7 +214,7 @@
              failure to the console, so the documents looked gone. -->
         <div v-else-if="docsError" class="read-failed" role="alert" data-test="advisor-docs-failed">
           <p class="error-text">{{ docsError }}</p>
-          <AspButton variant="secondary" size="sm" data-test="advisor-docs-retry" @click="retryDocuments">Try again</AspButton>
+          <AspButton class="lone-retry" variant="secondary" size="sm" data-test="advisor-docs-retry" @click="retryDocuments">Try again</AspButton>
         </div>
         <div v-else-if="documents.length === 0" class="empty-text" data-test="advisor-docs-empty">No documents uploaded yet.</div>
         <div v-else class="docs-table">
@@ -1094,6 +1094,18 @@ export default {
   .chat-message.user .message-content,
   .chat-message.assistant .message-content {
     max-width: 95%;
+  }
+}
+/* Below 640px a Try again is the one control of its banner or failed card, a
+   labelled button alone in its slot, so it takes the 44px touch target at its
+   natural width; unchanged from 640px up (§3.99 as amended by system_3 #14491;
+   UX walk AA:1, system_3 #15183). Under its container's class, as on
+   ReadState (#14329): AspButton's own `.btn--size-sm` 24px minimum has a
+   class's weight too, and loads later. */
+@media (max-width: 639.98px) {
+  .status-banner .lone-retry,
+  .read-failed .lone-retry {
+    min-height: 44px;
   }
 }
 </style>
