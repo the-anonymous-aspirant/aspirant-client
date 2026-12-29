@@ -833,9 +833,13 @@ export default {
   text-align: center;
 }
 
-/* Mode Selector */
+/* Mode Selector. "Choose Your Challenge:" and its cards are page-level: they
+   start on the page gutter with the heading (§3.114; system_3 #15198, UX walk
+   12-29 AG:1). Each card's own content stays centred; so does the quiz in
+   play, a play surface, under the root's text-align. */
 .mode-selector {
   margin: var(--space-lg) 0;
+  text-align: left;
 }
 
 .mode-selector h3 {
@@ -846,7 +850,7 @@ export default {
 .mode-buttons {
   display: flex;
   gap: var(--space-xl);
-  justify-content: center;
+  justify-content: flex-start;
   flex-wrap: wrap;
   align-items: stretch;
 }
@@ -1721,13 +1725,14 @@ export default {
     padding: 0 0 var(--space-sm);
   }
 
+  /* Stacked, each card takes the column (§3.122 P5; system_3 #15198). */
   .mode-buttons {
     flex-direction: column;
-    align-items: center;
+    align-items: stretch;
   }
 
   .mode-btn {
-    max-width: 280px;
+    width: auto;
     padding: var(--space-lg);
   }
 

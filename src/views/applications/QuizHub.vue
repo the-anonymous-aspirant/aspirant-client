@@ -114,6 +114,8 @@
     margin-bottom: var(--space-xl);
   }
 
+  /* No inner padding: the first tile starts on the page gutter, with the
+     heading (§3.114; system_3 #15198, UX walk 12-29 AG:1). */
   .quiz-list {
     display: grid;
     grid-template-columns: repeat(auto-fill, minmax(200px, 1fr));
@@ -121,7 +123,6 @@
     margin: var(--space-lg) 0 0;
     width: 100%;
     max-width: 900px;
-    padding: var(--space-sm);
   }
 
   @media (max-width: 767px) {

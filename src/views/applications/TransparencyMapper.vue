@@ -327,7 +327,9 @@
     border: 2px solid var(--border-card);
     padding: var(--space-lg);
     text-align: center;
-    margin: var(--space-lg);
+    /* Vertical only: the card starts on the page gutter with the heading
+       (§3.114; system_3 #15198, UX walk 12-29 AG:1). */
+    margin: var(--space-lg) 0;
     background-color: var(--surface-card);
     border-radius: var(--radius-lg);
     box-shadow: var(--shadow-sm);

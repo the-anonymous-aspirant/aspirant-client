@@ -739,6 +739,18 @@ export default {
   align-items: center;
 }
 
+/* The page-level blocks start on the page gutter with the heading, and on a
+   phone take the column (§3.114, §3.122 P5; system_3 #15198, UX walk 12-29
+   AG:1). Only the board (.game-layout) keeps the root's centring: a play
+   surface may stay centred. */
+.easter-hunt > .tab-bar,
+.easter-hunt > .page-subtitle,
+.easter-hunt > .hunt-status,
+.easter-hunt > .rules-content {
+  align-self: stretch;
+  text-align: left;
+}
+
 .page-subtitle {
   color: var(--text-muted);
   font-weight: normal;
@@ -753,7 +765,7 @@ export default {
 .hunt-status {
   display: flex;
   flex-direction: column;
-  align-items: center;
+  align-items: flex-start;
   gap: var(--space-xs);
   margin-bottom: var(--space-lg);
 }

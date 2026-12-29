@@ -882,7 +882,7 @@
   .high-scores-below {
     width: 100%;
     max-width: 400px;
-    margin: var(--space-sm) auto 0;
+    margin: var(--space-sm) 0 0;
   }
 
   .high-scores-below .high-scores-list {
@@ -941,7 +941,9 @@
     color: var(--text-on-dark);
     padding: var(--space-lg);
     border-radius: var(--radius-lg);
-    margin: var(--space-lg) auto;
+    /* Starts on the page gutter with the heading; 600px is its reading
+       measure, not a reason to centre (§3.114; system_3 #15198, AG:1). */
+    margin: var(--space-lg) 0;
     max-width: 600px;
     border: 2px solid var(--border-card);
   }
@@ -1182,6 +1184,13 @@
 @media (max-width: 639.98px) {
   .start-button {
     min-height: 44px;
+  }
+
+  /* On a phone the page's cards take the column (§3.122 P5; system_3
+     #15198). The game board stays centred inside its own card. */
+  .game-instructions,
+  .high-scores-below {
+    max-width: none;
   }
 }
 </style>
