@@ -4,8 +4,9 @@ import { openMobileSidebarIfPresent, seedAdminSession, seedTrustedSession } from
 /** UX walk AP:1 (system_3 #15178): below 640px a labelled button alone in its
  *  slot takes the 44px touch target, at its natural width, and is unchanged
  *  from 640px up (§3.99 as amended by system_3 #14491; §3.122 P8; D12). These
- *  are the one action on each signed-out page, plus the sidebar's Logout and
- *  the admin sign-in's Continue, which carry the same lone button.
+ *  are the one action on each signed-out page, plus the sidebar's Logout,
+ *  the admin sign-in's Continue and /support's donate button, which carry the
+ *  same lone button.
  *
  *  Each case is measured at both widths. The 1440 half is the in-spec control:
  *  there the same button keeps its padding-driven height, under 44px, so a
@@ -50,6 +51,7 @@ const CASES: Case[] = [
   { name: 'reset password: its submit', path: '/reset-password?token=t', button: '.page .action' },
   { name: 'verify email: its confirm', path: '/verify-email?token=t', button: '.page .action' },
   { name: 'not found: Back to the home page', path: '/no-such-page-15178', button: '.not-found-home' },
+  { name: 'support: Buy me a coffee', path: '/support', button: '.bmac-button' },
 ];
 
 for (const width of [390, 1440]) {
