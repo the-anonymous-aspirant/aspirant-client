@@ -48,7 +48,7 @@
       <!-- A read failed, so this re-reads after a failure: "Try again", as
            every admin card and banner says it; "Refresh" stays on the verdict
            banner below, where nothing failed (system_3 #12884, ack c82621). -->
-      <AspButton class="btn-refresh" variant="secondary" size="sm" data-test="status-banner-partial-retry" :disabled="retrying" @click="tryAgain">{{ retrying ? 'Trying again…' : 'Try again' }}</AspButton>
+      <AspButton class="btn-refresh lone-retry" variant="secondary" size="sm" data-test="status-banner-partial-retry" :disabled="retrying" @click="tryAgain">{{ retrying ? 'Trying again…' : 'Try again' }}</AspButton>
     </div>
 
     <template v-if="health && !failures.health">
@@ -77,7 +77,7 @@
       <div v-if="failures.health" class="health-card" data-test="read-failed-health">
         <h3>Server</h3>
         <p class="read-failed">{{ failures.health }}</p>
-        <AspButton variant="secondary" size="sm" @click="fetchAll">Try again</AspButton>
+        <AspButton class="lone-retry" variant="secondary" size="sm" @click="fetchAll">Try again</AspButton>
       </div>
 
       <!-- Server checks. `/health` serves `{status, service, checks}` and
@@ -118,7 +118,7 @@
         </h3>
         <template v-if="failures.db">
           <p class="read-failed">{{ failures.db }}</p>
-          <AspButton variant="secondary" size="sm" @click="fetchAll">Try again</AspButton>
+          <AspButton class="lone-retry" variant="secondary" size="sm" @click="fetchAll">Try again</AspButton>
         </template>
         <template v-else-if="dbStats">
           <div class="db-summary">
@@ -154,7 +154,7 @@
     <div v-if="failures.disk" class="health-card wide" data-test="read-failed-disk">
       <h3>Disk Usage</h3>
       <p class="read-failed">{{ failures.disk }}</p>
-      <AspButton variant="secondary" size="sm" @click="fetchAll">Try again</AspButton>
+      <AspButton class="lone-retry" variant="secondary" size="sm" @click="fetchAll">Try again</AspButton>
     </div>
     <template v-else-if="disks.length > 0">
       <div class="health-card wide">
@@ -194,7 +194,7 @@
       </div>
       <div class="health-card wide" data-test="read-failed-containers">
         <p class="read-failed">{{ failures.containers }}</p>
-        <AspButton variant="secondary" size="sm" @click="fetchAll">Try again</AspButton>
+        <AspButton class="lone-retry" variant="secondary" size="sm" @click="fetchAll">Try again</AspButton>
       </div>
     </template>
     <template v-else-if="containers.length > 0">
@@ -1235,6 +1235,18 @@ export default {
 
   .section-header {
     flex-wrap: wrap;
+  }
+}
+/* Below 640px a Try again is the one control of its banner or failed card, a
+   labelled button alone in its slot, so it takes the 44px touch target at its
+   natural width; unchanged from 640px up (§3.99 as amended by system_3 #14491;
+   UX walk AA:1, system_3 #15183). Under its container's class, as on
+   ReadState (#14329): AspButton's own `.btn--size-sm` 24px minimum has a
+   class's weight too, and loads later. */
+@media (max-width: 639.98px) {
+  .status-banner .lone-retry,
+  .health-card .lone-retry {
+    min-height: 44px;
   }
 }
 </style>

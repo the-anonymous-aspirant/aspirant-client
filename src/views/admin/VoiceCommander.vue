@@ -10,7 +10,7 @@
     <div v-if="serviceUnreachable" class="status-banner degraded" role="alert" data-test="service-banner">
       <span class="status-dot degraded"></span>
       <span class="status-label">{{ serviceBannerMessage }}</span>
-      <AspButton variant="secondary" size="sm" data-test="service-banner-retry" :disabled="retrying" @click="retryAll">{{ retrying ? 'Trying again…' : 'Try again' }}</AspButton>
+      <AspButton class="lone-retry" variant="secondary" size="sm" data-test="service-banner-retry" :disabled="retrying" @click="retryAll">{{ retrying ? 'Trying again…' : 'Try again' }}</AspButton>
     </div>
 
     <!-- Record Card -->
@@ -1715,6 +1715,17 @@ export default {
   .tasks-table .detail-row,
   .tasks-table .detail-row > td {
     display: block;
+  }
+}
+/* Below 640px a Try again is the one control of its banner or failed card, a
+   labelled button alone in its slot, so it takes the 44px touch target at its
+   natural width; unchanged from 640px up (§3.99 as amended by system_3 #14491;
+   UX walk AA:1, system_3 #15183). Under its container's class, as on
+   ReadState (#14329): AspButton's own `.btn--size-sm` 24px minimum has a
+   class's weight too, and loads later. */
+@media (max-width: 639.98px) {
+  .status-banner .lone-retry {
+    min-height: 44px;
   }
 }
 </style>

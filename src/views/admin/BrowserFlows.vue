@@ -32,6 +32,7 @@
       <span class="status-dot degraded"></span>
       <span class="status-label">{{ bannerMessage }}</span>
       <AspButton
+        class="lone-retry"
         variant="secondary"
         size="sm"
         type="button"
@@ -742,4 +743,15 @@
     width: 100%;
     height: 100%;
   }
+/* Below 640px a Try again is the one control of its banner or failed card, a
+   labelled button alone in its slot, so it takes the 44px touch target at its
+   natural width; unchanged from 640px up (§3.99 as amended by system_3 #14491;
+   UX walk AA:1, system_3 #15183). Under its container's class, as on
+   ReadState (#14329): AspButton's own `.btn--size-sm` 24px minimum has a
+   class's weight too, and loads later. */
+@media (max-width: 639.98px) {
+  .status-banner .lone-retry {
+    min-height: 44px;
+  }
+}
 </style>
