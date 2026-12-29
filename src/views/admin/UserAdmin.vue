@@ -28,6 +28,7 @@
       </p>
       <AspButton
         v-else-if="signup.state === 'ready'"
+        class="lone-primary"
         :variant="signup.enabled ? 'secondary' : 'primary'"
         :disabled="signup.saving"
         data-testid="signup-action"
@@ -46,7 +47,7 @@
       </p>
     </section>
 
-    <AspButton variant="primary" @click="resetForm(); showUserForm = true;">
+    <AspButton class="lone-primary" variant="primary" @click="resetForm(); showUserForm = true;">
       Add New User
     </AspButton>
 
@@ -549,4 +550,14 @@
 
   @media (max-width: 768px) {
   }
+/* Below 640px "Close sign-up" (or "Open sign-up") and "Add New User" are
+   each a labelled button alone in its slot, so each takes the 44px touch
+   target, at its natural width; unchanged from 640px up (§3.99 as amended by
+   system_3 #14491; UX walk AA:1, system_3 #15184). The row buttons keep
+   AspButton's small size, which already meets D12's 24px floor. */
+@media (max-width: 639.98px) {
+  .lone-primary {
+    min-height: 44px;
+  }
+}
 </style>

@@ -1175,4 +1175,13 @@
     }
 
   }
+/* Below 640px "Start Game" is a labelled button alone in its slot,
+   so it takes the 44px touch target, at its natural width; unchanged from
+   640px up (§3.99 as amended by system_3 #14491; UX walk AA:1, system_3
+   #15184). */
+@media (max-width: 639.98px) {
+  .start-button {
+    min-height: 44px;
+  }
+}
 </style>

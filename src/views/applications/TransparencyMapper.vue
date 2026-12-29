@@ -10,7 +10,7 @@
     </p>
     <div class="drag-drop-area" @drop.prevent="handleDrop" @dragover.prevent>
       <input type="file" @change="handleFileChange" ref="fileInput" style="display: none" multiple accept="image/png,image/jpeg" />
-      <AspButton variant="primary" @click="triggerFileInput">Select Files</AspButton>
+      <AspButton class="lone-primary" variant="primary" @click="triggerFileInput">Select Files</AspButton>
       <div v-if="errorMessage" class="error-message">{{ errorMessage }}</div>
       
       <!-- Global Controls -->
@@ -466,4 +466,13 @@
     text-align: center;
     font-weight: bold;
   }
+/* Below 640px "Select Files" is a labelled button alone in its slot,
+   so it takes the 44px touch target, at its natural width; unchanged from
+   640px up (§3.99 as amended by system_3 #14491; UX walk AA:1, system_3
+   #15184). */
+@media (max-width: 639.98px) {
+  .lone-primary {
+    min-height: 44px;
+  }
+}
 </style>
