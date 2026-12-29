@@ -312,6 +312,15 @@
     margin-top: var(--space-2xs);
   }
 
+  /* Below 640px this is a labelled button alone in its slot, so it takes the
+     44px touch target, at its natural width; unchanged from 640px up (§3.99
+     as amended by system_3 #14491; UX walk AP:1, system_3 #15178). */
+  @media (max-width: 639.98px) {
+    .login-button {
+      min-height: 44px;
+    }
+  }
+
   /* Both mounts are on --surface-card (the sidebar, and /login's AspCard), so
      the messages take the on-dark feedback inks: --feedback-error measured
      2.8:1 on the light theme's #424242 (#9195). */
