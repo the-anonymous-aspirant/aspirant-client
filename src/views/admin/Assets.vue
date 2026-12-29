@@ -17,7 +17,7 @@
         <!-- The page's one primary action, in the primary amber: green is a
              status colour (D8; system_3 #11010, UX walk AA8). A real button,
              so it is reached by Tab, which the old <label for> was not. -->
-        <AspButton variant="primary" data-test="asset-upload" @click="$refs.fileInput.click()">Upload</AspButton>
+        <AspButton class="lone-primary" variant="primary" data-test="asset-upload" @click="$refs.fileInput.click()">Upload</AspButton>
         <input id="asset-upload" ref="fileInput" type="file" class="file-input-hidden" @change="onFileSelected" />
       </div>
     </div>
@@ -553,4 +553,13 @@
       font-size: var(--text-xs);
     }
   }
+/* Below 640px "Upload" is a labelled button alone in its slot,
+   so it takes the 44px touch target, at its natural width; unchanged from
+   640px up (§3.99 as amended by system_3 #14491; UX walk AA:1, system_3
+   #15184). */
+@media (max-width: 639.98px) {
+  .lone-primary {
+    min-height: 44px;
+  }
+}
 </style>

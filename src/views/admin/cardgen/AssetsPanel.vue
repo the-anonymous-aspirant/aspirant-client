@@ -22,7 +22,7 @@
         accept=".png,.jpg,.jpeg,.webp,.gif,.svg,.pdf,.ttf,.otf,.woff,.woff2"
         @change="onFilesPicked"
       />
-      <AspButton variant="primary" type="button" data-test="asset-pick" @click="$refs.fileInput.click()">
+      <AspButton class="lone-primary" variant="primary" type="button" data-test="asset-pick" @click="$refs.fileInput.click()">
         Choose files
       </AspButton>
     </div>
@@ -311,5 +311,14 @@ export default {
 }
 .load-error {
   color: var(--status-negative, currentColor);
+}
+/* Below 640px "Choose files" is a labelled button alone in its slot,
+   so it takes the 44px touch target, at its natural width; unchanged from
+   640px up (§3.99 as amended by system_3 #14491; UX walk AA:1, system_3
+   #15184). */
+@media (max-width: 639.98px) {
+  .lone-primary {
+    min-height: 44px;
+  }
 }
 </style>
