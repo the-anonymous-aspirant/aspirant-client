@@ -324,6 +324,13 @@ export default {
   margin-bottom: 1.25rem;
 }
 
+/* The last card's margin collapsed out through the view's root, so the page
+   ran 20px past the shell's bottom gutter once it outgrew a phone screen
+   (system_3 #15179: the held "Save name" line made it 851px at 844). */
+.constellations-card:last-child {
+  margin-bottom: 0;
+}
+
 .constellations-card-title {
   margin: 0 0 1rem;
   font-size: 1.05rem;
