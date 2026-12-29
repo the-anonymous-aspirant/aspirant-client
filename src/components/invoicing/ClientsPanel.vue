@@ -16,7 +16,7 @@
       >
         Add from payments
       </AspButton>
-      <AspButton variant="secondary" class="block-on-phone" data-test="client-add" @click="startAdd">Add client</AspButton>
+      <AspButton variant="secondary" class="block-on-phone lone-primary" data-test="client-add" @click="startAdd">Add client</AspButton>
     </div>
     <!-- A payers save confirmed here too: the linked payments are not on
          this tab, so the line says what happened (design_agent c65575). It
@@ -1568,4 +1568,13 @@
       max-width: none;
     }
   }
+/* Below 640px "Add client" is a labelled button alone in its slot,
+   so it takes the 44px touch target; unchanged from 640px up (§3.99 as
+   amended by system_3 #14491; UX walk AM:1, system_3 #15185).
+   Its width is .block-on-phone's full row (§3.114). */
+@media (max-width: 639.98px) {
+  .lone-primary {
+    min-height: 44px;
+  }
+}
 </style>

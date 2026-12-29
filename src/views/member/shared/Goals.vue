@@ -6,7 +6,7 @@
     <div class="goals-card">
       <div class="card-header">
         <h3>Your Trees</h3>
-        <AspButton variant="primary" @click="showCreateDialog = true" :disabled="creating">
+        <AspButton class="lone-primary" variant="primary" @click="showCreateDialog = true" :disabled="creating">
           + New Tree
         </AspButton>
       </div>
@@ -457,6 +457,14 @@ export default {
 
   .tree-actions {
     align-self: flex-end;
+  }
+}
+/* Below 640px "+ New Tree" is a labelled button alone in its slot,
+   so it takes the 44px touch target; unchanged from 640px up (§3.99 as
+   amended by system_3 #14491; UX walk AM:1, system_3 #15185). Natural width. */
+@media (max-width: 639.98px) {
+  .lone-primary {
+    min-height: 44px;
   }
 }
 </style>
