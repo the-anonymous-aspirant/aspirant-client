@@ -34,7 +34,14 @@
             {{ option.text }}
           </label>
         </div>
-        <AspButton variant="primary" @click="nextQuestion" :disabled="!answers[currentQuestionIndex]">Next</AspButton>
+        <!-- A held primary names what enables it, directly beneath it (§3.114
+             Decision 3; system_3 #15179, UX walk 12-29 AG:2). The pair takes
+             the button's old margin, so the line sits under the button, not a
+             margin away. -->
+        <div class="quiz-next">
+          <AspButton variant="primary" @click="nextQuestion" :disabled="!answers[currentQuestionIndex]">Next</AspButton>
+          <p v-if="!answers[currentQuestionIndex]" class="quiz-held-note" data-test="sql-next-needs">Choose an answer to go on.</p>
+        </div>
         <div v-if="debugMode" class="debug-info">
           <AspButton variant="primary" @click="calculateResult">Calculate Result</AspButton>
           <div v-if="intermediateResults">
@@ -327,6 +334,23 @@
     margin: var(--space-lg) auto;
   }
 
+  /* On the quiz card, which is dark in both themes, so the card's own ink at
+     the small size, as the egg hunt's card note has it (HuntEndForm.vue). */
+  .quiz-next {
+    margin: var(--space-lg) 0;
+    text-align: center;
+  }
+
+  .quiz-next button {
+    margin: 0 auto;
+  }
+
+  .quiz-held-note {
+    margin: var(--space-sm) 0 0;
+    font-size: var(--text-sm);
+    color: var(--text-on-dark);
+  }
+
   blockquote {
     font-style: italic;
     color: var(--text-muted);
@@ -497,6 +521,10 @@
 
     button {
       margin: var(--space-xl) auto;
+    }
+
+    .quiz-next {
+      margin: var(--space-xl) 0;
     }
 
     blockquote {

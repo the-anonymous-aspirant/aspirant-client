@@ -53,6 +53,11 @@
               @change="onIconSelected"
             />
           </div>
+          <!-- "Save name" is held while the box is empty or still holds the
+               saved name, so the line says which (§3.114 Decision 3; system_3
+               #15179, UX walk 12-29 AG:2). Just after a save, the notice
+               below says it instead. -->
+          <p v-if="saveNameHint" class="constellations-hint" data-testid="save-username-needs">{{ saveNameHint }}</p>
           <p v-if="identityNotice" class="constellations-notice">{{ identityNotice }}</p>
           <p v-if="identityError" class="constellations-error" role="alert">{{ identityError }}</p>
         </div>
@@ -182,6 +187,10 @@ export default {
     usernameDirty() {
       const v = this.gameUsername.trim();
       return v.length > 0 && v !== this.savedUsername;
+    },
+    saveNameHint() {
+      if (this.usernameDirty || this.savingName || this.identityNotice) return '';
+      return this.gameUsername.trim() ? 'This name is saved. Change it to save another.' : 'Type a game username to save it.';
     },
   },
   async mounted() {
@@ -313,6 +322,13 @@ export default {
   border-radius: var(--radius-lg);
   padding: 1.25rem;
   margin-bottom: 1.25rem;
+}
+
+/* The last card's margin collapsed out through the view's root, so the page
+   ran 20px past the shell's bottom gutter once it outgrew a phone screen
+   (system_3 #15179: the held "Save name" line made it 851px at 844). */
+.constellations-card:last-child {
+  margin-bottom: 0;
 }
 
 .constellations-card-title {
