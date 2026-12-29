@@ -735,4 +735,13 @@
   .fade-leave-to {
     opacity: 0;
   }
+
+  /* On a phone the comment card takes the column, from the gutter (§3.122
+     P5; system_3 #15198, UX walk 12-29 AG:1); 80% left it short. */
+  @media (max-width: 639.98px) {
+    .comment-section {
+      width: 100%;
+      box-sizing: border-box;
+    }
+  }
 </style>

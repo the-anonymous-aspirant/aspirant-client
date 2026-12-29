@@ -1446,4 +1446,16 @@
     font-size: var(--text-sm);
     line-height: 1.5;
   }
+
+  /* On a phone the page's cards take the column, from the gutter (§3.122 P5;
+     system_3 #15198, UX walk 12-29 AG:1): the root lays its children out at
+     their own width (align-items: flex-start), and 95% left a strip short. */
+  @media (max-width: 639.98px) {
+    .score,
+    .admin-visualization {
+      align-self: stretch;
+      width: auto;
+      min-width: 0;
+    }
+  }
 </style>
