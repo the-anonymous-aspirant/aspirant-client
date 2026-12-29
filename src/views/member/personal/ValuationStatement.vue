@@ -1,7 +1,7 @@
 <template>
   <!-- Intended user: sister (värdering) (personal app — #4184 IA) -->
   <div class="valuation-view page">
-    <h1>Värdeutlåtande</h1>
+    <ApplicationHeader title="Värdeutlåtande" back-to="/member" back-label="Member" />
     <!-- The tool is Jenny's, and an admin's (operator, c87411 on system_3
          #12886). A member who is not its owner gets the refusal every Swedish
          personal app gives, and nothing else: no tabs, no drop zone, and no
@@ -855,6 +855,7 @@
 
 <script>
 import { AspBadge, AspButton, AspCheckbox, AspDateInput, AspInput, AspModal, AspSegmented, AspSelect, AspTextarea } from '@aspirant/design-system';
+import ApplicationHeader from '../../../components/applications/ApplicationHeader.vue';
 import axios from 'axios';
 import { statementFilename } from '@/components/valuation/statementFilename.js';
 import { commanderErrorMessage } from '@/components/valuation/commanderErrorMessage.js';
@@ -926,7 +927,7 @@ const BLANK_CONFIDENCE = () => ({
 });
 
 export default {
-  components: { AspBadge, AspButton, AspCheckbox, AspDateInput, AspInput, AspModal, AspSegmented, AspSelect, AspTextarea, ReadState, ValuationStep },
+  components: { ApplicationHeader, AspBadge, AspButton, AspCheckbox, AspDateInput, AspInput, AspModal, AspSegmented, AspSelect, AspTextarea, ReadState, ValuationStep },
   data() {
     return {
       ownsTool: ownsPersonalApp(

@@ -43,6 +43,17 @@
           You are signed in, but your account is not an administrator. Admin needs an
           administrator's sign-in below.
         </p>
+        <!-- The refusal's way out, as the member refusals have (system_3
+             #15197, UX walk 12-29 AA:2): Member for a member, else Home, since
+             a viewer would only be turned away from Member too. -->
+        <RouterLink
+          v-if="admin && signedInBelowAdmin"
+          :to="wayOut.to"
+          class="refusal-way-out"
+          data-test="signed-in-not-admin-way-out"
+        >
+          <AspIcon name="back" size="sm" />{{ wayOut.label }}
+        </RouterLink>
         <Login :loggedIn="false" :admin="admin" @login="onLogin" />
       </template>
     </AspCard>
@@ -51,8 +62,9 @@
 
 <script>
   import axios from 'axios';
-  import { AspCard, AspButton } from '@aspirant/design-system';
+  import { AspCard, AspButton, AspIcon } from '@aspirant/design-system';
   import Login from '../components/sidebar/Login.vue';
+  import { TIER, tierOf } from '../lib/tiers.js';
 
   // A focused login page for visitors bounced off a gated surface (system_3
   // #2602 follow-up, #3342). Parity with the sidebar login is by construction:
@@ -61,7 +73,7 @@
   // implementation.
   export default {
     name: 'LoginView',
-    components: { AspCard, AspButton, Login },
+    components: { AspCard, AspButton, AspIcon, Login },
     props: {
       // /admin/login (system_3 #9270): the same view and the same redirect
       // hardening, posting to the admin sign-in instead of /api/login.
@@ -71,6 +83,13 @@
       },
     },
     computed: {
+      // Where a signed-in non-admin turned away from Admin can go: Member
+      // when the cached role reaches it, else Home (system_3 #15197).
+      wayOut() {
+        return tierOf(localStorage.getItem('user_role')) >= TIER.member
+          ? { to: '/member', label: 'Member' }
+          : { to: '/', label: 'Home' };
+      },
       // Where to land after login. Only same-origin paths are honoured, or a
       // crafted /login?redirect=<x> could hand a fresh credential holder's next
       // navigation to another origin. Resolve the candidate through the SAME
@@ -362,6 +381,25 @@
     border-radius: var(--radius-sm);
     background: var(--feedback-warning-bg);
     font-size: var(--text-sm);
+  }
+
+  /* ReadState's back link (back glyph, small type, a 44px target), so the
+     way out looks like the member refusals' "← Member"; in the card's own
+     ink, since the card is dark in both themes. */
+  .refusal-way-out {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--space-xs);
+    min-height: 44px;
+    margin: 0 0 var(--space-sm);
+    color: var(--text-on-dark);
+    font-family: var(--font-family-base);
+    font-size: var(--text-sm);
+    text-decoration: none;
+  }
+
+  .refusal-way-out:hover {
+    text-decoration: underline;
   }
 
   /* State 3 of design_agent's ack (c63362, #8798-B2): stands in for the form

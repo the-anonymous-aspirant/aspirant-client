@@ -2,7 +2,7 @@
   <!-- Intended user: Flower (login vinoly), freelance invoices — system_3 #8367, #8633 -->
   <div class="invoicing-view page">
     <header class="page-head">
-      <h1>Invoices</h1>
+      <ApplicationHeader title="Invoices" back-to="/member" back-label="Member" />
       <!-- Whoever signs in reads their own book: every read is the signed-in
            user's (aspirant-server handlers/invoicing.go). An administrator
            who is not the app's owner is told so, at first use and after,
@@ -193,6 +193,7 @@
 <script>
   import { AspBadge, AspButton, AspCard, AspEmptyState, AspSegmented } from '@aspirant/design-system';
   import ReadState from '../../../components/ReadState.vue';
+  import ApplicationHeader from '../../../components/applications/ApplicationHeader.vue';
   import ClientsPanel from '../../../components/invoicing/ClientsPanel.vue';
   import PaymentsPanel from '../../../components/invoicing/PaymentsPanel.vue';
   import InvoicesPanel from '../../../components/invoicing/InvoicesPanel.vue';
@@ -213,6 +214,7 @@
   export default {
     name: 'InvoicingView',
     components: {
+      ApplicationHeader,
       AspBadge,
       AspButton,
       AspCard,
@@ -708,7 +710,10 @@
     margin: 0;
   }
 
-  .page-head h1 {
+  /* The heading sits tight over its first-use and not-owner lines. It is
+     ApplicationHeader's now (system_3 #15197, "← Member" above it), so the
+     rule reaches into that component. */
+  .page-head :deep(.application-header__title) {
     margin: 0 0 var(--space-2xs);
   }
 

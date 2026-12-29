@@ -1,7 +1,7 @@
 <template>
   <!-- Intended user: father (personal app — #4184 IA) -->
   <div class="pappas-view page">
-    <h1>Pappas pushups</h1>
+    <ApplicationHeader title="Pappas pushups" back-to="/member" back-label="Member" />
     <p class="page-subtitle">
       60 dagars utmaning — 1000 armhävningar mellan 1 juli och 29 augusti 2026.
     </p>
@@ -116,6 +116,7 @@
   import axios from 'axios';
   import { markRaw } from 'vue';
   import ReadState from '../../../components/ReadState.vue';
+  import ApplicationHeader from '../../../components/applications/ApplicationHeader.vue';
   import { readError, READ_ERROR_WORDS_SV, REFUSAL_WORDS_SV } from '../../../components/readError.js';
 
   // The state's words, in Swedish like every other word on the page (#5303;
@@ -218,7 +219,7 @@
 
   export default {
     name: 'PappasPushups',
-    components: { AspInput, RobbansTusen, ReadState },
+    components: { ApplicationHeader, AspInput, RobbansTusen, ReadState },
     data() {
       return {
         target: TARGET,

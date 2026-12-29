@@ -1,6 +1,6 @@
 <template>
   <div class="files-manager page">
-    <h1>Files</h1>
+    <ApplicationHeader title="Files" back-to="/member" back-label="Member" />
     <h2 class="page-subtitle">Upload, download, and share files</h2>
 
     <!-- Admin storage usage panel -->
@@ -142,12 +142,14 @@
 
 <script>
   import { AspButton, AspInput, AspSegmented } from '@aspirant/design-system';
+  import ApplicationHeader from '../../../components/applications/ApplicationHeader.vue';
   import axios from 'axios';
   import { AspDataTable } from '@aspirant/design-system';
 
   export default {
     name: 'FilesManager',
     components: {
+      ApplicationHeader,
       AspButton,
       AspInput,
       AspDataTable,

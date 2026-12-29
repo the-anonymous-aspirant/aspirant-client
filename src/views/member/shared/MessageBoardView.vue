@@ -5,7 +5,7 @@
         <!-- Headed by the tool's name, as its hub tile and every other shared
              tool are, so the tab title says what the page is; the prompt
              stays as the lede (system_3 #15179, UX walk 12-29 AM:2). -->
-        <h1>Message Board</h1>
+        <ApplicationHeader title="Message Board" back-to="/member" back-label="Member" />
         <h2 class="page-subtitle">Anything to say?</h2>
         <form @submit.prevent="submitForm" class="message-form">
           <AspInput v-model="newMessage" label="New Message" />
@@ -65,9 +65,10 @@
   import { AspTimeSince, AspInput, AspButton } from '@aspirant/design-system';
   import UserAvatar from '../../../components/UserAvatar.vue';
   import ReadState from '../../../components/ReadState.vue';
+  import ApplicationHeader from '../../../components/applications/ApplicationHeader.vue';
 
   export default {
-    components: { UserAvatar, AspTimeSince, AspInput, AspButton, ReadState },
+    components: { ApplicationHeader, UserAvatar, AspTimeSince, AspInput, AspButton, ReadState },
     setup() {
       const messages = ref([]);
       // Three-way, not a boolean: `failed` has to survive a reload that returns
@@ -220,13 +221,6 @@
     .messageBoard {
       height: calc(100dvh - (var(--space-lg) + 30px + var(--space-md)) - var(--space-md));
     }
-  }
-
-  /* The title sits two levels below the root (content > header), past the
-     reach of style.css's `.page > :first-child > h1:first-child`, so it drops
-     its own top margin here to read the one title y. */
-  .messageboard-header h1 {
-    margin-top: 0;
   }
 
   .messageboard-content {

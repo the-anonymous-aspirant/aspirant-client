@@ -1,7 +1,7 @@
 <template>
   <!-- Intended user: sister Jenny (personal app — #4184 IA) -->
   <div class="gift-page page">
-    <h1>Den Stökiga Väggen</h1>
+    <ApplicationHeader title="Den Stökiga Väggen" back-to="/member" back-label="Member" />
     <p class="subtitle">Om bara någon kunde bringa ordning i kaoset...</p>
 
     <!-- The page has no server surface, so the hub's own owner rule is its
@@ -71,6 +71,7 @@
 import AssetManager from '../../../asset_manager';
 import { sidebarWidth } from '../../../global_state_manager.js';
 import ReadState from '../../../components/ReadState.vue';
+import ApplicationHeader from '../../../components/applications/ApplicationHeader.vue';
 import { readError, READ_ERROR_WORDS_SV, REFUSAL_WORDS_SV } from '../../../components/readError.js';
 import { ownsPersonalApp } from '../apps.js';
 
@@ -89,7 +90,7 @@ function shuffleIndices() {
 
 export default {
   name: 'ThirtyYearGift',
-  components: { ReadState },
+  components: { ApplicationHeader, ReadState },
   data() {
     const owns = ownsPersonalApp(
       '30-year-gift',

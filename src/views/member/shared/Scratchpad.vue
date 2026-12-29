@@ -1,6 +1,6 @@
 <template>
   <div class="scratchpad-view page">
-    <h1>Scratchpad</h1>
+    <ApplicationHeader title="Scratchpad" back-to="/member" back-label="Member" />
     <p class="page-subtitle">
       A personal note that syncs live across every device you're logged in on.
     </p>
@@ -39,6 +39,7 @@
 
 <script>
 import { AspTextarea, AspButton } from '@aspirant/design-system';
+import ApplicationHeader from '../../../components/applications/ApplicationHeader.vue';
 import { getScratchpad, putScratchpad } from '../../../composables/useScratchpad.js';
 
 // Cross-device sync tuning.
@@ -46,7 +47,7 @@ const SAVE_DEBOUNCE_MS = 500; // debounce a write after the last keystroke
 const POLL_INTERVAL_MS = 1000; // pull remote changes ~1s
 
 export default {
-  components: { AspTextarea, AspButton },
+  components: { ApplicationHeader, AspTextarea, AspButton },
   data() {
     return {
       text: '',

@@ -1,6 +1,6 @@
 <template>
   <div class="translator-view page">
-    <h1>Translator</h1>
+    <ApplicationHeader title="Translator" back-to="/member" back-label="Member" />
     <h2 class="page-subtitle">Translate text between languages</h2>
 
     <!-- Both cards need the language list. Until it is read, or when it cannot
@@ -173,10 +173,11 @@
 import axios from 'axios';
 import { AspButton, AspSelect, AspTextarea, AspTooltip } from '@aspirant/design-system';
 import ReadState from '../../../components/ReadState.vue';
+import ApplicationHeader from '../../../components/applications/ApplicationHeader.vue';
 import { readError } from '../../../components/readError.js';
 
 export default {
-  components: { AspButton, AspSelect, AspTextarea, AspTooltip, ReadState },
+  components: { ApplicationHeader, AspButton, AspSelect, AspTextarea, AspTooltip, ReadState },
   data() {
     return {
       // Translation state
