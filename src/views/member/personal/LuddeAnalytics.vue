@@ -1,7 +1,7 @@
 <template>
   <!-- Intended user: sister (Ludde) (personal app — #4184 IA) -->
   <div class="container page">
-    <h1>Ludde Meal Time Tracker (LMTT)</h1>
+    <ApplicationHeader title="Ludde Meal Time Tracker (LMTT)" back-to="/member" back-label="Member" />
 
     <!-- A refused read is not a failure: this log belongs to someone else, and
          trying again cannot help. The same words as the Invoices app's refusal,
@@ -152,6 +152,7 @@
   import { AspButton, AspDataTable, AspDateInput, AspTextarea } from '@aspirant/design-system';
   import assetManager from '../../../asset_manager';
   import ReadState from '../../../components/ReadState.vue';
+  import ApplicationHeader from '../../../components/applications/ApplicationHeader.vue';
 
   // system_3 #13151 (design c82438): the field's words when there is no time
   // to save, and a stored row's cells when it has none.
@@ -176,6 +177,7 @@
 
   export default {
     components: {
+      ApplicationHeader,
       AspButton,
       AspDataTable,
       AspDateInput,

@@ -1,7 +1,7 @@
 <template>
   <!-- Intended user: Viktor (personal app — #4184 IA) -->
   <div class="jobs-view page">
-    <h1>Jobs</h1>
+    <ApplicationHeader title="Jobs" back-to="/member" back-label="Member" />
     <p class="page-subtitle">
       Berlin · part-time · English-speaking — deduplicated overview across the scraped boards.
     </p>
@@ -340,6 +340,7 @@
   import axios from 'axios';
   import { AspButton, AspInput, AspTimeSince, AspTooltip, AspDataTable } from '@aspirant/design-system';
   import ReadState from '../../../components/ReadState.vue';
+  import ApplicationHeader from '../../../components/applications/ApplicationHeader.vue';
   import { readError } from '../../../components/readError.js';
 
   const PER_PAGE = 25;
@@ -363,7 +364,7 @@
 
   export default {
     name: 'JobsView',
-    components: { AspButton, AspInput, AspTimeSince, AspTooltip, AspDataTable, ReadState },
+    components: { ApplicationHeader, AspButton, AspInput, AspTimeSince, AspTooltip, AspDataTable, ReadState },
     data() {
       return {
         // #4278-A2: the scraper-sources panel is a uniform read → AspDataTable.

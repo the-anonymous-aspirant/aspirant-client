@@ -1,6 +1,6 @@
 <template>
   <div class="goals-view page">
-    <h1>Goal Trees</h1>
+    <ApplicationHeader title="Goal Trees" back-to="/member" back-label="Member" />
     <h2 class="page-subtitle">Plan and track your goals</h2>
 
     <div class="goals-card">
@@ -127,11 +127,12 @@
 <script>
 import axios from 'axios';
 import ReadState from '../../../components/ReadState.vue';
+import ApplicationHeader from '../../../components/applications/ApplicationHeader.vue';
 import { AspButton, AspInput, AspModal, AspTooltip } from '@aspirant/design-system';
 import { overlayHistoryWatch } from '../../../directives/overlayHistory.js';
 
 export default {
-  components: { AspButton, AspInput, AspModal, AspTooltip, ReadState },
+  components: { ApplicationHeader, AspButton, AspInput, AspModal, AspTooltip, ReadState },
   data() {
     return {
       trees: [],

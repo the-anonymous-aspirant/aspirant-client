@@ -1,6 +1,6 @@
 <template>
   <div class="remarkable-pdfs page">
-    <h1>Remarkable PDFs</h1>
+    <ApplicationHeader title="Remarkable PDFs" back-to="/member" back-label="Member" />
     <h2>Generate PDFs for your remarkable tablet</h2>
 
     <!-- Two calendars, so a radiogroup strip (§3.89 Q1, #11144). -->
@@ -60,11 +60,13 @@
 <script>
 import { AspButton, AspSegmented } from '@aspirant/design-system';
 import ReadState from '../../../components/ReadState.vue';
+import ApplicationHeader from '../../../components/applications/ApplicationHeader.vue';
 import { readError } from '../../../components/readError.js';
 
 export default {
   name: 'RemarkablePdfs',
   components: {
+    ApplicationHeader,
     AspButton,
     AspSegmented,
     ReadState,
