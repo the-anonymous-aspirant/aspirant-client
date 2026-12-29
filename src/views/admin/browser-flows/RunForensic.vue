@@ -352,19 +352,18 @@
   .crumb-sep {
     margin: 0 0.4rem;
   }
+  /* The page title is the shared h1 (style.css: --text-xl, page ink, bold),
+     not a local amber w600 (system_3 #15199, UX walk AA8; §3.120 Q1). */
   h1 {
-    color: var(--brand-primary, #ffb300);
-    font-size: 1.4rem;
-    font-weight: 600;
     margin: 0 0 1rem;
     display: flex;
     align-items: center;
     gap: 0.75rem;
   }
+  /* Section headings on the page ground: the shared h2 (--text-lg, page
+     ink, bold). The amber was 1.41:1 on the light page (§3.120 Q1, §1.2;
+     system_3 #15199, UX walk AA8). */
   h2 {
-    color: var(--brand-primary);
-    font-size: 1rem;
-    font-weight: 600;
     margin: 1.25rem 0 0.5rem;
   }
   .load-error {

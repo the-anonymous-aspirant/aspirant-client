@@ -83,6 +83,10 @@
 
       // Add loading state ref
       const imagesLoaded = ref(false);
+      // The logo's url arrived but its bytes did not decode as an image
+      // (system_3 #15199): the tile then shows the monogram, as when no url
+      // arrives at all, not the browser's broken-image mark.
+      const logoFailed = ref(false);
 
       // Fetch the logged-in user's own avatar for the sidebar. Best-effort: a
       // 401 (not logged in) or any error just leaves the placeholder in place.
@@ -162,6 +166,7 @@
         defaultUserIconUrl,
         profileAvatarUrl,
         imagesLoaded,
+        logoFailed,
         isMobile,
         sidebarHidden,
         onAuthPage,
@@ -178,19 +183,37 @@
          takes the logo's own class, so its size is the logo's. -->
     <div class="logo-container">
       <img
-        v-if="aspiringHandImageUrl"
+        v-if="aspiringHandImageUrl && !logoFailed"
         :src="aspiringHandImageUrl"
         alt="The Aspirant"
         class="aspiring-hand-logo"
         :class="{ collapsed: collapsed, 'rotate-side': !collapsed }"
         @click="toggleSidebar"
+        @error="logoFailed = true"
       />
       <div
-        v-else
+        v-else-if="!imagesLoaded"
         class="aspiring-hand-logo logo-pending"
-        :class="{ collapsed: collapsed, 'rotate-side': !collapsed, 'logo-failed': imagesLoaded }"
+        :class="{ collapsed: collapsed, 'rotate-side': !collapsed }"
         aria-hidden="true"
       ></div>
+      <!-- The logo did not arrive (no url once the batch settled, or bytes
+           that did not decode): the site's mark as one letter on the brand
+           ground, in the same held box (system_3 #15199, UX walk AA.5, design
+           ack c99507). Never while pending, so a cold load never swaps "A"
+           for the logo. Named once: the tile is the image, the letter is
+           hidden. -->
+      <div
+        v-else
+        class="aspiring-hand-logo logo-monogram"
+        :class="{ collapsed: collapsed, 'rotate-side': !collapsed }"
+        role="img"
+        aria-label="The Aspirant"
+        data-test="logo-monogram"
+        @click="toggleSidebar"
+      >
+        <span class="logo-monogram__letter" aria-hidden="true">A</span>
+      </div>
     </div>
 
     <div class="nav-links">
@@ -416,12 +439,32 @@
     width: 75px;
   }
 
-  /* The asset batch settled with no logo url: permanently stuck, not
-     mid-load, so the pending amber (above) would read as broken (D8,
-     system_3 #10999, UX walk AG7). Same neutral token as SidebarLink's
-     failed-icon box. */
-  .logo-pending.logo-failed {
-    background-color: var(--surface-elevated);
+  /* The monogram (system_3 #15199, design ack c99507): the box keeps the
+     logo's held size and brand ground, so nothing below it moves. One bold
+     letter in the site's face, dark ink on the amber (P12, 5.60:1 in both
+     themes), about half the tile's visible height: 75px tall when the
+     expanded tile lies on its side, 86px when collapsed. It replaces the
+     neutral stuck box of #10999: a mark, not an empty tile. */
+  .logo-monogram {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    color: var(--text-on-fixed-light);
+  }
+
+  .logo-monogram__letter {
+    font-weight: var(--font-weight-bold);
+    font-size: 37px;
+    line-height: 1;
+  }
+
+  /* Upright on the expanded tile, which is turned a quarter. */
+  .logo-monogram.rotate-side .logo-monogram__letter {
+    transform: rotate(-90deg);
+  }
+
+  .logo-monogram.collapsed .logo-monogram__letter {
+    font-size: 43px;
   }
 
   .aspiring-hand-logo.collapsed {
