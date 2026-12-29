@@ -717,6 +717,14 @@
     margin: 0 0 var(--space-2xs);
   }
 
+  /* The phone's two-card budget (#8400, c71509 on #11019, c73520 on #11020)
+     was spent before "← Member" came: its 44px target stays, but not the
+     2xs under it, so two cards still end above an 844px fold (#15197). The
+     link's text sits centred in its 44px box, well clear of the heading. */
+  .page-head :deep(.application-header__back) {
+    margin-bottom: 0;
+  }
+
   .page-subtitle {
     color: var(--text-muted);
     margin: 0;
