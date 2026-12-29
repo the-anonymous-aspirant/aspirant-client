@@ -2,7 +2,11 @@
   <div class="messageBoard page">
     <div class="messageboard-content">
       <div class="messageboard-header">
-        <h1>Anything to say?</h1>
+        <!-- Headed by the tool's name, as its hub tile and every other shared
+             tool are, so the tab title says what the page is; the prompt
+             stays as the lede (system_3 #15179, UX walk 12-29 AM:2). -->
+        <h1>Message Board</h1>
+        <h2 class="page-subtitle">Anything to say?</h2>
         <form @submit.prevent="submitForm" class="message-form">
           <AspInput v-model="newMessage" label="New Message" />
           <AspButton type="submit" class="submit-btn">Submit</AspButton>

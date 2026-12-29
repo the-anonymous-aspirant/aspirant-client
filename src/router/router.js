@@ -165,7 +165,7 @@ const routes = [
 
   // Shared
   { path: '/member/shared/files', component: FilesManagerView, meta: { ...MEMBER_ROLES, title: 'Files' } },
-  { path: '/member/shared/message-board', component: MessageBoardView, meta: { ...MEMBER_ROLES, title: 'Anything to say?' } },
+  { path: '/member/shared/message-board', component: MessageBoardView, meta: { ...MEMBER_ROLES, title: 'Message Board' } },
   { path: '/member/shared/translator', component: Translator, meta: { ...MEMBER_ROLES, title: 'Translator' } },
   { path: '/member/shared/goals', component: Goals, meta: { ...MEMBER_ROLES, title: 'Goal Trees' } },
   { path: '/member/shared/goals/:id', component: GoalTreeCanvas, meta: { ...MEMBER_ROLES, title: 'Goal Trees' } },
