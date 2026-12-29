@@ -260,6 +260,16 @@ onMounted(async () => {
   margin-bottom: var(--space-lg);
 }
 
+/* Below 640px this is the donation card's one control, a labelled button
+   alone in its slot, so it takes the 44px touch target at its natural width,
+   as the signed-out forms' actions do; unchanged from 640px up (§3.99 as
+   amended by system_3 #14491; system_3 #15178). */
+@media (max-width: 639.98px) {
+  .bmac-button {
+    min-height: 44px;
+  }
+}
+
 /* From 768px both codes come back above their actions, as before. */
 @media (min-width: 768px) {
   .donation-card .qr-section {

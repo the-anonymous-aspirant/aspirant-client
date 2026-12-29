@@ -148,6 +148,15 @@
     width: 100%;
   }
 
+  /* Below 640px this is a labelled button alone in its slot, so it takes the
+     44px touch target, at its natural width; unchanged from 640px up (§3.99
+     as amended by system_3 #14491; UX walk AP:1, system_3 #15178). */
+  @media (max-width: 639.98px) {
+    .action {
+      min-height: 44px;
+    }
+  }
+
   .message {
     margin-top: var(--space-sm);
   }
