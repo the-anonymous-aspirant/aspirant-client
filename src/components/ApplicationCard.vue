@@ -1,6 +1,12 @@
 <template>
   <div class="application-card" @click="$emit('card-click', route)">
-    <img v-if="shownImageUrl" :src="shownImageUrl" :alt="title" class="app-image" />
+    <img
+      v-if="shownImageUrl"
+      :src="shownImageUrl"
+      :alt="title"
+      class="app-image"
+      @error="onImageError"
+    />
     <div v-else class="app-image app-image-placeholder"></div>
     <div class="card-content">
       <!-- The title row is never clamped, so what changes a tap's outcome
@@ -63,11 +69,21 @@
         // its own. `null` until then, so a card with a working icon costs no
         // extra request.
         fallbackImageUrl: null,
+        // URLs that arrived but did not draw (2xx bytes that are not an image).
+        // The card skips them, so it never shows the browser's broken-image
+        // mark (system_3 #15234).
+        brokenUrls: [],
       };
     },
     computed: {
+      // The card's own image, else the generic one, else the placeholder: a
+      // URL that failed to draw counts as no URL.
       shownImageUrl() {
-        return this.imageUrl || this.fallbackImageUrl;
+        return (
+          [this.imageUrl, this.fallbackImageUrl].find(
+            (url) => url && !this.brokenUrls.includes(url)
+          ) || null
+        );
       },
     },
     watch: {
@@ -80,6 +96,14 @@
       },
     },
     methods: {
+      // A broken own image falls back as a missing one does. The generic image
+      // is asked for once; if it is broken too, the placeholder stays.
+      onImageError() {
+        const url = this.shownImageUrl;
+        if (!url) return;
+        this.brokenUrls.push(url);
+        if (url === this.imageUrl && !this.fallbackImageUrl) this.loadFallback();
+      },
       /**
        * A card whose icon could not be fetched showed an EMPTY BOX — the
        * `v-else` div below. That is what nine member cards and two admin tiles
