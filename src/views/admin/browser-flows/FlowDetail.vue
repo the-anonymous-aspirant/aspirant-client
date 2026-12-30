@@ -363,16 +363,18 @@
   .back-link:hover {
     text-decoration: underline;
   }
+  /* The page title is the shared h1 (style.css: --text-xl, page ink, bold),
+     not a local amber 25.6px (system_3 #15199, UX walk AA8; §3.120 Q1). */
   h1 {
     margin: 0;
-    color: var(--brand-primary, #ffb300);
-    font-size: 1.6rem;
-    font-weight: 600;
   }
+  /* Each h2 heads a dark card (.sparkline-section, .schema-block,
+     .runs-section), so it takes the card step: --text-md bold in the card
+     heading ink, as System Health's cards do (§3.120 Q1; #15199). */
   h2 {
-    color: var(--brand-primary, #ffb300);
-    font-size: 1rem;
-    font-weight: 600;
+    color: var(--text-heading-card);
+    font-size: var(--text-md);
+    font-weight: var(--font-weight-bold);
     margin: 1.5rem 0 0.5rem;
   }
   .load-error {

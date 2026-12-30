@@ -537,7 +537,10 @@ export default {
 .go-back h2,
 .sentence-edit h2,
 .opens-edit h2 {
-  font-size: var(--font-size-md, 1rem);
+  /* Section headings on the page ground take the section step (§3.120 Q1;
+     system_3 #15199, UX walk AA8). --font-size-md was no token, so its
+     16px fallback won. */
+  font-size: var(--text-lg);
   margin: 0 0 var(--space-xs, 8px);
 }
 .go-back-row {
