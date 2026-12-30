@@ -97,7 +97,9 @@ test('the sidebar nav stays centred in its column (the #app centring it used to 
       // The label span is a flex column as wide as the link, so measure the
       // text run itself; the icon only moves with text-align when it is the
       // loaded <img> (its placeholder is a block).
-      const label = a.querySelector('span') as HTMLElement;
+      // By its id: an icon that does not draw is a glyph span before the
+      // label (system_3 #15234).
+      const label = a.querySelector('#sidebar-link') as HTMLElement;
       const text = document.createRange();
       text.selectNodeContents(label);
       const icon = a.querySelector('img') as HTMLElement | null;
