@@ -1,5 +1,9 @@
 import { test, expect, type Page, type Route, type Locator } from '@playwright/test';
-import { seedTrustedSessionAs, dismissMobileSidebarIfPresent } from './helpers/mockBackend';
+import {
+  seedTrustedSessionAs,
+  seedAdminSession,
+  dismissMobileSidebarIfPresent,
+} from './helpers/mockBackend';
 import { seenLines, seenLineSteps } from './helpers/seenLines';
 
 /** Transactions at desktop (system_3 #12275, from the #11498 review's D2-1,
@@ -510,19 +514,18 @@ test.describe('#14406 the who-and-what line never starts or ends a line with a d
     })
   );
 
-  test('Transactions at 1440: the wrapping row and every other row', async ({ page }) => {
-    await open(page, 1440);
+  // Since system_3 #15200 "Who and what for" is 328px at 1440 and the Jonas
+  // Beispiel row fits on one line there too, so Transactions also takes the
+  // LONG rows, some of which wrap at any width.
+  test('Transactions at 1440: the wrapping rows and every other row', async ({ page }) => {
+    await open(page, 1440, LONG);
     const cell = row(page, 'M-other').locator('[data-test="row-who-what"]');
     await expect(cell).toHaveText('Jonas Beispiel · Geschenkgutschein');
     await expect(row(page, 'M-other').locator('[data-test="row-who"]')).toHaveText('Jonas Beispiel');
     await expect(row(page, 'M-other').locator('[data-test="row-what"]')).toHaveText('Geschenkgutschein');
-    const lines = await seenLines(cell);
-    expect(lines.length, `the fixture row wraps at 1440: ${JSON.stringify(lines)}`).toBeGreaterThan(1);
-    expect(bad(lines), JSON.stringify(lines)).toEqual([]);
-    for (const c of await page.locator('[data-test="row-who-what"]').all()) {
-      const l = await seenLines(c);
-      expect(bad(l), JSON.stringify(l)).toEqual([]);
-    }
+    const all = await Promise.all((await page.locator('[data-test="row-who-what"]').all()).map((c) => seenLines(c)));
+    expect(all.filter((l) => l.length > 1).length, `some rows wrap at 1440: ${JSON.stringify(all)}`).toBeGreaterThan(0);
+    expect(all.flatMap(bad), JSON.stringify(all.filter((l) => l.length > 1))).toEqual([]);
   });
 
   test('the Book at 1440: long who-and-what rows, and every other row', async ({ page }) => {
@@ -579,4 +582,188 @@ test.describe('#14406 the who-and-what line never starts or ends a line with a d
       });
     }
   }
+});
+
+/** Two lines at 1440, not three (system_3 #15200, UX walk 12-29 H, from 12-14
+ *  AM.4; design ack c99534). Every column of the table but "Who and what for"
+ *  is its widest state's width, each by a ruling, and the view's 1100px cap
+ *  left that column 252px at 1440, so the walk's hand-entered bank transfers
+ *  wrapped their muted line, "Banküberweisung (Bank transfer) · E2E-007"
+ *  (about 287px), to a third line. The view's cap is now 1200px: at 1440 the
+ *  view reaches the right gutter (1176px with the sidebar open, 1200px with it
+ *  collapsed), and the column is 328px. Nothing changes below a viewport of
+ *  about 1364px. Prose keeps the 1100px it had (limit 2). */
+const WALK = [
+  // The walk's rows: hand-entered bank transfers whose payer is their client,
+  // so the muted line is method and reference only.
+  pay({
+    id: 71,
+    transaction_id: 'E2E-007',
+    paid_on: '2026-11-28T00:00:00Z',
+    method: 'bank_transfer',
+    reference: 'E2E-007',
+    sender_name: 'Mara Esempio',
+    note: 'Tattoo (small)',
+    client_id: 1,
+    amount_cents: 6000,
+  }),
+  pay({
+    id: 72,
+    transaction_id: 'E2E-006',
+    paid_on: '2026-11-12T00:00:00Z',
+    method: 'bank_transfer',
+    reference: 'E2E-006',
+    sender_name: 'Lena Maier',
+    note: 'Tattoo',
+    client_id: 2,
+    amount_cents: 22000,
+  }),
+];
+const WALK_TXNS = ['E2E-007', 'E2E-006'];
+const PNG = Buffer.from(
+  'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNkYAAAAAYAAjCB0C8AAAAASUVORK5CYII=',
+  'base64'
+);
+
+const widthOf = async (loc: Locator) => Math.round((await loc.boundingBox())!.width);
+const view = (page: Page) => page.locator('.invoicing-view');
+const whoHeader = (page: Page) =>
+  page
+    .locator('[data-test="payments-panel"] table thead th', { hasText: 'Who and what for' })
+    .first();
+
+// The sidebar folds by a click on its logo, which needs the logo's image: the
+// asset is answered after open()'s catch-all (the later route wins), then the
+// page reloads.
+async function collapseSidebar(page: Page): Promise<void> {
+  await page.route(/\/api\/fetch-object\//, (r) =>
+    r.fulfill({ status: 200, contentType: 'image/png', body: PNG })
+  );
+  await page.reload();
+  await expect(page.locator('[data-test="payments-panel"]')).toBeVisible();
+  await page.locator('img.aspiring-hand-logo').click();
+  await expect(page.locator('img.aspiring-hand-logo.collapsed')).toBeVisible();
+  await expect.poll(() => widthOf(view(page))).toBe(1200);
+}
+
+test.describe('#15200 Transactions at 1440: a row is one or two lines, not three', () => {
+  test.skip(({ isMobile }) => isMobile, 'desktop widths; the phone layout is out of scope');
+
+  for (const theme of ['light', 'dark'] as const) {
+    test(`with the sidebar open, ${theme}: the walk's rows are two lines and "Who and what for" is 328px`, async ({
+      page,
+    }) => {
+      await page.addInitScript((t) => localStorage.setItem('theme', t), theme);
+      await page.emulateMedia({ colorScheme: theme });
+      await open(page, 1440, WALK);
+      expect.soft(await widthOf(view(page)), 'the view reaches the right gutter').toBe(1176);
+      expect.soft(await widthOf(whoHeader(page)), '"Who and what for"').toBe(328);
+      for (const txn of WALK_TXNS) {
+        const r = row(page, txn);
+        await expect(r.locator('[data-test="row-detail"]')).toHaveText(
+          `Banküberweisung (Bank transfer) · ${txn}`
+        );
+        // seenLines, not linesOf: a dot-join's line box spans its wrapped
+        // lines, so counting range boxes reads a wrapped one as one line.
+        expect
+          .soft(await seenLines(r.locator('[data-test="row-who-what"]')), `${txn}: who and what`)
+          .toHaveLength(1);
+        expect
+          .soft(await seenLines(r.locator('[data-test="row-detail"]')), `${txn}: the muted line`)
+          .toHaveLength(1);
+        for (const cell of await r.locator('td').all())
+          expect
+            .soft((await seenLines(cell)).length, `${txn}: a cell of the row`)
+            .toBeLessThanOrEqual(2);
+        // Two lines of text and the cell's padding, not three (74px on main).
+        expect
+          .soft(Math.round((await r.boundingBox())!.height), `${txn}: the row's height`)
+          .toBeLessThan(60);
+      }
+    });
+  }
+
+  test("with the sidebar collapsed the view is 1200px, and no tab's table overflows", async ({
+    page,
+  }) => {
+    await open(page, 1440, WALK);
+    await collapseSidebar(page);
+    expect(await widthOf(whoHeader(page)), '"Who and what for"').toBe(352);
+    for (const txn of WALK_TXNS)
+      expect(await seenLines(row(page, txn).locator('[data-test="row-detail"]'))).toHaveLength(1);
+    for (const tab of ['Transactions', 'Invoices', 'Book', 'Clients']) {
+      await page.getByRole('tab', { name: tab }).click();
+      await page.waitForTimeout(300);
+      const tables = page.locator('.invoicing-view table');
+      for (const t of await tables.all()) {
+        if (!(await t.isVisible())) continue;
+        const [tw, sw, cw] = await t.evaluate((el) => [
+          el.getBoundingClientRect().width,
+          el.parentElement!.scrollWidth,
+          el.parentElement!.clientWidth,
+        ]);
+        expect.soft(sw, `${tab}: no sideways scroll`).toBeLessThanOrEqual(cw + 1);
+        expect
+          .soft(Math.round(tw), `${tab}: the table is the view's width`)
+          .toBeLessThanOrEqual(1200);
+      }
+    }
+  });
+
+  test("prose keeps its 1100px measure, and a paragraph's own measure still wins", async ({
+    page,
+  }) => {
+    await open(page, 1440, WALK);
+    await collapseSidebar(page);
+    // The hint under the right-aligned selection buttons (no own measure).
+    const hint = page.locator('[data-test="payments-panel"] .create__hint').first();
+    await expect(hint).toBeVisible();
+    expect(await hint.evaluate((el) => getComputedStyle(el).maxWidth)).toBe('1100px');
+    // The hint sits under the right-aligned buttons and keeps their right edge.
+    const h = (await hint.boundingBox())!;
+    const v = (await view(page).boundingBox())!;
+    expect(
+      Math.abs(h.x + h.width - (v.x + v.width)),
+      'the hint keeps the right edge'
+    ).toBeLessThanOrEqual(1);
+    await page.getByRole('tab', { name: 'Book' }).click();
+    const counting = page.locator('.counting__line').first();
+    await expect(counting).toBeVisible();
+    expect(
+      await counting.evaluate((el) => getComputedStyle(el).maxWidth),
+      'the Book keeps its 70ch'
+    ).not.toBe('1100px');
+  });
+
+  test('below about 1364px nothing changes: 1280 is the table at 168px, 1024 is cards', async ({
+    page,
+  }) => {
+    await open(page, 1280, WALK);
+    expect(await widthOf(view(page))).toBe(1016);
+    expect(await widthOf(whoHeader(page)), '"Who and what for" at its floor').toBe(168);
+    await page.setViewportSize({ width: 1024, height: 900 });
+    await expect(
+      page.locator('[data-test="payments-panel"] .data-table--cards').first()
+    ).toBeVisible();
+  });
+
+  test("Jobs and Assets keep their 1100px cap: the change is the Invoices view's own", async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await page.route(/\/api\//, (route) =>
+      json(route, 404, { error: { code: 'not_found', message: 'not stubbed' } })
+    );
+    await seedAdminSession(page);
+    for (const [path, sel] of [
+      ['/member/personal/jobs', '.jobs-view'],
+      ['/admin/assets', '.assets-view'],
+    ]) {
+      await page.goto(path);
+      await expect(page.locator(sel)).toBeVisible();
+      expect(await page.locator(sel).evaluate((el) => getComputedStyle(el).maxWidth), path).toBe(
+        '1100px'
+      );
+    }
+  });
 });

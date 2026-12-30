@@ -687,15 +687,37 @@
   };
 </script>
 
+<style>
+  /* Prose keeps its own measure (system_3 #15200, design ack c99534, limit 2;
+     §3.106 R4: a reading cap belongs on the content). The view widened to
+     1200px for its tables; a paragraph in any tab stays at the 1100px it has
+     always had, so an import summary or a refusal reads at the same line
+     length as before. Unscoped and inside :where(), so its specificity is
+     zero: a paragraph's own measure (the Book's 70ch counting lines, the
+     design system's empty-state message) still wins, and a paragraph that is
+     a row of a table's columns says so with its own `max-width: none` (the
+     Book's period lines). A paragraph in a right-aligned column (.create,
+     .generate) is a flex item there and keeps its right edge. */
+  :where(.invoicing-view) :where(p) {
+    max-width: 1100px;
+  }
+</style>
+
 <style scoped>
   /* The gutter is the shell's (.page, #9501, §3.121): no padding, no 100vh,
-     and the 1100px reading cap sits at the gutter, not centred (§3.114). */
+     and the cap sits at the gutter, not centred (§3.114). One cap for every
+     tab, here at the view's root, so the tab strip and each tab's table keep
+     one right edge. 1200px, not 1100px (system_3 #15200, design ack c99534):
+     at 1440 with the sidebar open the view then reaches the right gutter
+     (1176px), and Transactions' "Who and what for" gets the 76px the fixed
+     columns cannot give, so a row is two lines, not three. Nothing changes
+     below a viewport of about 1364px. Prose keeps its own reading measure. */
   .invoicing-view {
     display: flex;
     flex-direction: column;
     gap: var(--space-md);
     width: 100%;
-    max-width: 1100px;
+    max-width: 1200px;
     margin: 0;
     color: var(--text-on-light);
   }

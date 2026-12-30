@@ -1671,12 +1671,16 @@
     margin: 0 0 var(--space-sm);
   }
 
+  /* A row of the table's In, Out and Result columns, not prose: it spans the
+     table, so the view's 1100px prose measure does not hold it (system_3
+     #15200; #12283 rulings 2 and 6). */
   .period__line {
     display: flex;
     flex-wrap: wrap;
     align-items: baseline;
     column-gap: var(--space-sm);
     margin: 0;
+    max-width: none;
   }
 
   .period__label {
