@@ -64,7 +64,9 @@ function navRows(page: Page): Promise<NavRow[]> {
     };
     const ground = getComputedStyle(document.querySelector('.sidebar')!).backgroundColor;
     return Array.from(document.querySelectorAll<HTMLElement>('.nav-links a')).map((a) => {
-      const span = a.querySelector('span') as HTMLElement;
+      // The label, by its id: a link whose image does not draw shows its glyph
+      // in a span before the label (system_3 #15234).
+      const span = a.querySelector('#sidebar-link') as HTMLElement;
       const cs = getComputedStyle(span);
       const l1 = lum(rgb(cs.color));
       const l2 = lum(rgb(ground));

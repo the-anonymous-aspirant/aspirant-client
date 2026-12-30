@@ -64,7 +64,11 @@
       const loadedImage = ref('');
       const isLoading = ref(false);
 
+      // The generic image is asked for once: if it too fails to draw, the slot
+      // keeps its error box rather than asking again.
+      let defaultTried = false;
       const loadDefaultImage = async () => {
+        defaultTried = true;
         isLoading.value = true;
         try {
           console.log(`Loading default image for route: ${props.to}`);
@@ -106,7 +110,25 @@
         }
       };
 
-      return { isActive, collapsed, glyph, loadedImage, isLoading, handleClick, isMobile };
+      // An image that arrives but does not draw (2xx bytes that are not an
+      // image) lands where a missing one does: the registry glyph, else the
+      // generic image, else the error box. Never the browser's broken-image
+      // mark (system_3 #15234). A new image from the batch replaces it.
+      const handleImageError = () => {
+        loadedImage.value = '';
+        if (!glyph.value && !defaultTried) loadDefaultImage();
+      };
+
+      return {
+        isActive,
+        collapsed,
+        glyph,
+        loadedImage,
+        isLoading,
+        handleClick,
+        handleImageError,
+        isMobile,
+      };
     },
   };
 </script>
@@ -116,7 +138,7 @@
     <!-- Decorative (§3.121, #9194): the label names the link, so the icon
          adds nothing for a screen reader. -->
     <template v-if="loadedImage">
-      <img :src="loadedImage" alt="" class="sidebar-image" />
+      <img :src="loadedImage" alt="" class="sidebar-image" @error="handleImageError" />
     </template>
     <span v-else-if="glyph" class="sidebar-image sidebar-image--glyph" data-test="sidebar-glyph" aria-hidden="true">{{ glyph }}</span>
     <template v-else-if="isLoading">
