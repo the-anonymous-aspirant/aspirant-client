@@ -1,8 +1,10 @@
 #!/bin/sh
-# Probe the request-body caps on the explorer API (system_3 #4121-B2, #9602).
-# The upload relay location takes a 32 MiB part; the rest of the explorer API,
-# and everything else, keeps the server's 25m. A body over its location's cap
-# gets 413 before nginx proxies anything; one within it is forwarded.
+# Probe the request-body caps on the explorer API (system_3 #4121-B2, #9602)
+# and on the Files area's upload parts (system_3 #15417). The explorer relay
+# takes a 32 MiB part, the Files parts location a 16 MiB part under a 20m cap;
+# the rest of both APIs, and everything else, keeps the server's 25m. A body
+# over its location's cap gets 413 before nginx proxies anything; one within it
+# is forwarded.
 #
 # usage:
 #   scripts/upload-cap-probe.sh <base-url>   probe a running site (an admin
@@ -30,6 +32,25 @@ for d in 'proxy_request_buffering off;' 'proxy_http_version 1.1;' 'client_max_bo
   if printf '%s\n' "$block" | grep -q "^ *$d"; then echo "ok   uploads location: $d"
   else echo "FAIL uploads location lacks: $d"; fail=1; fi
 done
+
+# The Files area's locations (system_3 #15417, security c101255): parts
+# stream in and downloads stream out, neither spooled to the unencrypted
+# disk; and each clears the break-glass marker and overwrites X-Forwarded-For
+# as /api/ does, since a location with its own proxy_set_header inherits none.
+pin() { # pin <location path> <directive>...
+  loc=$1; shift
+  b=$(awk -v h="  location $loc {" '$0 == h { on = 1 } on { print } on && /^  \}/ { exit }' default.conf)
+  if [ -z "$b" ]; then echo "FAIL no location $loc"; fail=1; return; fi
+  for d in "$@"; do
+    if printf '%s\n' "$b" | grep -qF "    $d"; then echo "ok   $loc: $d"
+    else echo "FAIL $loc lacks: $d"; fail=1; fi
+  done
+}
+headers='proxy_set_header X-Aspirant-Break-Glass "";'
+xff='proxy_set_header X-Forwarded-For $http_cf_connecting_ip;'
+pin /api/files/uploads/ 'client_max_body_size 20m;' 'proxy_request_buffering off;' 'proxy_http_version 1.1;' "$headers" "$xff"
+pin /api/files/download/ 'proxy_buffering off;' "$headers" "$xff"
+pin /api/files/shared/download/ 'proxy_buffering off;' "$headers" "$xff"
 
 tmp=$(mktemp -d)
 name="upload-cap-probe-$$"
@@ -83,6 +104,14 @@ check /admin/explorer/api/health 26 413
 check /admin/explorer/api/health 24 through
 # Penpot's location allows 100m behind the same admin gate.
 check /admin/penpot/api/upload 30 through
+# The Files area: a 16 MiB part plus slack goes through, 21 MiB does not; the
+# session's open and the rest of /api/ keep 25m.
+check /api/files/uploads/0123456789abcdef0123456789abcdef/parts/0 17 through
+check /api/files/uploads/0123456789abcdef0123456789abcdef/parts/0 21 413
+check /api/files/uploads 26 413
+check /api/files/upload 26 413
+check /api/files/list 26 413
+check /api/files/list 24 through
 
 # Behavioural half, under --docker: with buffering on, nginx writes the whole
 # part to client_temp before it even resolves the upstream, and logs it. With
@@ -96,6 +125,12 @@ if [ "$docker_mode" = yes ]; then
   if echo "$log" | grep -q 'buffered to a temporary file.*PUT /admin/explorer/api/health'; then
     echo "ok   control: a buffered location's body is spooled (the log check can see it)"
   else echo "FAIL control: no spool logged for the buffered health request"; fail=1; fi
+  if echo "$log" | grep -q 'buffered to a temporary file.*PUT /api/files/uploads/'; then
+    echo "FAIL Files upload part was spooled to a temp file"; fail=1
+  else echo "ok   Files upload part not spooled to a temp file"; fi
+  if echo "$log" | grep -q 'buffered to a temporary file.*PUT /api/files/list'; then
+    echo "ok   control: /api/ spools a body (the log check can see it there)"
+  else echo "FAIL control: no spool logged for the buffered /api/files/list request"; fail=1; fi
 fi
 
 if [ "$fail" = 0 ]; then echo "upload-cap-probe: OK"; else echo "upload-cap-probe: FAILED"; exit 1; fi

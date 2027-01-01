@@ -64,9 +64,10 @@
         v-if="selectedFiles.length > 0"
         variant="primary"
         :disabled="uploading"
+        data-test="files-upload"
         @click="uploadFiles"
       >
-        {{ uploading ? `Uploading (${uploadProgress}/${selectedFiles.length})...` : 'Upload' }}
+        {{ uploading ? uploadLabel : 'Upload' }}
       </AspButton>
       <AspButton variant="secondary" @click="showNewFolderInput = !showNewFolderInput">
         New Folder
@@ -91,6 +92,17 @@
 
     <div v-if="error" class="error-message">{{ error }}</div>
     <div v-if="success" class="success-message">{{ success }}</div>
+    <!-- Each upload's outcome, one line a file (system_3 #15417): a failure
+         says why, a success gives the sha256 the server computed over the
+         stored bytes, to compare with `sha256sum` on the original. -->
+    <ul v-if="uploadFailures.length" class="error-message upload-outcomes" data-test="files-upload-failures">
+      <li v-for="f in uploadFailures" :key="f.name">{{ f.name }}: {{ f.reason }}</li>
+    </ul>
+    <ul v-if="uploadResults.length" class="success-message upload-outcomes" data-test="files-upload-results">
+      <li v-for="r in uploadResults" :key="r.filename">
+        {{ r.filename }} ({{ formatSize(r.size) }}) sha256 <code class="sha256">{{ r.sha256 }}</code>
+      </li>
+    </ul>
 
     <div v-if="loading" class="loading">Loading files...</div>
 
@@ -122,7 +134,17 @@
           <td>{{ file.is_dir ? 'Folder' : formatSize(file.size) }}</td>
           <td>{{ formatDate(file.mod_time) }}</td>
           <td class="actions-cell" @click.stop>
-            <AspButton v-if="!file.is_dir" variant="secondary" size="sm" @click="downloadFile(file.name)">
+            <!-- A link, not a fetch (system_3 #15417): the browser streams the
+                 file to disk with the session cookie, where reading it into a
+                 blob first held a multi-GB file in memory. -->
+            <AspButton
+              v-if="!file.is_dir"
+              variant="secondary"
+              size="sm"
+              :href="downloadUrl(file.name)"
+              :download="file.name"
+              data-test="files-download"
+            >
               Download
             </AspButton>
             <AspButton
@@ -145,6 +167,7 @@
   import ApplicationHeader from '../../../components/applications/ApplicationHeader.vue';
   import axios from 'axios';
   import { AspDataTable } from '@aspirant/design-system';
+  import { uploadInParts, uploadEmpty, uploadErrorReason } from './filesUpload.js';
 
   export default {
     name: 'FilesManager',
@@ -172,6 +195,10 @@
         files: [],
         selectedFiles: [],
         uploadProgress: 0,
+        uploadBytes: 0,
+        uploadTotal: 0,
+        uploadResults: [],
+        uploadFailures: [],
         uploading: false,
         loading: false,
         error: '',
@@ -185,6 +212,11 @@
     computed: {
       isAdmin() {
         return (localStorage.getItem('user_role') || '').toLowerCase() === 'admin';
+      },
+      uploadLabel() {
+        const count = this.selectedFiles.length > 1 ? ` ${this.uploadProgress}/${this.selectedFiles.length}:` : '';
+        const pct = this.uploadTotal ? Math.floor((this.uploadBytes / this.uploadTotal) * 100) : 0;
+        return `Uploading${count} ${this.formatSize(this.uploadBytes)} of ${this.formatSize(this.uploadTotal)} (${pct}%)`;
       },
       pathSegments() {
         if (!this.currentPath) return [];
@@ -242,6 +274,8 @@
         this.selectedFiles = Array.from(event.target.files);
         this.error = '';
         this.success = '';
+        this.uploadResults = [];
+        this.uploadFailures = [];
       },
       async uploadFiles() {
         if (this.selectedFiles.length === 0) return;
@@ -249,24 +283,27 @@
         this.uploadProgress = 0;
         this.error = '';
         this.success = '';
-        const base = this.activeTab === 'my' ? '/api/files/upload' : '/api/files/shared/upload';
-        let failed = 0;
+        this.uploadResults = [];
+        this.uploadFailures = [];
+        const where = { scope: this.activeTab, path: this.currentPath };
+        // One file at a time, so the progress line is one file's bytes.
         for (const file of this.selectedFiles) {
           this.uploadProgress++;
+          this.uploadBytes = 0;
+          this.uploadTotal = file.size;
           try {
-            const formData = new FormData();
-            formData.append('file', file);
-            await axios.post(base + this.pathParam(), formData);
+            const result = file.size === 0
+              ? await uploadEmpty(file, where)
+              : await uploadInParts(file, where, {
+                onProgress: (sent, total) => {
+                  this.uploadBytes = sent;
+                  this.uploadTotal = total;
+                },
+              });
+            this.uploadResults.push(result);
           } catch (err) {
-            failed++;
+            this.uploadFailures.push({ name: file.name, reason: uploadErrorReason(err) });
           }
-        }
-        if (failed === 0) {
-          this.success = this.selectedFiles.length === 1
-            ? 'File uploaded successfully'
-            : `${this.selectedFiles.length} files uploaded successfully`;
-        } else {
-          this.error = `${failed} of ${this.selectedFiles.length} uploads failed`;
         }
         this.selectedFiles = [];
         const input = document.getElementById('file-input');
@@ -275,30 +312,9 @@
         await this.loadFiles();
         await this.loadStorageUsage();
       },
-      downloadFile(filename) {
+      downloadUrl(filename) {
         const prefix = this.activeTab === 'my' ? '/api/files/download/' : '/api/files/shared/download/';
-        const pathQuery = this.pathParam();
-        const url = prefix + encodeURIComponent(filename) + (pathQuery ? pathQuery : '');
-        // Same-origin fetch sends the server's HttpOnly auth_token cookie by
-        // default; no Authorization header and no credentials option needed.
-        fetch(url)
-          .then((res) => {
-            if (!res.ok) throw new Error('Download failed');
-            return res.blob();
-          })
-          .then((blob) => {
-            const blobUrl = URL.createObjectURL(blob);
-            const a = document.createElement('a');
-            a.href = blobUrl;
-            a.download = filename;
-            document.body.appendChild(a);
-            a.click();
-            document.body.removeChild(a);
-            URL.revokeObjectURL(blobUrl);
-          })
-          .catch(() => {
-            this.error = 'Failed to download file';
-          });
+        return prefix + encodeURIComponent(filename) + this.pathParam();
       },
       async deleteFile(filename, isDir = false) {
         this.error = '';
@@ -533,6 +549,16 @@
   .success-message {
     color: var(--feedback-success);
     margin-bottom: var(--space-md);
+  }
+
+  /* One line a file; a 64-character sha256 wraps on a phone rather than
+     widening the page. */
+  .upload-outcomes {
+    padding-left: var(--space-lg);
+  }
+
+  .sha256 {
+    word-break: break-all;
   }
 
   .loading,
