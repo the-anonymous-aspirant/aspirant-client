@@ -438,7 +438,12 @@ test.describe('#11664 the phone menu button has a bar behind it', () => {
       // Room below the list, as a longer list has, so a card can reach y 20.
       await page.evaluate(() => document.querySelector('.app-main')!.appendChild(Object.assign(document.createElement('div'), { style: 'height: 1500px' })));
       const card = page.locator('[data-test="payment-row"], [data-test="expense-row"]').nth(1);
-      await card.evaluate((el) => window.scrollBy(0, el.getBoundingClientRect().top - 20));
+      // The card's natural top is a fractional CSS value (subpixel layout), and
+      // scrollBy truncates a fractional delta toward zero rather than rounding
+      // it (#15436): scrolling by (top - 20) left a whole pixel short under
+      // WebKit. Round the delta first, so the scroll lands on the CSS pixel
+      // nearest the target instead of one short of it.
+      await card.evaluate((el) => window.scrollBy(0, Math.round(el.getBoundingClientRect().top - 20)));
       await expect.poll(() => card.evaluate((el) => Math.round(el.getBoundingClientRect().top))).toBe(20);
       for (const x of [20, 100, w / 2, w - 20]) {
         for (const y of [20, 40, 56]) {

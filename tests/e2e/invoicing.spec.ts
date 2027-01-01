@@ -61,6 +61,10 @@ const json = (route: Route, status: number, body: Json) =>
   route.fulfill({ status, contentType: 'application/json', body: JSON.stringify(body) });
 
 async function mockInvoicing(page: Page, fake: Fake): Promise<void> {
+  // A fixed 2026 day (#15430): the fixtures' invoice_number_prefix is '2026', and from
+  // 1 January the Issuer line rightly adds "Invoice numbers still start with 2026."
+  // (yearPrefix.js), which these layout and text checks do not expect.
+  await page.clock.setFixedTime(new Date('2026-11-16T12:00:00Z'));
   await page.route(/\/api\//, (route) => json(route, 404, { error: { code: 'not_found', message: 'not stubbed' } }));
   await page.route(/\/api\/invoicing\//, async (route) => {
     const req = route.request();
