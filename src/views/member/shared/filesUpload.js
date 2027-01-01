@@ -17,8 +17,9 @@ const wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 export function uploadErrorReason(err) {
   const res = err && err.response;
   if (!res) return 'the connection failed';
-  const e = res.data && res.data.error;
-  const message = typeof e === 'string' ? e : e && e.message;
+  // The API's own message (a string, or {message}), never axios's.
+  const apiError = res.data?.error;
+  const message = typeof apiError === 'string' ? apiError : apiError?.message;
   if (message) return message;
   if (res.status === 413) return 'a request was larger than the site accepts';
   return `the server answered ${res.status}`;
