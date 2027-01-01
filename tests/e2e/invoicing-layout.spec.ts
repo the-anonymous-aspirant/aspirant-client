@@ -19,6 +19,10 @@ const covered = { id: 10, kind: 'incoming', entry: 'manual', source: 'manual', t
 const item = { id: 1, position: 1, description: 'Wandbild Juli, Acryl auf Leinwand, 120 × 80 cm', quantity_milli: 1000, unit_price_cents: 35000, line_total_cents: 35000 };
 
 async function mock(page: Page, { steuernummer = '12/345/67890', payments = null as Json[] | null, fullName = 'Flower Example' } = {}): Promise<void> {
+  // A fixed 2026 day (#15430): the fixtures' invoice_number_prefix is '2026', and from
+  // 1 January the Issuer line rightly adds "Invoice numbers still start with 2026."
+  // (yearPrefix.js), which these layout and text checks do not expect.
+  await page.clock.setFixedTime(new Date('2026-11-16T12:00:00Z'));
   await page.route(/\/api\//, (route) => json(route, 404, { error: { code: 'not_found', message: 'not stubbed' } }));
   await page.route(/\/api\/invoicing\//, (route) => {
     const path = new URL(route.request().url()).pathname.replace(/^\/api/, '');
