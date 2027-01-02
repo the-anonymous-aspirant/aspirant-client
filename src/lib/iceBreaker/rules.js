@@ -234,25 +234,33 @@ export function serializeMoves(log) {
 
 const TOKEN = /^([me])(0|[1-9][0-9]{0,3})$/;
 
+// Reads a move string without throwing. A refusal names the move's position
+// and never quotes the submitted text back.
+function readMoves(text) {
+  if (typeof text !== 'string') return { at: 0, reason: 'moves must be a string' };
+  if (text === '') return { steps: [] };
+  const tokens = text.split(',');
+  const steps = [];
+  for (let i = 0; i < tokens.length; i++) {
+    const m = TOKEN.exec(tokens[i]);
+    if (!m) return { at: i, reason: `move ${i + 1} is not m<piece> or e<edge>` };
+    steps.push({ kind: m[1] === 'm' ? 'move' : 'mend', id: Number(m[2]) });
+  }
+  return { steps };
+}
+
 export function parseMoves(text) {
-  if (typeof text !== 'string') throw new TypeError('moves must be a string');
-  if (text === '') return [];
-  return text.split(',').map((tok, i) => {
-    const m = TOKEN.exec(tok);
-    if (!m) throw new RangeError(`move ${i + 1} (${JSON.stringify(tok)}) is not m<piece> or e<edge>`);
-    return { kind: m[1] === 'm' ? 'move' : 'mend', id: Number(m[2]) };
-  });
+  const read = readMoves(text);
+  if (read.steps) return read.steps;
+  throw typeof text === 'string' ? new RangeError(read.reason) : new TypeError(read.reason);
 }
 
 // Replay a move string from a fresh board. Valid only if every move is legal,
 // none sinks, and the last one wins: then `moves` is the score.
 export function replay(board, rules, text) {
-  let steps;
-  try {
-    steps = parseMoves(text);
-  } catch (err) {
-    return { valid: false, reason: err.message };
-  }
+  const read = readMoves(text);
+  if (!read.steps) return { valid: false, at: read.at, reason: read.reason };
+  const steps = read.steps;
   const game = createGame(board, rules);
   for (let i = 0; i < steps.length; i++) {
     const { kind, id } = steps[i];

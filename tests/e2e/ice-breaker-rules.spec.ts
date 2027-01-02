@@ -266,6 +266,9 @@ test.describe('Ice Breaker rules', () => {
     for (const bad of ['x1', 'm01', 'm', ' m1', 'm1,', 'm1,,m2', 'm12345', 'm-1', 'M1']) {
       expect(() => parseMoves(bad), bad).toThrow(RangeError);
     }
+    // A refusal names the position, never the submitted text.
+    expect(() => parseMoves('m1,<b>x</b>')).toThrow(/^move 2 is not m<piece> or e<edge>$/);
+    expect(() => parseMoves(7 as any)).toThrow(TypeError);
   });
 });
 
@@ -364,8 +367,8 @@ test.describe('Ice Breaker replay', () => {
     expect(weakStart, 'level 3 has a start piece that cannot hold the penguin').not.toBeUndefined();
 
     const cases: [string, RegExp][] = [
-      ['x1', /is not m<piece> or e<edge>/],
-      ['m12345', /is not m<piece> or e<edge>/],
+      ['x1', /^move 1 is not m<piece> or e<edge>$/],
+      ['m1,m12345', /^move 2 is not m<piece> or e<edge>$/],
       [`m${notStart}`, /is not a step away/],
       [`m${weakStart}`, /sank/],
       [`${moves},m0`, /already won/],
