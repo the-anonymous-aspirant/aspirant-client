@@ -5,6 +5,7 @@
       :src="shownImageUrl"
       :alt="title"
       class="app-image"
+      :class="{ 'app-image--picture': picture && shownImageUrl === imageUrl }"
       @error="onImageError"
     />
     <div v-else class="app-image app-image-placeholder"></div>
@@ -61,6 +62,12 @@
       status: {
         type: Object,
         default: null,
+      },
+      // The image is a picture in its own colours, not a black line icon, so
+      // it is shown as it is rather than inverted (system_3 #15475).
+      picture: {
+        type: Boolean,
+        default: false,
       },
     },
     data() {
@@ -178,6 +185,10 @@
     padding: var(--space-xs);
     padding-top: var(--space-sm);
     filter: invert(1);
+  }
+
+  .app-image--picture {
+    filter: none;
   }
 
   /* Both the card's own icon and the shared `default` fallback failed: an

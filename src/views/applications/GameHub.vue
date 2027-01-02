@@ -10,6 +10,7 @@
         :title="game.title"
         :description="game.description"
         :route="game.route"
+        :picture="Boolean(game.drawn)"
         @card-click="goToGame"
       />
     </div>
@@ -29,7 +30,8 @@
   // keys are unchanged from the markup this replaces.
   //
   // `route` is the path suffix under `/games/`; `icon` is an asset-manager
-  // key; `roles` (optional) mirrors the route's own `meta.roles` in
+  // key, or `drawn` resolves to an image the page draws itself; `roles`
+  // (optional) mirrors the route's own `meta.roles` in
   // src/router/router.js and is present only on gated games.
   //
   // The route strings are still typed twice: here, and in the `// Game routes`
@@ -61,6 +63,17 @@
       route: 'easter-hunt',
       icon: 'easter_hunt_icon',
       minTier: TIER.member,
+    },
+    {
+      // Open to everyone signed in (system_3 #15475; operator c101149 on
+      // #14753), matching router.js's /games/ice-breaker meta (VIEWER). Its
+      // image is level 1 drawn by the game's own renderer, not an asset key,
+      // loaded only when the tile is shown.
+      title: 'Ice Breaker',
+      description: 'Get the penguin across the ice',
+      route: 'ice-breaker',
+      drawn: () => import('../../lib/iceBreaker/thumbnail.js').then((m) => m.levelThumbnail()),
+      minTier: TIER.viewer,
     },
   ];
 
@@ -104,7 +117,9 @@
         await Promise.all(
           this.games.map(async (game) => {
             try {
-              this.gameImages[game.route] = await AssetManager.getAsset(game.icon);
+              this.gameImages[game.route] = game.drawn
+                ? await game.drawn()
+                : await AssetManager.getAsset(game.icon);
             } catch (error) {
               console.error(`Failed to load ${game.icon}:`, error);
             }

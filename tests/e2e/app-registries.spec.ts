@@ -84,9 +84,11 @@ test.describe('#4842 GameHub registry', () => {
     await dismissMobileSidebarIfPresent(page);
 
     const cards = page.locator('.game-list .application-card');
-    await expect(cards).toHaveCount(2);
+    await expect(cards).toHaveCount(3);
     await expect(cards.filter({ hasText: 'WordWeaver' })).toHaveCount(1);
     await expect(cards.filter({ hasText: 'Flappy Duo' })).toHaveCount(1);
+    // Ice Breaker is for everyone signed in (system_3 #15475).
+    await expect(cards.filter({ hasText: 'Ice Breaker' })).toHaveCount(1);
     await expect(cards.filter({ hasText: 'Easter Egg Hunt' })).toHaveCount(0);
   });
 
@@ -96,7 +98,7 @@ test.describe('#4842 GameHub registry', () => {
     await dismissMobileSidebarIfPresent(page);
 
     const cards = page.locator('.game-list .application-card');
-    await expect(cards).toHaveCount(3);
+    await expect(cards).toHaveCount(4);
 
     await cards.filter({ hasText: 'Easter Egg Hunt' }).click();
     await expect(page).toHaveURL(/\/games\/easter-hunt$/);

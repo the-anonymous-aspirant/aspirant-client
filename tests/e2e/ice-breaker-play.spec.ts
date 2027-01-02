@@ -18,9 +18,10 @@ import {
 import { dismissMobileSidebarIfPresent, seedViewerSession } from './helpers/mockBackend';
 
 // The Ice Breaker play view (system_3 #15474; plan c102066, revised c102092
-// after design ack c102078 and plan review c102079). The page calls no /api
-// path of its own: the Viewer seed answers the shell's profile read, and the
-// preview refuses any other /api call (playwright.config.ts).
+// after design ack c102078 and plan review c102079). The Viewer seed answers
+// the shell's profile read. The board's leaderboard read and a win's score
+// post (#15475) are left to the preview, which refuses them with a local 503
+// (playwright.config.ts); ice-breaker-modes.spec.ts answers and checks them.
 //
 // Each board is deterministic from its level, so the spec builds the same
 // board node-side and finds a piece's or a crack's pixel through render.js's
