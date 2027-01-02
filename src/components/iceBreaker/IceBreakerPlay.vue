@@ -25,6 +25,7 @@
         :aria-label="canvasLabel"
         data-test="ice-breaker-canvas"
         :data-pieces="board.pieces.length"
+        :data-board="boardDigest"
         @pointerdown="onPointerDown"
         @pointermove="onPointerMove"
         @pointerup="onPointerUp"
@@ -45,6 +46,8 @@
           The fewest possible is {{ fewestMoves }}.</template
         >
       </p>
+      <!-- The page's own line about the win, such as whether its score saved (#15475). -->
+      <slot name="win-extra" />
       <div class="ice-breaker-play__win-actions">
         <AspButton
           v-if="hasNext"
@@ -52,7 +55,7 @@
           data-test="ice-breaker-next"
           @click="emit('next')"
         >
-          Next level
+          {{ nextLabel }}
         </AspButton>
         <AspButton
           :variant="hasNext ? 'secondary' : 'primary'"
@@ -92,6 +95,8 @@
     toBoard,
   } from '../../lib/iceBreaker/render.js';
   import { playSound } from '../../lib/iceBreaker/sound.js';
+  import { serializeBoard } from '../../lib/iceBreaker/board.js';
+  import { hashSeed } from '../../lib/iceBreaker/rng.js';
 
   // How long a press on a crack must last to mend it, and how far the finger
   // may drift before the press is neither a hold nor a tap.
@@ -111,8 +116,10 @@
     label: { type: String, default: '' },
     // The proven fewest moves, stated on the win (levels.js minMoves).
     fewestMoves: { type: Number, default: 0 },
-    // Whether the win offers "Next level" (emits `next`).
+    // Whether the win offers a next board (emits `next`), and its label:
+    // "Next level" on a level, "Play a random seed" in random mode (#15475).
     hasNext: { type: Boolean, default: false },
+    nextLabel: { type: String, default: 'Next level' },
   });
   const emit = defineEmits(['move', 'mend', 'sink', 'win', 'next']);
 
@@ -155,6 +162,10 @@
   function movesText(n) {
     return n === 1 ? '1 move' : `${n} moves`;
   }
+
+  // A digest of the board this view draws, so a test can tell which board it
+  // is (#15475: every random-mode board has 40 pieces).
+  const boardDigest = computed(() => hashSeed(serializeBoard(props.board)).toString(16));
 
   const movesLine = computed(() => {
     void version.value;

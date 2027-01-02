@@ -27,6 +27,9 @@ const PAGES: Page_[] = [
   { path: '/games/wordweaver', title: 'WordWeaver', back: 'Game Center', backTo: '/applications/games', subtitle: 'Weave words as Tetris blocks fall' },
   { path: '/games/flappyduo', title: 'Flappy Duo', back: 'Game Center', backTo: '/applications/games', subtitle: 'Control two birds in a cooperative challenge' },
   { path: '/games/easter-hunt', title: 'Easter Egg Hunt', back: 'Game Center', backTo: '/applications/games', member: true, subtitle: 'Reveal squares to find hidden eggs' },
+  // Ice Breaker's chooser goes back to the Game Center; a board goes back to the chooser (system_3 #15475).
+  { path: '/games/ice-breaker', title: 'Ice Breaker', back: 'Game Center', backTo: '/applications/games', subtitle: 'Get the penguin across the ice' },
+  { path: '/games/ice-breaker?level=2', title: 'Ice Breaker', back: 'Ice Breaker', backTo: '/games/ice-breaker', subtitle: 'Get the penguin across the ice' },
 ];
 
 async function open(page: Page, p: Page_, theme: 'light' | 'dark' = 'light') {
