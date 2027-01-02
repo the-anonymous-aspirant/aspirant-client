@@ -7,15 +7,25 @@
   <section ref="root" class="ice-breaker-play" :data-phase="phase" data-test="ice-breaker-play">
     <div class="ice-breaker-play__status">
       <p class="ice-breaker-play__moves" data-test="ice-breaker-moves">{{ movesLine }}</p>
-      <AspButton
-        v-if="showRestart"
-        variant="secondary"
-        size="sm"
-        data-test="ice-breaker-restart"
-        @click="restartRound"
-      >
-        Restart
-      </AspButton>
+      <div class="ice-breaker-play__actions">
+        <!-- Stops every game sound, the ambient loop included (WCAG 1.4.2);
+             a checkbox, so its label never changes (design ack c102790). -->
+        <AspCheckbox
+          :model-value="soundOn"
+          label="Sound"
+          data-test="ice-breaker-sound"
+          @update:model-value="setSound"
+        />
+        <AspButton
+          v-if="showRestart"
+          variant="secondary"
+          size="sm"
+          data-test="ice-breaker-restart"
+          @click="restartRound"
+        >
+          Restart
+        </AspButton>
+      </div>
     </div>
     <div ref="frame" class="ice-breaker-play__frame">
       <canvas
@@ -72,7 +82,7 @@
 
 <script setup>
   import { computed, onBeforeUnmount, onMounted, ref, shallowRef, watch } from 'vue';
-  import { AspButton } from '@aspirant/design-system';
+  import { AspButton, AspCheckbox } from '@aspirant/design-system';
   import {
     BANK,
     canStep,
@@ -96,7 +106,14 @@
     tapTarget,
     toBoard,
   } from '../../lib/iceBreaker/render.js';
-  import { playSound } from '../../lib/iceBreaker/sound.js';
+  import {
+    playSound,
+    setAmbient,
+    setSoundEnabled,
+    soundEnabled,
+    wakeSound,
+  } from '../../lib/iceBreaker/sound.js';
+  import { loadImage, pickLook } from '../../lib/iceBreaker/assets.js';
   import { serializeBoard } from '../../lib/iceBreaker/board.js';
   import { hashSeed } from '../../lib/iceBreaker/rng.js';
 
@@ -108,6 +125,7 @@
   const DROP_MS = 400;
   const SPREAD_MS = 600;
   const SINK_MS = 500;
+  const OPENING_CRACKS = 3;
   const MAX_WIDTH_PX = 960;
 
   const props = defineProps({
@@ -179,7 +197,36 @@
 
   // A digest of the board this view draws, so a test can tell which board it
   // is (#15475: every random-mode board has 40 pieces).
-  const boardDigest = computed(() => hashSeed(serializeBoard(props.board)).toString(16));
+  const boardHash = computed(() => hashSeed(serializeBoard(props.board)));
+  const boardDigest = computed(() => boardHash.value.toString(16));
+
+  // ---------- the operator's pieces (#15477) ----------
+
+  // The same board always gets the same tile, rim and ambient loop.
+  const look = computed(() => pickLook(boardHash.value));
+  const textures = shallowRef({ grain: null, rim: null });
+  const soundOn = ref(soundEnabled());
+  let leaving = false;
+
+  function loadTextures() {
+    const want = look.value;
+    Promise.all([loadImage(want.grain), loadImage(want.rim)]).then(([grain, rim]) => {
+      if (leaving || look.value !== want) return;
+      textures.value = { grain, rim };
+      draw();
+    });
+  }
+
+  function setSound(on) {
+    setSoundEnabled(on);
+    soundOn.value = soundEnabled();
+    if (soundOn.value) wakeSound();
+  }
+
+  function syncAmbient() {
+    const hidden = typeof document !== 'undefined' && document.visibilityState === 'hidden';
+    setAmbient(leaving || hidden || phase.value === 'won' ? null : look.value.ambient);
+  }
 
   const movesLine = computed(() => {
     void version.value;
@@ -283,6 +330,7 @@
       cursor: focused && keyboardFocus && phase.value === 'play' ? cursor : -1,
       penguinAlpha,
       penguinScale,
+      textures: textures.value,
     });
   }
 
@@ -303,6 +351,14 @@
 
   function kick() {
     if (!raf) raf = requestAnimationFrame(loop);
+  }
+
+  // The snowball lands with a break, then cracks run out across the spread.
+  // Silent until the player's first gesture (sound.js).
+  function openingSounds() {
+    playSound('break', DROP_MS / 1000);
+    for (let k = 0; k < OPENING_CRACKS; k += 1)
+      playSound('crack', (DROP_MS + ((k + 0.5) * SPREAD_MS) / OPENING_CRACKS) / 1000);
   }
 
   function animate(kind, done) {
@@ -329,6 +385,7 @@
     if (opening) {
       phase.value = 'opening';
       refresh();
+      if (!reducedMotion) openingSounds();
       animate('opening', () => {
         phase.value = 'play';
         refresh();
@@ -391,6 +448,7 @@
       });
       return;
     }
+    playSound('move');
     emit('move', { piece, moves: g.moves });
     if (res.won) {
       playSound('win');
@@ -408,7 +466,10 @@
     const res = mend(g, edge);
     if (!res.ok) return;
     applied.push(`e${edge}`);
-    playSound(res.newlySupported ? 'chime' : 'mend');
+    playSound('mend');
+    // No chime was in the audio: C1's chime follows the mend when the ice now
+    // holds the penguin.
+    if (res.newlySupported) playSound('chime', 0.08);
     emit('mend', { edge, moves: g.moves, newlySupported: res.newlySupported });
     mendMode = null;
     if (res.won) {
@@ -441,6 +502,7 @@
   }
 
   function onPointerDown(ev) {
+    wakeSound();
     if (phase.value !== 'play' || !layout.value) return;
     if (ev.button !== undefined && ev.button > 0) return;
     const { x, y } = localPoint(ev);
@@ -562,6 +624,7 @@
   }
 
   function onKeyDown(ev) {
+    wakeSound();
     if (phase.value !== 'play' || !layout.value) return;
     keyboardFocus = true;
     if (cursor < 0) cursor = initialCursor();
@@ -628,6 +691,9 @@
     }
   );
 
+  watch(look, loadTextures);
+  watch([look, phase], syncAmbient);
+
   function onMotionChange(e) {
     reducedMotion = e.matches;
   }
@@ -645,9 +711,15 @@
     }
     if (props.commands) replayFrom(props.commands);
     else startRound({ opening: true });
+    loadTextures();
+    syncAmbient();
+    document.addEventListener('visibilitychange', syncAmbient);
   });
 
   onBeforeUnmount(() => {
+    leaving = true;
+    syncAmbient();
+    document.removeEventListener('visibilitychange', syncAmbient);
     cancelAnimationFrame(raf);
     if (press) clearTimeout(press.timer);
     resizeObserver?.disconnect();
@@ -666,17 +738,29 @@
     width: 100%;
   }
 
+  /* On a narrow phone the two controls wrap together onto a second line,
+     at the end; the round line is never broken (design ack c102790). */
   .ice-breaker-play__status {
     display: flex;
+    flex-wrap: wrap;
     align-items: center;
     justify-content: space-between;
     gap: var(--space-sm);
+  }
+
+  .ice-breaker-play__actions {
+    display: flex;
+    flex-wrap: nowrap;
+    align-items: center;
+    gap: var(--space-sm);
+    margin-left: auto;
   }
 
   .ice-breaker-play__moves {
     margin: 0;
     color: var(--text-body);
     font-variant-numeric: tabular-nums;
+    white-space: nowrap;
   }
 
   .ice-breaker-play__frame {

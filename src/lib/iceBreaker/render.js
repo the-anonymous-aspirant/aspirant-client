@@ -12,6 +12,7 @@
 // Decision 2).
 
 import { BANK } from './rules.js';
+import { RIM_ALPHA, TEXTURE_ALPHA, TEXTURE_COMPOSITE } from './assets.js';
 
 // A piece that holds the penguin is ICE_WHITE. One that does not ramps from
 // ICE_BLUE at stability 0 to ICE_RAMP_TOP just under 1, linearly in sRGB, so
@@ -25,6 +26,8 @@ export const WATER = '#0b2540';
 export const CRACK_EDGE = '#ffffff';
 // Neither ice nor water: 3.78:1 against white, 4.11:1 against the water.
 export const BANK_FILL = '#8c8273';
+// A rim strip is 48px deep (assets.js RIM_STRIPS).
+const RIM_STRIP_PX = 48;
 // The reach mark and the focus cursor take the site's card and on-dark ink,
 // read from the tokens at mount; these are the tokens' values as fallbacks.
 export const DEFAULT_MARK_TONES = Object.freeze({ core: '#424242', edge: '#ffffff' });
@@ -338,6 +341,56 @@ function insetMark(ctx, layout, piece, tones, inset, dashed) {
   ctx.restore();
 }
 
+// ---------- texture pieces (#15477) ----------
+
+// One pattern per image piece. An image that is missing, still loading or
+// failed to decode gives null, and the board draws its plain fills.
+const patterns = new WeakMap();
+function texturePattern(ctx, img, repeat) {
+  if (!img || !img.complete || !img.naturalWidth) return null;
+  let p = patterns.get(img);
+  if (p === undefined) {
+    try {
+      p = ctx.createPattern(img, repeat);
+    } catch {
+      p = null;
+    }
+    patterns.set(img, p);
+  }
+  return p;
+}
+
+// Draw a texture over what is already there, the way #15601 measured it.
+function overlay(ctx, pattern, paint, alpha = TEXTURE_ALPHA) {
+  ctx.save();
+  ctx.globalCompositeOperation = TEXTURE_COMPOSITE;
+  ctx.globalAlpha = alpha;
+  ctx.fillStyle = pattern;
+  paint();
+  ctx.restore();
+}
+
+// A rim strip along a bank's water-facing side: its top edge (the strong one)
+// on the water line, running into the bank.
+function drawRim(ctx, r, side, pattern) {
+  // origin on the water line, u along it, v into the bank
+  const frames = {
+    left: [r.x + r.w, r.y, 0, 1, -1, 0, r.h, r.w],
+    right: [r.x, r.y, 0, 1, 1, 0, r.h, r.w],
+    top: [r.x, r.y + r.h, 1, 0, 0, -1, r.w, r.h],
+    bottom: [r.x, r.y, 1, 0, 0, 1, r.w, r.h],
+  };
+  const [ox, oy, ux, uy, vx, vy, length, depth] = frames[side] ?? frames.bottom;
+  const h = Math.min(RIM_STRIP_PX, depth);
+  ctx.save();
+  ctx.beginPath();
+  ctx.rect(r.x, r.y, r.w, r.h);
+  ctx.clip();
+  ctx.transform(ux, uy, vx, vy, ox, oy);
+  overlay(ctx, pattern, () => ctx.fillRect(0, 0, length, h), RIM_ALPHA);
+  ctx.restore();
+}
+
 function drawPenguin(ctx, x, y, r, alpha) {
   ctx.save();
   ctx.globalAlpha = alpha;
@@ -372,9 +425,13 @@ function drawPenguin(ctx, x, y, r, alpha) {
 //   holdEdge, holdProgress, holdPoint   a press on a crack, or holdEdge -1
 //   cursor                              the keyboard cursor's piece, or -1
 //   penguinAlpha, penguinScale          1, 1 unless the penguin is sinking
+//   textures                            optional { grain, rim }: loaded image
+//                                       pieces (assets.js); either may be null
 export function drawFrame(ctx, view) {
   const { board, layout, label } = view;
   const tones = view.tones ?? DEFAULT_MARK_TONES;
+  const grain = texturePattern(ctx, view.textures?.grain, 'repeat');
+  const rim = texturePattern(ctx, view.textures?.rim, 'repeat-x');
   ctx.clearRect(0, 0, layout.width, layout.height);
   ctx.fillStyle = WATER;
   ctx.fillRect(0, 0, layout.width, layout.height);
@@ -383,6 +440,7 @@ export function drawFrame(ctx, view) {
     const r = bankRect(layout, side);
     ctx.fillStyle = BANK_FILL;
     ctx.fillRect(r.x, r.y, r.w, r.h);
+    if (rim) drawRim(ctx, r, side, rim);
   }
 
   const impact = toPx(layout, board.impact.x, board.impact.y);
@@ -402,6 +460,7 @@ export function drawFrame(ctx, view) {
       tracePolygon(ctx, layout, piece.polygon);
       ctx.fillStyle = fill;
       ctx.fill();
+      if (grain) overlay(ctx, grain, () => ctx.fill());
       // Seal the seam with the piece's own colour; the cracks go on top.
       ctx.strokeStyle = fill;
       ctx.lineWidth = 1;
