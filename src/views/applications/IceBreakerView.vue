@@ -80,6 +80,13 @@
         :your-best="round.kind === 'level' ? progress[String(round.level)] || 0 : 0"
       />
     </template>
+
+    <!-- Admin only (§3.196, §3.204 Decision 1): the console is its own page;
+         the chip marks the link on a page every signed-in player opens. -->
+    <p v-if="isAdmin" class="ice-breaker__console" data-test="ice-breaker-console-link">
+      <AspBadge variant="chip" size="sm" data-test="role-marker">Admin only</AspBadge>
+      <RouterLink :to="consoleLink">Console</RouterLink>
+    </p>
   </div>
 </template>
 
@@ -87,7 +94,7 @@
   import axios from 'axios';
   import { computed, reactive, ref, watch } from 'vue';
   import { useRoute, useRouter } from 'vue-router';
-  import { AspButton } from '@aspirant/design-system';
+  import { AspBadge, AspButton } from '@aspirant/design-system';
   import ApplicationHeader from '../../components/applications/ApplicationHeader.vue';
   import IceBreakerChooser from '../../components/iceBreaker/IceBreakerChooser.vue';
   import IceBreakerLeaderboard from '../../components/iceBreaker/IceBreakerLeaderboard.vue';
@@ -102,9 +109,18 @@
     scorePayload,
   } from '../../lib/iceBreaker/modes.js';
   import { readProgress, recordWin } from '../../lib/iceBreaker/progress.js';
+  import { meetsTier, TIER } from '../../lib/tiers.js';
 
   const route = useRoute();
   const router = useRouter();
+
+  // Display only: the router and the server are the gate (§3.196 Decision 4).
+  const isAdmin = meetsTier(localStorage.getItem('user_role'), TIER.admin);
+  // The console opens on the board being played when it is a seed.
+  const consoleLink = computed(() => ({
+    path: '/games/ice-breaker/console',
+    query: round.value?.kind === 'seed' ? { seed: round.value.seed } : {},
+  }));
 
   // A query that names nothing playable is replaced, and the page says so
   // once; it never falls back silently (design ack c102078 on system_3
@@ -225,6 +241,13 @@
   .ice-breaker__how {
     margin: 0;
     color: var(--text-muted);
+  }
+
+  .ice-breaker__console {
+    display: flex;
+    align-items: center;
+    gap: var(--space-sm);
+    margin: 0;
   }
 
   .ice-breaker__save {

@@ -8,6 +8,7 @@
     <div class="ice-breaker-play__status">
       <p class="ice-breaker-play__moves" data-test="ice-breaker-moves">{{ movesLine }}</p>
       <AspButton
+        v-if="showRestart"
         variant="secondary"
         size="sm"
         data-test="ice-breaker-restart"
@@ -78,6 +79,7 @@
     createGame,
     mend,
     move,
+    parseMoves,
     serializeMoves,
     stability,
   } from '../../lib/iceBreaker/rules.js';
@@ -120,8 +122,16 @@
     // "Next level" on a level, "Play a random seed" in random mode (#15475).
     hasNext: { type: Boolean, default: false },
     nextLabel: { type: String, default: 'Next level' },
+    // A page that keeps the round's moves itself (the admin console, #15476)
+    // passes them here, as a move string ("m3,e12"): the round is replayed
+    // from them, with no sound or animation, whenever they differ from the
+    // moves this view has made. Null: the view keeps its own round.
+    commands: { type: String, default: null },
+    // Appended to the status row, e.g. "Never scored" in the console.
+    note: { type: String, default: '' },
+    showRestart: { type: Boolean, default: true },
   });
-  const emit = defineEmits(['move', 'mend', 'sink', 'win', 'next']);
+  const emit = defineEmits(['move', 'mend', 'sink', 'win', 'next', 'restart']);
 
   const root = ref(null);
   const frame = ref(null);
@@ -158,6 +168,10 @@
   // not leave a dashed cursor behind it.
   let keyboardFocus = false;
   let mendMode = null; // { edges: [edge ids], index }
+  // Every step and mend since the round began, a sinking step included (a
+  // sink restarts the game's own log, not this one). The `commands` prop is
+  // compared with it.
+  let applied = [];
 
   function movesText(n) {
     return n === 1 ? '1 move' : `${n} moves`;
@@ -169,8 +183,10 @@
 
   const movesLine = computed(() => {
     void version.value;
-    const moves = movesText(game.value.moves);
-    return props.label ? `${props.label} · ${moves}` : moves;
+    const parts = [movesText(game.value.moves)];
+    if (props.label) parts.unshift(props.label);
+    if (props.note) parts.push(props.note);
+    return parts.join(' · ');
   });
 
   const canvasLabel = computed(() => {
@@ -307,6 +323,7 @@
     sinking = null;
     mendMode = null;
     cursor = -1;
+    applied = [];
     game.value = createGame(props.board, props.rules);
     message.value = '';
     if (opening) {
@@ -324,6 +341,28 @@
 
   function restartRound() {
     startRound({ opening: false });
+    emit('restart');
+  }
+
+  // Replay a move string on a fresh round: no sound, no animation, no events.
+  // A page passes only moves it has checked; one that fails ends the replay.
+  function replayFrom(text) {
+    startRound({ opening: false });
+    if (!text) return;
+    let steps = [];
+    try {
+      steps = parseMoves(text);
+    } catch {
+      return;
+    }
+    const g = game.value;
+    for (const { kind, id } of steps) {
+      const res = kind === 'move' ? move(g, id) : mend(g, id);
+      if (!res.ok) break;
+      applied.push(`${kind === 'move' ? 'm' : 'e'}${id}`);
+    }
+    if (g.won) phase.value = 'won';
+    refresh();
   }
 
   // ---------- one step, from a tap or a key ----------
@@ -336,6 +375,7 @@
       message.value = 'That piece is not next to the penguin.';
       return;
     }
+    applied.push(`m${piece}`);
     if (res.sunk) {
       playSound('sink');
       emit('sink', { piece });
@@ -367,6 +407,7 @@
     const g = game.value;
     const res = mend(g, edge);
     if (!res.ok) return;
+    applied.push(`e${edge}`);
     playSound(res.newlySupported ? 'chime' : 'mend');
     emit('mend', { edge, moves: g.moves, newlySupported: res.newlySupported });
     mendMode = null;
@@ -536,6 +577,9 @@
       } else if (key === 'Escape') {
         mendMode = null;
         describeCursor();
+        // Consumed here: a container that closes on Escape (the console's
+        // AspSplitPane, #15476) must not also close.
+        ev.stopPropagation();
       } else {
         return;
       }
@@ -568,8 +612,19 @@
   watch(
     () => [props.board, props.rules],
     () => {
-      startRound({ opening: true });
+      // A new board with moves already on it (Back, in the console) replays
+      // them; the commands watcher then finds them applied.
+      if (props.commands) replayFrom(props.commands);
+      else startRound({ opening: true });
       measure();
+    }
+  );
+
+  watch(
+    () => props.commands,
+    (text) => {
+      if (text === null || text === applied.join(',')) return;
+      replayFrom(text);
     }
   );
 
@@ -588,7 +643,8 @@
       resizeObserver = new ResizeObserver(() => measure());
       resizeObserver.observe(frame.value);
     }
-    startRound({ opening: true });
+    if (props.commands) replayFrom(props.commands);
+    else startRound({ opening: true });
   });
 
   onBeforeUnmount(() => {

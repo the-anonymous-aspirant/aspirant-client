@@ -14,8 +14,11 @@ export const GAME = 'ice_breaker';
 
 // The server's bound on a random-mode seed: "seed-" plus 24 characters fits
 // game_scores.mode (varchar(30)). A seed outside it names no board there.
-export const SEED_PATTERN = /^[A-Za-z0-9_-]{1,24}$/;
-export const SEED_HINT = 'Letters, digits, - and _, up to 24';
+// The pattern and the hint are built from one length, so a tool that shows
+// the bound can never disagree with the check (§3.204 Decision 3).
+export const SEED_MAX_LENGTH = 24;
+export const SEED_PATTERN = new RegExp(`^[A-Za-z0-9_-]{1,${SEED_MAX_LENGTH}}$`);
+export const SEED_HINT = `Letters, digits, - and _, up to ${SEED_MAX_LENGTH}`;
 
 // A shown query value is echoed only when it is short digits: a crafted link
 // must not put its own sentence on the page (security c102297 on #15474).

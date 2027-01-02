@@ -21,7 +21,7 @@
 //
 // No DOM, no Vue. The state is a plain object the view reads.
 
-import { SIDE } from './shatter.js';
+import { SIDE, checkBound } from './shatter.js';
 
 export const MEND_MODES = Object.freeze(['weight', 'tile']);
 export const SIDE_NAMES = Object.freeze(['left', 'right', 'top', 'bottom']);
@@ -38,6 +38,16 @@ export const DEFAULT_RULES = Object.freeze({
   mend: 'weight',
 });
 
+// Every bound resolveRules checks, as data (system_3 §3.204 Decision 3): a
+// number's range in shatter.js's PARAM_BOUNDS shape, or the choices a named
+// value may take. startSide and goalSide must also differ.
+export const RULE_BOUNDS = Object.freeze({
+  supportArea: Object.freeze({ min: 0, minExclusive: true }),
+  startSide: Object.freeze({ oneOf: SIDE_NAMES }),
+  goalSide: Object.freeze({ oneOf: SIDE_NAMES }),
+  mend: Object.freeze({ oneOf: MEND_MODES }),
+});
+
 // Where the penguin is before its first move and after a sink.
 export const BANK = -1;
 
@@ -48,13 +58,12 @@ export function resolveRules(rules = {}) {
     if (!(key in DEFAULT_RULES)) throw new RangeError(`Unknown Ice Breaker rule: ${key}`);
   }
   const r = { ...DEFAULT_RULES, ...rules };
-  if (typeof r.supportArea !== 'number' || !Number.isFinite(r.supportArea) || r.supportArea <= 0) {
-    throw new RangeError('supportArea must be a positive number');
+  checkBound('supportArea', r.supportArea, RULE_BOUNDS.supportArea);
+  for (const name of ['startSide', 'goalSide']) {
+    if (!RULE_BOUNDS[name].oneOf.includes(r[name])) throw new RangeError(`${name} must be one of ${RULE_BOUNDS[name].oneOf.join(', ')}`);
   }
-  if (!SIDE_NAMES.includes(r.startSide)) throw new RangeError(`startSide must be one of ${SIDE_NAMES.join(', ')}`);
-  if (!SIDE_NAMES.includes(r.goalSide)) throw new RangeError(`goalSide must be one of ${SIDE_NAMES.join(', ')}`);
   if (r.startSide === r.goalSide) throw new RangeError('startSide and goalSide must differ');
-  if (!MEND_MODES.includes(r.mend)) throw new RangeError(`mend must be one of ${MEND_MODES.join(', ')}`);
+  if (!RULE_BOUNDS.mend.oneOf.includes(r.mend)) throw new RangeError(`mend must be one of ${RULE_BOUNDS.mend.oneOf.join(', ')}`);
   return r;
 }
 

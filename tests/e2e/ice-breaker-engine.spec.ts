@@ -5,7 +5,7 @@ import { readFileSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { createRng, hashSeed } from '../../src/lib/iceBreaker/rng.js';
-import { DEFAULT_PARAMS, resolveParams } from '../../src/lib/iceBreaker/shatter.js';
+import { DEFAULT_PARAMS, PARAM_BOUNDS, resolveParams } from '../../src/lib/iceBreaker/shatter.js';
 import { generateBoard, serializeBoard } from '../../src/lib/iceBreaker/board.js';
 
 // The Ice Breaker engine: seeded shatter generator and piece graph
@@ -286,5 +286,42 @@ test.describe('Ice Breaker engine', () => {
     const odd = execFileSync(process.execPath, ['scripts/ice-breaker-board-svg.mjs', 'a<b&"c'], { cwd: root, encoding: 'utf8' });
     expect(odd).toContain('a&lt;b&amp;&quot;c');
     expect(odd).not.toContain('a<b');
+  });
+  test('bounds: every bound resolveParams checks is exported as data, and refused at its edge (#15476)', () => {
+    // §3.204 Decision 3: a tool reads a parameter's range from the engine.
+    expect(PARAM_BOUNDS).toEqual({
+      width: { min: 0, minExclusive: true },
+      height: { min: 0, minExclusive: true },
+      cellCount: { min: 1, max: 400, whole: true },
+      falloff: { min: 0, max: 100 },
+      minEdgeLength: { min: 0 },
+    });
+    const refused = (params: Record<string, unknown>) => {
+      try {
+        resolveParams(params);
+        return 'accepted';
+      } catch (err) {
+        expect(err).toBeInstanceOf(RangeError);
+        return (err as Error).message;
+      }
+    };
+    const cells = 'cellCount must be a whole number from 1 to 400';
+    expect(refused({ cellCount: 0 })).toBe(cells);
+    expect(refused({ cellCount: 401 })).toBe(cells);
+    expect(refused({ cellCount: 2.5 })).toBe(cells);
+    expect(refused({ cellCount: 1 })).toBe('accepted');
+    expect(refused({ cellCount: 400 })).toBe('accepted');
+    const spread = 'falloff must be a number from 0 to 100';
+    expect(refused({ falloff: -0.0001 })).toBe(spread);
+    expect(refused({ falloff: 100.0001 })).toBe(spread);
+    expect(refused({ falloff: 0 })).toBe('accepted');
+    expect(refused({ falloff: 100 })).toBe('accepted');
+    expect(refused({ width: 0 })).toBe('width must be a positive number');
+    expect(refused({ height: -1 })).toBe('height must be a positive number');
+    expect(refused({ width: 0.001 })).toBe('accepted');
+    expect(refused({ minEdgeLength: -0.5 })).toBe('minEdgeLength must be a number of at least 0');
+    expect(refused({ minEdgeLength: 0 })).toBe('accepted');
+    expect(refused({ cellCount: '40' })).toBe(cells);
+    expect(refused({ width: Number.NaN })).toBe('width must be a positive number');
   });
 });
