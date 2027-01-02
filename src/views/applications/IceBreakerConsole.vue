@@ -19,11 +19,13 @@
       {{ text }}
     </p>
 
+    <!-- No pin-primary yet: at 390 the DS's pinned pane drew the panel's
+         fields over the board and sat under the phone top bar (#15669).
+         §3.204 Decision 2's fallback is an unpinned pane (design ack c102619). -->
     <AspSplitPane
       v-if="round.seed"
       :open="panelsOpen"
       ratio="2:1"
-      pin-primary
       close-label="Hide panels"
       secondary-label="Round"
       @close="panelsOpen = false"

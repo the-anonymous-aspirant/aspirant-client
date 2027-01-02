@@ -80,7 +80,10 @@
         @update:model-value="(v) => commitChoice(s.name, v)"
       />
       <div class="round-panel__mend">
-        <span class="round-panel__mend-label" id="round-mend-label">Mend <span class="round-panel__engine-name">mend</span></span>
+        <div class="round-panel__mend-label-row">
+          <span id="round-mend-label" class="round-panel__mend-label">Mend</span>
+          <AspLabelHint content="mend" label="Mend" />
+        </div>
         <AspSegmented
           :model-value="drafts.mend"
           :options="mendOptions"
@@ -133,7 +136,7 @@
 
 <script setup>
   import { computed, reactive, watch } from 'vue';
-  import { AspButton, AspInput, AspSegmented, AspSelect } from '@aspirant/design-system';
+  import { AspButton, AspInput, AspLabelHint, AspSegmented, AspSelect } from '@aspirant/design-system';
   import { DEFAULT_PARAMS, resolveParams } from '../../lib/iceBreaker/shatter.js';
   import { DEFAULT_RULES, RULE_BOUNDS, resolveRules } from '../../lib/iceBreaker/rules.js';
   import { SEED_HINT, SEED_PATTERN } from '../../lib/iceBreaker/modes.js';
@@ -322,9 +325,18 @@
     gap: var(--space-xs);
   }
 
-  .round-panel__engine-name {
-    color: var(--text-muted);
-    font-weight: var(--font-weight-regular);
+  /* Set as AspInput's label row, so Mend reads as the fields beside it. */
+  .round-panel__mend-label-row {
+    position: relative;
+    display: flex;
+    align-items: center;
+    gap: var(--space-xs);
+  }
+
+  .round-panel__mend-label {
+    font-size: var(--text-sm);
+    font-weight: var(--font-weight-medium);
+    line-height: 1.3;
   }
 
   .round-panel__error {
