@@ -57,6 +57,8 @@ import { lazyView, trackNavigation } from './lazyView.js';
 // visitor, signed in or not. lazyView reloads the page once when a file fails
 // to load after a release (system_3 #13575).
 const GameSql = lazyView(() => import('../views/applications/GameSql.vue'));
+// Ice Breaker (system_3 #15474): its canvas renderer and rules load with it.
+const IceBreakerView = lazyView(() => import('../views/applications/IceBreakerView.vue'));
 const GoalTreeCanvas = lazyView(() => import('../views/member/shared/GoalTreeCanvas.vue'));
 const PappasPushups = lazyView(() => import('../views/member/personal/PappasPushups.vue'));
 const PappasSitups = lazyView(() => import('../views/member/personal/PappasSitups.vue'));
@@ -156,6 +158,8 @@ const routes = [
   { path: '/games/wordweaver', component: GameWordWeaverView, meta: { ...VIEWER, title: 'WordWeaver' } },
   { path: '/games/flappyduo', component: GameFlappyDuoView, meta: { ...VIEWER, title: 'Flappy Duo' } },
   { path: '/games/easter-hunt', component: EasterHuntView, meta: { ...MEMBER_ROLES, title: 'Easter Egg Hunt' } },
+  // Everyone signed in plays (c101149 on #14753); not yet listed in the Game Center (#15475).
+  { path: '/games/ice-breaker', component: IceBreakerView, meta: { ...VIEWER, title: 'Ice Breaker' } },
 
   // Member area (#4184): the former /trusted area, renamed and split into a
   // Shared sub-area (logged-in, multi-person / general utilities) and a
