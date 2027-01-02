@@ -147,6 +147,9 @@
   // The keyboard: a cursor piece, and in mend mode the crack it points at.
   let cursor = -1;
   let focused = false;
+  // The cursor is for the keyboard: a tap also focuses the canvas, and must
+  // not leave a dashed cursor behind it.
+  let keyboardFocus = false;
   let mendMode = null; // { edges: [edge ids], index }
 
   function movesText(n) {
@@ -250,7 +253,7 @@
       holdEdge: holding ? press.edge : keyEdge,
       holdProgress: holding ? Math.min(1, (now - press.t0) / HOLD_MS) : 0,
       holdPoint: holding ? { x: press.x, y: press.y } : null,
-      cursor: focused && phase.value === 'play' ? cursor : -1,
+      cursor: focused && keyboardFocus && phase.value === 'play' ? cursor : -1,
       penguinAlpha,
       penguinScale,
     });
@@ -395,6 +398,7 @@
       // A synthetic pointer may not be capturable; the press still works.
     }
     mendMode = null;
+    keyboardFocus = false;
     press = {
       id: ev.pointerId,
       x,
@@ -484,7 +488,8 @@
 
   function onFocus() {
     focused = true;
-    if (phase.value === 'play' && layout.value) {
+    keyboardFocus = !!canvas.value?.matches?.(':focus-visible');
+    if (keyboardFocus && phase.value === 'play' && layout.value) {
       if (cursor < 0) cursor = initialCursor();
       describeCursor();
     }
@@ -506,6 +511,7 @@
 
   function onKeyDown(ev) {
     if (phase.value !== 'play' || !layout.value) return;
+    keyboardFocus = true;
     if (cursor < 0) cursor = initialCursor();
     const key = ev.key;
     if (mendMode) {
