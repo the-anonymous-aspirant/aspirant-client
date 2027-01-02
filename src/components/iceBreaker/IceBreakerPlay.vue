@@ -7,7 +7,12 @@
   <section ref="root" class="ice-breaker-play" :data-phase="phase" data-test="ice-breaker-play">
     <div class="ice-breaker-play__status">
       <p class="ice-breaker-play__moves" data-test="ice-breaker-moves">{{ movesLine }}</p>
-      <AspButton variant="secondary" size="sm" data-test="ice-breaker-restart" @click="restartRound">
+      <AspButton
+        variant="secondary"
+        size="sm"
+        data-test="ice-breaker-restart"
+        @click="restartRound"
+      >
         Restart
       </AspButton>
     </div>
@@ -31,7 +36,9 @@
         @contextmenu.prevent
       />
     </div>
-    <p class="ice-breaker-play__message" aria-live="polite" data-test="ice-breaker-status">{{ message }}</p>
+    <p class="ice-breaker-play__message" aria-live="polite" data-test="ice-breaker-status">
+      {{ message }}
+    </p>
     <div v-if="phase === 'won'" class="ice-breaker-play__win" data-test="ice-breaker-win">
       <p class="ice-breaker-play__win-text">
         You reached the far bank in {{ movesText(game.moves) }}.<template v-if="fewestMoves">
@@ -39,7 +46,12 @@
         >
       </p>
       <div class="ice-breaker-play__win-actions">
-        <AspButton v-if="hasNext" variant="primary" data-test="ice-breaker-next" @click="emit('next')">
+        <AspButton
+          v-if="hasNext"
+          variant="primary"
+          data-test="ice-breaker-next"
+          @click="emit('next')"
+        >
           Next level
         </AspButton>
         <AspButton
@@ -57,7 +69,15 @@
 <script setup>
   import { computed, onBeforeUnmount, onMounted, ref, shallowRef, watch } from 'vue';
   import { AspButton } from '@aspirant/design-system';
-  import { BANK, canStep, createGame, mend, move, serializeMoves, stability } from '../../lib/iceBreaker/rules.js';
+  import {
+    BANK,
+    canStep,
+    createGame,
+    mend,
+    move,
+    serializeMoves,
+    stability,
+  } from '../../lib/iceBreaker/rules.js';
   import {
     ARROWS,
     DEFAULT_MARK_TONES,
@@ -104,7 +124,10 @@
   const version = ref(0);
 
   function prefersReducedMotion() {
-    return typeof window !== 'undefined' && !!window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+    return (
+      typeof window !== 'undefined' &&
+      !!window.matchMedia?.('(prefers-reduced-motion: reduce)').matches
+    );
   }
 
   // Under reduced motion there is no opening, so the first render is in play.
@@ -243,12 +266,9 @@
         done();
       }
     }
-    if (press && press.edge >= 0 && !press.moved && !press.done && now - press.t0 >= HOLD_MS) {
-      press.done = true;
-      mendEdge(press.edge);
-    }
     draw(now);
-    if (anim || (press && press.edge >= 0 && !press.moved && !press.done)) raf = requestAnimationFrame(loop);
+    if (anim || (press && press.edge >= 0 && !press.moved && !press.done))
+      raf = requestAnimationFrame(loop);
   }
 
   function kick() {
@@ -268,6 +288,7 @@
     cancelAnimationFrame(raf);
     raf = 0;
     anim = null;
+    if (press) clearTimeout(press.timer);
     press = null;
     sinking = null;
     mendMode = null;
@@ -354,6 +375,16 @@
     return { x: ev.clientX - rect.left, y: ev.clientY - rect.top };
   }
 
+  // A hold mends when its timer fires, not from the animation frame: a frame
+  // can come late on a loaded or backgrounded page, and the release must not
+  // then read a long hold as a tap. The frame loop only draws the ring.
+  function holdFires() {
+    if (!press || press.edge < 0 || press.moved || press.done) return;
+    press.done = true;
+    clearTimeout(press.timer);
+    mendEdge(press.edge);
+  }
+
   function onPointerDown(ev) {
     if (phase.value !== 'play' || !layout.value) return;
     if (ev.button !== undefined && ev.button > 0) return;
@@ -374,7 +405,10 @@
       done: false,
     };
     // The crack a hold would mend is drawn thick from the first frame.
-    if (press.edge >= 0) kick();
+    if (press.edge >= 0) {
+      press.timer = setTimeout(holdFires, HOLD_MS);
+      kick();
+    }
   }
 
   function onPointerMove(ev) {
@@ -382,24 +416,29 @@
     const { x, y } = localPoint(ev);
     if (Math.hypot(x - press.x, y - press.y) > SLOP_PX) {
       press.moved = true;
+      clearTimeout(press.timer);
       draw();
     }
   }
 
   function onPointerUp(ev) {
     if (!press || ev.pointerId !== press.id) return;
+    if (performance.now() - press.t0 >= HOLD_MS) holdFires();
     const p = press;
     press = null;
+    clearTimeout(p.timer);
     if (!p.done && !p.moved) tapAt(p.x, p.y);
     else draw();
   }
 
   function onPointerLeave(ev) {
     // With pointer capture a leave does not end the press; without it, it does.
-    if (press && ev.pointerId === press.id && !canvas.value.hasPointerCapture?.(ev.pointerId)) cancelPress();
+    if (press && ev.pointerId === press.id && !canvas.value.hasPointerCapture?.(ev.pointerId))
+      cancelPress();
   }
 
   function cancelPress() {
+    if (press) clearTimeout(press.timer);
     press = null;
     draw();
   }
@@ -514,7 +553,7 @@
     () => {
       startRound({ opening: true });
       measure();
-    },
+    }
   );
 
   function onMotionChange(e) {
@@ -537,6 +576,7 @@
 
   onBeforeUnmount(() => {
     cancelAnimationFrame(raf);
+    if (press) clearTimeout(press.timer);
     resizeObserver?.disconnect();
     motionQuery?.removeEventListener?.('change', onMotionChange);
   });

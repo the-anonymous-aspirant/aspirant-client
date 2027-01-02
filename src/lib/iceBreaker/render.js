@@ -92,11 +92,11 @@ export function bankRect(layout, side) {
     case 'left':
       return { x: 0, y: top * s, w: left * s, h: bh };
     case 'right':
-      return { x: (left * s) + bw, y: top * s, w: right * s, h: bh };
+      return { x: left * s + bw, y: top * s, w: right * s, h: bh };
     case 'top':
       return { x: left * s, y: 0, w: bw, h: top * s };
     default:
-      return { x: left * s, y: (top * s) + bh, w: bw, h: bottom * s };
+      return { x: left * s, y: top * s + bh, w: bw, h: bottom * s };
   }
 }
 
@@ -116,7 +116,7 @@ export function pointInPolygon(poly, x, y) {
   for (let i = 0, j = poly.length - 1; i < poly.length; j = i++) {
     const a = poly[i];
     const b = poly[j];
-    if ((a.y > y) !== (b.y > y) && x < ((b.x - a.x) * (y - a.y)) / (b.y - a.y) + a.x) inside = !inside;
+    if (a.y > y !== b.y > y && x < ((b.x - a.x) * (y - a.y)) / (b.y - a.y) + a.x) inside = !inside;
   }
   return inside;
 }
@@ -144,7 +144,12 @@ export function edgeAt(layout, board, label, px, py, radius = EDGE_HIT_PX) {
   let bestD = radius;
   for (const e of board.edges) {
     if (label[e.a] === label[e.b]) continue;
-    const d = segmentDistance(px, py, toPx(layout, e.from.x, e.from.y), toPx(layout, e.to.x, e.to.y));
+    const d = segmentDistance(
+      px,
+      py,
+      toPx(layout, e.from.x, e.from.y),
+      toPx(layout, e.to.x, e.to.y)
+    );
     if (d <= bestD) {
       best = e.id;
       bestD = d;
@@ -289,7 +294,10 @@ function tracePx(ctx, poly) {
 }
 
 function tracePolygon(ctx, layout, poly) {
-  tracePx(ctx, poly.map((v) => toPx(layout, v.x, v.y)));
+  tracePx(
+    ctx,
+    poly.map((v) => toPx(layout, v.x, v.y))
+  );
 }
 
 function strokeEdge(ctx, layout, edge, colour, width) {
@@ -414,7 +422,8 @@ export function drawFrame(ctx, view) {
     }
   }
 
-  if (view.reveal >= 1 && view.cursor >= 0) insetMark(ctx, layout, board.pieces[view.cursor], tones, 9, true);
+  if (view.reveal >= 1 && view.cursor >= 0)
+    insetMark(ctx, layout, board.pieces[view.cursor], tones, 9, true);
 
   if (view.holdEdge >= 0) {
     const e = board.edges[view.holdEdge];

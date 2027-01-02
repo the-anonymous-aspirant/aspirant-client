@@ -7,7 +7,9 @@
     <ApplicationHeader title="Ice Breaker" back-to="/applications/games" back-label="Game Center">
       <h2 class="page-subtitle" data-test="application-subtitle">Get the penguin across the ice</h2>
     </ApplicationHeader>
-    <p v-if="notice" class="ice-breaker__notice" role="status" data-test="ice-breaker-notice">{{ notice }}</p>
+    <p v-if="notice" class="ice-breaker__notice" role="status" data-test="ice-breaker-notice">
+      {{ notice }}
+    </p>
     <IceBreakerPlay
       :board="board"
       :rules="level.rules"
@@ -17,8 +19,8 @@
       @next="goToLevel(level.level + 1)"
     />
     <p class="ice-breaker__how" data-test="ice-breaker-how">
-      Tap a piece next to the penguin to step onto it, or hold a crack to mend it. Each counts as a move.
-      Only white ice holds the penguin. Mending joins two pieces so they hold together.
+      Tap a piece next to the penguin to step onto it, or hold a crack to mend it. Each counts as a
+      move. Only white ice holds the penguin. Mending joins two pieces so they hold together.
     </p>
   </div>
 </template>
@@ -65,7 +67,7 @@
       }
       notice.value = '';
     },
-    { immediate: true },
+    { immediate: true }
   );
 
   const level = computed(() => getLevel(parseLevel(route.query.level) ?? 1));

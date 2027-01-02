@@ -1,9 +1,20 @@
 import { test, expect, type Page } from '@playwright/test';
 import { generateBoard } from '../../src/lib/iceBreaker/board.js';
-import { createGame, prepareRound, resolveRules, stability } from '../../src/lib/iceBreaker/rules.js';
+import {
+  createGame,
+  prepareRound,
+  resolveRules,
+  stability,
+} from '../../src/lib/iceBreaker/rules.js';
 import { solve } from '../../src/lib/iceBreaker/solver.js';
 import { getLevel } from '../../src/lib/iceBreaker/levels.js';
-import { ARROWS, edgeMidpoint, layoutBoard, pieceInDirection, toPx } from '../../src/lib/iceBreaker/render.js';
+import {
+  ARROWS,
+  edgeMidpoint,
+  layoutBoard,
+  pieceInDirection,
+  toPx,
+} from '../../src/lib/iceBreaker/render.js';
 import { dismissMobileSidebarIfPresent, seedViewerSession } from './helpers/mockBackend';
 
 // The Ice Breaker play view (system_3 #15474; plan c102066, revised c102092
@@ -44,7 +55,10 @@ async function openLevel(page: Page, n: number | string): Promise<void> {
   await dismissMobileSidebarIfPresent(page);
   await expect(page.getByRole('heading', { name: 'Ice Breaker', level: 1 })).toBeVisible();
   // The opening animation ends before the board takes input.
-  await expect(page.locator('[data-test="ice-breaker-play"]')).toHaveAttribute('data-phase', 'play');
+  await expect(page.locator('[data-test="ice-breaker-play"]')).toHaveAttribute(
+    'data-phase',
+    'play'
+  );
 }
 
 function levelBoard(n: number): { board: any; rules: any } {
@@ -58,7 +72,9 @@ async function geometry(page: Page, n: number) {
   const box = await canvas.boundingBox();
   if (!box) throw new Error('the canvas has no box');
   const layout = layoutBoard(board, resolveRules(rules), box.width);
-  const dpr = await canvas.evaluate((c: HTMLCanvasElement) => c.width / c.getBoundingClientRect().width);
+  const dpr = await canvas.evaluate(
+    (c: HTMLCanvasElement) => c.width / c.getBoundingClientRect().width
+  );
   const piece = (id: number) => {
     const c = board.pieces[id].centroid;
     const p = toPx(layout, c.x, c.y);
@@ -71,12 +87,18 @@ async function geometry(page: Page, n: number) {
   return { board, rules, layout, dpr, piece, crack };
 }
 
-async function pixel(page: Page, at: { local: { x: number; y: number } }, dpr: number): Promise<number[]> {
-  return page.locator('[data-test="ice-breaker-canvas"]').evaluate(
-    (c: HTMLCanvasElement, p: { x: number; y: number }) =>
-      Array.from(c.getContext('2d')!.getImageData(p.x, p.y, 1, 1).data.slice(0, 3)),
-    { x: Math.round(at.local.x * dpr), y: Math.round(at.local.y * dpr) },
-  );
+async function pixel(
+  page: Page,
+  at: { local: { x: number; y: number } },
+  dpr: number
+): Promise<number[]> {
+  return page
+    .locator('[data-test="ice-breaker-canvas"]')
+    .evaluate(
+      (c: HTMLCanvasElement, p: { x: number; y: number }) =>
+        Array.from(c.getContext('2d')!.getImageData(p.x, p.y, 1, 1).data.slice(0, 3)),
+      { x: Math.round(at.local.x * dpr), y: Math.round(at.local.y * dpr) }
+    );
 }
 
 async function tap(page: Page, p: { x: number; y: number }): Promise<void> {
@@ -96,7 +118,10 @@ const canvasOf = (page: Page) => page.locator('[data-test="ice-breaker-canvas"]'
 
 test('a seeded level draws each of its pieces in its own fill', async ({ page }) => {
   await openLevel(page, 2);
-  await expect(canvasOf(page)).toHaveAttribute('aria-label', /^Ice floe of 18 pieces\. The penguin is on the start bank\./);
+  await expect(canvasOf(page)).toHaveAttribute(
+    'aria-label',
+    /^Ice floe of 18 pieces\. The penguin is on the start bank\./
+  );
   await expect(moves(page)).toHaveText('Level 2 · 0 moves');
   // A second construction: every centroid is drawn ice, in its piece's fill.
   const g = await geometry(page, 2);
@@ -110,7 +135,9 @@ test('a seeded level draws each of its pieces in its own fill', async ({ page })
   }
 });
 
-test('holding ice is white; ice that sinks ramps blue, up to its top just under support', async ({ page }) => {
+test('holding ice is white; ice that sinks ramps blue, up to its top just under support', async ({
+  page,
+}) => {
   await openLevel(page, 3);
   const g = await geometry(page, 3);
   const game = createGame(g.board, g.rules);
@@ -148,7 +175,9 @@ test('a tap far from any piece a step away changes nothing', async ({ page }) =>
   await expect(moves(page)).toHaveText('Level 3 · 0 moves');
 });
 
-test('a sink after moves restarts the level: no moves, the penguin on the bank, the crack back', async ({ page }) => {
+test('a sink after moves restarts the level: no moves, the penguin on the bank, the crack back', async ({
+  page,
+}) => {
   await openLevel(page, 3);
   const g = await geometry(page, 3);
   const crackBefore = await pixel(page, g.crack(31), g.dpr);
@@ -178,7 +207,10 @@ test('holding a crack mends it as a move; a short press does not', async ({ page
     (e: any) =>
       !round.isStart[e.a] &&
       !round.isStart[e.b] &&
-      !round.start.some((s: number) => g.board.pieces[s].neighbours.includes(e.a) || g.board.pieces[s].neighbours.includes(e.b)),
+      !round.start.some(
+        (s: number) =>
+          g.board.pieces[s].neighbours.includes(e.a) || g.board.pieces[s].neighbours.includes(e.b)
+      )
   );
   await hold(page, g.crack(inner.id), 100);
   await expect(status(page)).toHaveText('That piece is not next to the penguin.');
@@ -189,7 +221,9 @@ test('holding a crack mends it as a move; a short press does not', async ({ page
   await expect(status(page)).toHaveText(/^Mended a crack\./);
 });
 
-test("the solver's path wins; the win states the count and the fewest, and offers the next level", async ({ page }) => {
+test("the solver's path wins; the win states the count and the fewest, and offers the next level", async ({
+  page,
+}) => {
   await openLevel(page, 2);
   const g = await geometry(page, 2);
   const solved = solve(g.board, g.rules);
@@ -201,10 +235,13 @@ test("the solver's path wins; the win states the count and the fewest, and offer
     if (step[0] === 'm') await tap(page, g.piece(id));
     else await hold(page, g.crack(id));
     const n = i + 1;
-    if (n < steps.length) await expect(moves(page)).toHaveText(`Level 2 · ${n} move${n === 1 ? '' : 's'}`);
+    if (n < steps.length)
+      await expect(moves(page)).toHaveText(`Level 2 · ${n} move${n === 1 ? '' : 's'}`);
   }
   const win = page.locator('[data-test="ice-breaker-win"]');
-  await expect(win).toContainText(`You reached the far bank in ${steps.length} moves. The fewest possible is 5.`);
+  await expect(win).toContainText(
+    `You reached the far bank in ${steps.length} moves. The fewest possible is 5.`
+  );
   await expect(page.locator('[data-test="ice-breaker-play"]')).toHaveAttribute('data-phase', 'won');
   await page.locator('[data-test="ice-breaker-next"]').click();
   await expect(page).toHaveURL(/level=3/);
@@ -266,7 +303,9 @@ test('the keyboard plays level 1 to a win', async ({ page }) => {
     if (keys.length) await expect(status(page)).toHaveText('Next to the penguin, holds.');
     await page.keyboard.press('Enter');
   }
-  await expect(page.locator('[data-test="ice-breaker-win"]')).toContainText('You reached the far bank in 3 moves.');
+  await expect(page.locator('[data-test="ice-breaker-win"]')).toContainText(
+    'You reached the far bank in 3 moves.'
+  );
 });
 
 test('the keyboard mends a crack in mend mode', async ({ page }) => {
@@ -276,7 +315,9 @@ test('the keyboard mends a crack in mend mode', async ({ page }) => {
   await canvasOf(page).focus();
   const edge = g.board.edges[15];
   for (const key of keysTo(g, Math.min(...round.start), edge.a)) await page.keyboard.press(key);
-  const cracks = g.board.edges.filter((e: any) => e.a === edge.a || e.b === edge.a).map((e: any) => e.id);
+  const cracks = g.board.edges
+    .filter((e: any) => e.a === edge.a || e.b === edge.a)
+    .map((e: any) => e.id);
   await page.keyboard.press('m');
   await expect(status(page)).toHaveText(new RegExp(`^Mend: crack 1 of ${cracks.length}\\.`));
   for (let i = 0; i < cracks.indexOf(15); i++) await page.keyboard.press('ArrowRight');
@@ -285,10 +326,14 @@ test('the keyboard mends a crack in mend mode', async ({ page }) => {
   await expect(status(page)).toHaveText(/^Mended a crack\./);
 });
 
-test('a level that does not exist is replaced with level 1, and the page says so', async ({ page }) => {
+test('a level that does not exist is replaced with level 1, and the page says so', async ({
+  page,
+}) => {
   await openLevel(page, 99);
   await expect(page).toHaveURL(/level=1(&|$)/);
-  await expect(page.locator('[data-test="ice-breaker-notice"]')).toHaveText('There is no level 99. Showing level 1.');
+  await expect(page.locator('[data-test="ice-breaker-notice"]')).toHaveText(
+    'There is no level 99. Showing level 1.'
+  );
   await expect(moves(page)).toHaveText('Level 1 · 0 moves');
   await expect(canvasOf(page)).toHaveAttribute('data-pieces', '12');
 });
@@ -299,9 +344,16 @@ test.describe('motion', () => {
       const seen: string[] = [];
       (window as any).__iceBreakerPhases = seen;
       new MutationObserver(() => {
-        const p = document.querySelector('[data-test="ice-breaker-play"]')?.getAttribute('data-phase');
+        const p = document
+          .querySelector('[data-test="ice-breaker-play"]')
+          ?.getAttribute('data-phase');
         if (p && seen[seen.length - 1] !== p) seen.push(p);
-      }).observe(document, { subtree: true, childList: true, attributes: true, attributeFilter: ['data-phase'] });
+      }).observe(document, {
+        subtree: true,
+        childList: true,
+        attributes: true,
+        attributeFilter: ['data-phase'],
+      });
     });
   }
 

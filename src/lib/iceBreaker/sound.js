@@ -29,7 +29,8 @@ let context = null;
 
 function audio() {
   if (context) return context;
-  const Ctor = typeof window !== 'undefined' ? window.AudioContext || window.webkitAudioContext : null;
+  const Ctor =
+    typeof window !== 'undefined' ? window.AudioContext || window.webkitAudioContext : null;
   if (!Ctor) return null;
   try {
     context = new Ctor();
