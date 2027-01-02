@@ -40,6 +40,23 @@ const commandItems = (page: Page) => page.locator('[data-test="round-commands"] 
 // take that long to settle the page, so a test may never see the bare word).
 const SOLVING = /^Solving…( \d+s)?$/;
 
+// Stands in for the solver's Worker: it never replies, and `__workers` counts the live ones.
+async function stubSilentWorker(page: Page) {
+  await page.addInitScript(() => {
+    (window as any).__workers = 0;
+    (window as any).Worker = class {
+      onmessage: unknown = null;
+      constructor() {
+        (window as any).__workers += 1;
+      }
+      postMessage() {}
+      terminate() {
+        (window as any).__workers -= 1;
+      }
+    };
+  });
+}
+
 // Every score request is recorded and refused: the console must never post.
 async function forbidScores(page: Page): Promise<Request[]> {
   const seen: Request[] = [];
@@ -372,15 +389,20 @@ test.describe('the console', () => {
     await commit(page, 'minEdgeLength', '1000');
     await expect(solverLine(page)).toHaveText('Not solvable');
 
+    // The work bound ends this solve in a few seconds on a loaded host and in
+    // well under a second on a fast one, so no step may wait to see it running:
+    // the worker is counted as it starts instead.
+    let started = 0;
+    page.on('worker', () => {
+      started += 1;
+    });
     await openConsole(page, `?seed=zz9&cellCount=400`);
-    await expect(solverLine(page)).toHaveText(SOLVING);
-    expect(page.workers().length).toBe(1);
-    // The page answers while the worker runs: the panels hide and come back.
+    // The page answers whether or not the worker is still running: the panels hide and come back.
     await page.getByRole('button', { name: 'Hide panels' }).click();
     await expect(page.locator('[data-test="console-show-panels"]')).toBeVisible();
     await page.locator('[data-test="console-show-panels"]').click();
-    await expect(solverLine(page)).toHaveText(/Solving…|Solver gave up/);
     await expect(solverLine(page)).toHaveText('Solver gave up', { timeout: 30000 });
+    expect(started).toBe(1);
     await expect.poll(() => page.workers().length).toBe(0);
   });
 
@@ -390,19 +412,7 @@ test.describe('the console', () => {
     expect(solverWords(null, SOLVER_COUNT_FROM_S)).toBe(`Solving… ${SOLVER_COUNT_FROM_S}s`);
     expect(solverWords(null, 7.9)).toBe('Solving… 7s');
     // A worker that never replies: only the budget can end the wait.
-    await page.addInitScript(() => {
-      (window as any).__workers = 0;
-      (window as any).Worker = class {
-        onmessage: unknown = null;
-        constructor() {
-          (window as any).__workers += 1;
-        }
-        postMessage() {}
-        terminate() {
-          (window as any).__workers -= 1;
-        }
-      };
-    });
+    await stubSilentWorker(page);
     const started = Date.now();
     await openConsole(page);
     await expect(solverLine(page)).toHaveText(SOLVING);
@@ -426,12 +436,14 @@ test.describe('the console', () => {
     await page.route(/\/api\/games\/scores(\?|$)/, (route) =>
       route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ items: [], total: 0, page: 1, page_size: 10 }) })
     );
-    await openConsole(page, `?seed=zz9&cellCount=400`);
+    // A worker that never replies, so the solve is still running when the page is left.
+    await stubSilentWorker(page);
+    await openConsole(page);
     await expect(solverLine(page)).toHaveText(SOLVING);
-    expect(page.workers().length).toBe(1);
+    expect(await page.evaluate(() => (window as any).__workers)).toBe(1);
     await page.locator('[data-test="application-back"]').click();
     await expect(page).toHaveURL(/\/games\/ice-breaker$/);
-    await expect.poll(() => page.workers().length).toBe(0);
+    expect(await page.evaluate(() => (window as any).__workers)).toBe(0);
   });
 
   test('a round won in the console is never scored, and "Play this seed" is offered only for a seed-only round', async ({ page }) => {
