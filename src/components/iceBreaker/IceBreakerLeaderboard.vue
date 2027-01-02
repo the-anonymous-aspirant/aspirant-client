@@ -39,7 +39,6 @@
         :columns="COLUMNS"
         :rows="rows"
         :row-attrs="rowAttrs"
-        caption="Fewest moves first"
       >
         <template #cell-rank="{ index }">{{ index + 1 }}</template>
         <template #cell-username="{ row }">
@@ -125,7 +124,7 @@
   .ice-breaker-board__title {
     margin: 0;
     font-size: var(--text-lg);
-    color: var(--text-heading-card);
+    color: var(--text-on-light);
   }
 
   .ice-breaker-board__note {

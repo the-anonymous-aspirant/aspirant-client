@@ -137,6 +137,8 @@ test('the Game Center offers Ice Breaker to a Viewer, drawn from level 1, and op
   const img = card.locator('img.app-image');
   await expect(img).toHaveAttribute('src', /^data:image\/png;base64,/);
   expect(await img.evaluate((el: HTMLImageElement) => el.naturalWidth > 0)).toBe(true);
+  // A picture in its own colours: the card's icon inversion is off for it.
+  expect(await img.evaluate((el) => getComputedStyle(el).filter)).toBe('none');
   await card.click();
   await expect(page).toHaveURL(/\/games\/ice-breaker$/);
   await expect(page.locator('[data-test="ice-breaker-chooser"]')).toBeVisible();
@@ -181,6 +183,51 @@ test("the chooser lists the ten levels with this device's progress, and a level 
   const back = page.locator('[data-test="application-back"]');
   await expect(back).toHaveAttribute('href', '/games/ice-breaker');
 });
+
+// WCAG relative luminance and contrast of two CSS rgb() colours.
+function contrast(a: string, b: string): number {
+  const lum = (c: string) => {
+    const [r, g, bl] = (c.match(/[\d.]+/g) ?? [])
+      .slice(0, 3)
+      .map(Number)
+      .map((v) => {
+        const x = v / 255;
+        return x <= 0.03928 ? x / 12.92 : ((x + 0.055) / 1.055) ** 2.4;
+      });
+    return 0.2126 * r + 0.7152 * g + 0.0722 * bl;
+  };
+  const [hi, lo] = [lum(a), lum(b)].sort((x, y) => y - x);
+  return (hi + 0.05) / (lo + 0.05);
+}
+
+for (const theme of ['light', 'dark'] as const) {
+  test(`a level tile's lines read on its card in ${theme}`, async ({ page }) => {
+    await page.emulateMedia({ colorScheme: theme });
+    await page.addInitScript(() =>
+      localStorage.setItem('ice_breaker_progress', JSON.stringify({ 2: 6 }))
+    );
+    await stubScores(page);
+    await open(page);
+    const tile = page.locator('[data-test="ice-breaker-level-2"]');
+    const bg = await tile.evaluate((el) => getComputedStyle(el).backgroundColor);
+    for (const part of [
+      '[data-test="ice-breaker-level-best"]',
+      '[data-test="ice-breaker-level-fewest"]',
+    ]) {
+      // The muted line's opacity is folded into its ink before measuring.
+      const ink = await tile.locator(part).evaluate((el) => {
+        const cs = getComputedStyle(el);
+        const bgc = getComputedStyle(el.parentElement!)
+          .backgroundColor.match(/[\d.]+/g)!
+          .map(Number);
+        const fg = cs.color.match(/[\d.]+/g)!.map(Number);
+        const a = Number(cs.opacity);
+        return `rgb(${[0, 1, 2].map((k) => Math.round(fg[k] * a + bgc[k] * (1 - a))).join(',')})`;
+      });
+      expect(contrast(ink, bg), `${part} on ${bg}`).toBeGreaterThanOrEqual(4.5);
+    }
+  });
+}
 
 test('a level tile keeps each of its three lines on one line at 360px', async ({ page }) => {
   await page.setViewportSize({ width: 360, height: 780 });

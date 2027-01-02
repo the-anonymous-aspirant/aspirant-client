@@ -133,10 +133,11 @@
     gap: var(--space-sm);
   }
 
+  /* Section headings sit on the page, in the page's ink. */
   .ice-breaker-chooser__title {
     margin: 0;
     font-size: var(--text-lg);
-    color: var(--text-heading-card);
+    color: var(--text-on-light);
   }
 
   .ice-breaker-chooser__note {
@@ -164,7 +165,9 @@
     border: 1px solid var(--border-card);
     border-radius: var(--radius-md);
     background: var(--surface-card);
-    color: var(--text-body);
+    /* The card is dark in both themes, so its text is the on-dark ink, as
+       ApplicationCard's is. */
+    color: var(--text-on-dark);
     text-decoration: none;
     transition: border-color var(--transition-moderate);
   }
@@ -193,7 +196,7 @@
 
   .ice-breaker-chooser__level-fewest {
     font-size: var(--text-sm);
-    color: var(--text-muted);
+    opacity: 0.8;
   }
 
   .ice-breaker-chooser__hidden {

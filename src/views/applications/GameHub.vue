@@ -10,6 +10,7 @@
         :title="game.title"
         :description="game.description"
         :route="game.route"
+        :picture="Boolean(game.drawn)"
         @card-click="goToGame"
       />
     </div>
