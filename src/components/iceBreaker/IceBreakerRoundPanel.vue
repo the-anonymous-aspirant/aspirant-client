@@ -145,6 +145,7 @@
     boundFor,
     boundHint,
     commandWords,
+    engineRefusal,
     parseNumberText,
     solverWords,
   } from '../../lib/iceBreaker/console.js';
@@ -229,10 +230,9 @@
   // Build the next parameters and let the engine judge them. A value equal
   // to the game's default is left out, so the link stays short.
   function tryParams(next, field) {
-    try {
-      resolveParams(next);
-    } catch (err) {
-      errors[field] = err.message;
+    const refusal = engineRefusal(() => resolveParams(next));
+    if (refusal !== null) {
+      errors[field] = refusal;
       return;
     }
     delete errors[field];
@@ -257,10 +257,9 @@
   }
 
   function tryRules(next, field) {
-    try {
-      resolveRules(next);
-    } catch (err) {
-      errors[field] = err.message;
+    const refusal = engineRefusal(() => resolveRules(next));
+    if (refusal !== null) {
+      errors[field] = refusal;
       return;
     }
     delete errors[field];

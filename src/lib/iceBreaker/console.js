@@ -74,6 +74,21 @@ export function parseNumberText(text) {
   return NUMBER_TEXT.test(t) ? Number(t) : NaN;
 }
 
+// The words of an engine refusal, or null when the engine accepts. The engine
+// refuses a value by throwing a RangeError whose text it wrote itself
+// (boundMessage, RULE_BOUNDS and the fixed sentences in shatter.js and
+// rules.js), so that text is what a notice or a field shows. Any other error
+// is a fault, not a refusal: it goes up, never onto the page.
+export function engineRefusal(judge) {
+  try {
+    judge();
+    return null;
+  } catch (err) {
+    if (!(err instanceof RangeError)) throw err;
+    return err.message;
+  }
+}
+
 // Read a console URL's query. Returns the round it names and the notices to
 // show above the board. `seed` is null when the link names none; the page
 // then picks one and replaces the URL.
@@ -93,24 +108,18 @@ export function readConsoleQuery(query) {
   for (const name of NUMBER_PARAMS) {
     const text = firstText(query[name]);
     if (text === null) continue;
-    try {
-      resolveParams({ [name]: parseNumberText(text) });
-      params[name] = parseNumberText(text);
-    } catch (err) {
-      notices.push(refusedNotice(name, text, err.message));
-    }
+    const refusal = engineRefusal(() => resolveParams({ [name]: parseNumberText(text) }));
+    if (refusal === null) params[name] = parseNumberText(text);
+    else notices.push(refusedNotice(name, text, refusal));
   }
 
   const x = firstText(query.impactX);
   const y = firstText(query.impactY);
   if (x !== null || y !== null) {
     const impact = { x: parseNumberText(x), y: parseNumberText(y) };
-    try {
-      resolveParams({ ...params, impact });
-      params.impact = impact;
-    } catch (err) {
-      notices.push(`The link's impact point was refused: ${err.message}. Drawing it from the seed.`);
-    }
+    const refusal = engineRefusal(() => resolveParams({ ...params, impact }));
+    if (refusal === null) params.impact = impact;
+    else notices.push(`The link's impact point was refused: ${refusal}. Drawing it from the seed.`);
   }
 
   // Each rule alone first, then the pair of sides together: a link may set
@@ -119,12 +128,9 @@ export function readConsoleQuery(query) {
   for (const name of NUMBER_RULES) {
     const text = firstText(query[name]);
     if (text === null) continue;
-    try {
-      resolveRules({ [name]: parseNumberText(text) });
-      rules[name] = parseNumberText(text);
-    } catch (err) {
-      notices.push(refusedNotice(name, text, err.message));
-    }
+    const refusal = engineRefusal(() => resolveRules({ [name]: parseNumberText(text) }));
+    if (refusal === null) rules[name] = parseNumberText(text);
+    else notices.push(refusedNotice(name, text, refusal));
   }
   for (const name of CHOICE_RULES) {
     const text = firstText(query[name]);
@@ -134,12 +140,11 @@ export function readConsoleQuery(query) {
     // Not echoed: only the engine's own words are ever shown.
     else notices.push(refusedNotice(name, '', `${name} must be one of ${choices.join(', ')}`));
   }
-  try {
-    resolveRules(rules);
-  } catch (err) {
+  const sidesRefusal = engineRefusal(() => resolveRules(rules));
+  if (sidesRefusal !== null) {
     delete rules.startSide;
     delete rules.goalSide;
-    notices.push(`The link's sides were refused: ${err.message}. Using the default sides.`);
+    notices.push(`The link's sides were refused: ${sidesRefusal}. Using the default sides.`);
   }
 
   let commands = [];

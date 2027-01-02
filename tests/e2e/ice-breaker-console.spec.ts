@@ -5,7 +5,7 @@ import { PARAM_BOUNDS } from '../../src/lib/iceBreaker/shatter.js';
 import { BANK, DEFAULT_RULES, RULE_BOUNDS, canStep, createGame, move, mend, resolveRules, supports } from '../../src/lib/iceBreaker/rules.js';
 import { solve } from '../../src/lib/iceBreaker/solver.js';
 import { edgeMidpoint, layoutBoard, toPx } from '../../src/lib/iceBreaker/render.js';
-import { SOLVER_COUNT_FROM_S, boundHint, solverWords } from '../../src/lib/iceBreaker/console.js';
+import { SOLVER_COUNT_FROM_S, boundHint, engineRefusal, solverWords } from '../../src/lib/iceBreaker/console.js';
 import { SEED_MAX_LENGTH, SEED_PATTERN } from '../../src/lib/iceBreaker/modes.js';
 import {
   dismissMobileSidebarIfPresent,
@@ -484,4 +484,20 @@ test.describe('the console', () => {
     await page.locator('[data-test="console-show-panels"]').click();
     await expect(page.locator('[data-test="round-panel"]')).toBeVisible();
   });
+});
+
+test('an engine refusal shows its own words; any other fault is never shown', () => {
+  expect(engineRefusal(() => PARAM_BOUNDS)).toBeNull();
+  expect(
+    engineRefusal(() => {
+      throw new RangeError('cellCount must be a whole number from 1 to 400');
+    }),
+  ).toBe('cellCount must be a whole number from 1 to 400');
+  // A fault that is not the engine's refusal goes up, not onto the page.
+  const fault = new TypeError("Cannot read properties of undefined (reading 'x')");
+  expect(() =>
+    engineRefusal(() => {
+      throw fault;
+    }),
+  ).toThrow(fault);
 });

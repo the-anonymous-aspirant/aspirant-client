@@ -13,6 +13,8 @@ self.onmessage = (event) => {
     const r = solve(generateBoard(seed, params), rules);
     self.postMessage({ solved: r.solved, minMoves: r.minMoves ?? 0, reason: r.reason ?? '', moves: r.moves ?? '' });
   } catch (err) {
-    self.postMessage({ solved: false, minMoves: 0, reason: 'error', error: String(err?.message ?? err) });
+    // The page shows only that the solver failed; the fault's text is for the console.
+    console.error('Ice Breaker solver failed', err);
+    self.postMessage({ solved: false, minMoves: 0, reason: 'error' });
   }
 };
