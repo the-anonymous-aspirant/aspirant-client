@@ -17,12 +17,19 @@
 //      with a step inside one group free. So the first winning state taken
 //      off the queue is optimal.
 //
-// `maxStates` bounds the work; a round that needs more gives up with reason
-// 'state-bound' instead of hanging the page.
+// `maxStates` and MAX_SOLVER_WORK bound the work; a round that needs more
+// gives up with reason 'state-bound' instead of hanging the page.
 
 import { BANK, canStep, freshLabels, hasWon, joinLabels, prepareRound, supports } from './rules.js';
 
 export const DEFAULT_MAX_STATES = 200000;
+
+// A second bound, on states explored times pieces. Each explored state keeps
+// its group graph alive in the queue, so memory per state grows with the
+// board: at 100 pieces 12,619 explored states held 345 MiB (system_3 #15476).
+// A count alone would let a 400-piece board exhaust a tab. Levels 1-10 peak
+// at 1,301 x 60 = 78,060, far below this.
+export const MAX_SOLVER_WORK = 1000000;
 
 function stateKey(pos, label) {
   let key = String(pos);
@@ -223,7 +230,9 @@ export function solve(board, rules = {}, { maxStates = DEFAULT_MAX_STATES } = {}
     const bucket = buckets[f];
     while (bucket && bucket.length) {
       const item = bucket.pop();
-      if (++explored > maxStates || budget.left < 0) return { solved: false, reason: 'state-bound', explored };
+      if (++explored > maxStates || explored * round.n > MAX_SOLVER_WORK || budget.left < 0) {
+        return { solved: false, reason: 'state-bound', explored };
+      }
 
       if (item.join) {
         // Expand one size of join sets for one target, then queue the next size.

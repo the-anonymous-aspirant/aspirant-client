@@ -34,6 +34,38 @@ export const LIMITS = Object.freeze({
   maxFalloff: 100,
 });
 
+// Every bound resolveParams checks, as data, so a tool can show a parameter's
+// range without copying a literal (system_3 §3.204 Decision 3). `min` and
+// `max` are inclusive unless `minExclusive`; `whole` asks for an integer. The
+// impact point is bounded by the board itself (0..width, 0..height).
+export const PARAM_BOUNDS = Object.freeze({
+  width: Object.freeze({ min: 0, minExclusive: true }),
+  height: Object.freeze({ min: 0, minExclusive: true }),
+  cellCount: Object.freeze({ min: 1, max: LIMITS.maxCellCount, whole: true }),
+  falloff: Object.freeze({ min: 0, max: LIMITS.maxFalloff }),
+  minEdgeLength: Object.freeze({ min: 0 }),
+});
+
+// The refusal for a value outside `bound`, in one wording per bound shape.
+export function boundMessage(name, bound) {
+  if (bound.max !== undefined) {
+    return `${name} must be a ${bound.whole ? 'whole number' : 'number'} from ${bound.min} to ${bound.max}`;
+  }
+  if (bound.minExclusive && bound.min === 0) return `${name} must be a positive number`;
+  return `${name} must be a number of at least ${bound.min}`;
+}
+
+export function withinBound(value, bound) {
+  if (typeof value !== 'number' || !Number.isFinite(value)) return false;
+  if (bound.whole && !Number.isInteger(value)) return false;
+  if (bound.minExclusive ? value <= bound.min : value < bound.min) return false;
+  return bound.max === undefined || value <= bound.max;
+}
+
+export function checkBound(name, value, bound) {
+  if (!withinBound(value, bound)) throw new RangeError(boundMessage(name, bound));
+}
+
 // Labels of the board's four sides, as edge labels. A non-negative label is
 // the index of the neighbouring site whose bisector made the edge.
 export const SIDE = Object.freeze({ bottom: -1, right: -2, top: -3, left: -4 });
@@ -47,14 +79,10 @@ export function resolveParams(params = {}) {
     if (!(key in DEFAULT_PARAMS)) throw new RangeError(`Unknown Ice Breaker parameter: ${key}`);
   }
   const p = { ...DEFAULT_PARAMS, ...params };
-  if (!isFiniteNumber(p.width) || p.width <= 0) throw new RangeError('width must be a positive number');
-  if (!isFiniteNumber(p.height) || p.height <= 0) throw new RangeError('height must be a positive number');
-  if (!Number.isInteger(p.cellCount) || p.cellCount < 1 || p.cellCount > LIMITS.maxCellCount) {
-    throw new RangeError(`cellCount must be a whole number from 1 to ${LIMITS.maxCellCount}`);
-  }
-  if (!isFiniteNumber(p.falloff) || p.falloff < 0 || p.falloff > LIMITS.maxFalloff) {
-    throw new RangeError(`falloff must be a number from 0 to ${LIMITS.maxFalloff}`);
-  }
+  checkBound('width', p.width, PARAM_BOUNDS.width);
+  checkBound('height', p.height, PARAM_BOUNDS.height);
+  checkBound('cellCount', p.cellCount, PARAM_BOUNDS.cellCount);
+  checkBound('falloff', p.falloff, PARAM_BOUNDS.falloff);
   if (p.impact !== null) {
     const { x, y } = p.impact ?? {};
     if (!isFiniteNumber(x) || !isFiniteNumber(y) || x < 0 || x > p.width || y < 0 || y > p.height) {
@@ -62,9 +90,7 @@ export function resolveParams(params = {}) {
     }
     p.impact = { x, y };
   }
-  if (!isFiniteNumber(p.minEdgeLength) || p.minEdgeLength < 0) {
-    throw new RangeError('minEdgeLength must be a number of at least 0');
-  }
+  checkBound('minEdgeLength', p.minEdgeLength, PARAM_BOUNDS.minEdgeLength);
   return p;
 }
 

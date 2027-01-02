@@ -66,6 +66,16 @@ const ALLOW: Array<{ file: string; snippet: string; why: string }> = [
       'hand-thrown Error from a transport one, which is exactly why an entry ' +
       'here is a visible edit with a reason rather than a silent skip.',
   },
+  {
+    file: 'src/lib/iceBreaker/console.js',
+    snippet: 'return err.message;',
+    why:
+      'The Ice Breaker engine makes no request. It refuses a round value by ' +
+      'throwing a RangeError with text it wrote itself (boundMessage, RULE_BOUNDS, ' +
+      'fixed sentences), and `engineRefusal` returns that text only for a ' +
+      'RangeError; any other error is rethrown, never shown (system_3 #15476). ' +
+      'Every console notice and field message reads refusals through it.',
+  },
 ];
 
 /** Strip comment context so the check counts code, not prose about code. */

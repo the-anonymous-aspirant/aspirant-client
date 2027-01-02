@@ -59,6 +59,9 @@ import { lazyView, trackNavigation } from './lazyView.js';
 const GameSql = lazyView(() => import('../views/applications/GameSql.vue'));
 // Ice Breaker (system_3 #15474): its canvas renderer and rules load with it.
 const IceBreakerView = lazyView(() => import('../views/applications/IceBreakerView.vue'));
+// The Ice Breaker admin console (#15476, §3.204 Decision 1): its own file, so a
+// player on the game never downloads it.
+const IceBreakerConsole = lazyView(() => import('../views/applications/IceBreakerConsole.vue'));
 const GoalTreeCanvas = lazyView(() => import('../views/member/shared/GoalTreeCanvas.vue'));
 const PappasPushups = lazyView(() => import('../views/member/personal/PappasPushups.vue'));
 const PappasSitups = lazyView(() => import('../views/member/personal/PappasSitups.vue'));
@@ -160,6 +163,7 @@ const routes = [
   { path: '/games/easter-hunt', component: EasterHuntView, meta: { ...MEMBER_ROLES, title: 'Easter Egg Hunt' } },
   // Everyone signed in plays (c101149 on #14753); not yet listed in the Game Center (#15475).
   { path: '/games/ice-breaker', component: IceBreakerView, meta: { ...VIEWER, title: 'Ice Breaker' } },
+  { path: '/games/ice-breaker/console', component: IceBreakerConsole, meta: { ...ADMIN, title: 'Ice Breaker console' } },
 
   // Member area (#4184): the former /trusted area, renamed and split into a
   // Shared sub-area (logged-in, multi-person / general utilities) and a

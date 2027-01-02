@@ -23,7 +23,8 @@ import {
   supports,
   freshLabels,
 } from '../../src/lib/iceBreaker/rules.js';
-import { solve } from '../../src/lib/iceBreaker/solver.js';
+import { DEFAULT_MAX_STATES, MAX_SOLVER_WORK, solve } from '../../src/lib/iceBreaker/solver.js';
+import { execFileSync } from 'node:child_process';
 import { LEVELS, getLevel, levelMode } from '../../src/lib/iceBreaker/levels.js';
 
 // The Ice Breaker rules, solver and fixed levels (system_3 #15471; plan
@@ -304,6 +305,35 @@ test.describe('Ice Breaker solver', () => {
     const top = getLevel(10);
     const bounded = solve(generateBoard(top.seed, top.params), top.rules, { maxStates: 5 });
     expect(bounded).toMatchObject({ solved: false, reason: 'state-bound' });
+  });
+
+  test('work bound: a 400-piece board gives up within explored x pieces, under a 256 MiB heap (#15476)', () => {
+    test.setTimeout(180000);
+    // maxStates alone let memory grow with the board: each explored state
+    // keeps its group graph alive in the queue. The work bound caps
+    // explored x pieces, so the give-up point shrinks as boards grow.
+    expect(MAX_SOLVER_WORK).toBeLessThan(DEFAULT_MAX_STATES * 400);
+    // First in a child with a fixed heap: an unbounded queue ends it with an
+    // out-of-memory abort, which execFileSync throws on, before this process
+    // tries the same solve.
+    const here = path.dirname(fileURLToPath(import.meta.url));
+    const lib = (f: string) => new URL(`file://${path.resolve(here, '../../src/lib/iceBreaker', f)}`).href;
+    const code = [
+      `const { generateBoard } = await import(${JSON.stringify(lib('board.js'))});`,
+      `const { solve } = await import(${JSON.stringify(lib('solver.js'))});`,
+      `const r = solve(generateBoard('zz9', { cellCount: 400 }), {});`,
+      `process.stdout.write(JSON.stringify({ reason: r.reason, explored: r.explored }));`,
+    ].join('\n');
+    const out = execFileSync(process.execPath, ['--max-old-space-size=256', '--input-type=module', '-e', code], {
+      encoding: 'utf8',
+      timeout: 170000,
+    });
+    const big = generateBoard('zz9', { cellCount: 400 });
+    const r = solve(big, DEFAULT_RULES);
+    expect(JSON.parse(out)).toEqual({ reason: 'state-bound', explored: r.explored });
+    expect(r).toMatchObject({ solved: false, reason: 'state-bound' });
+    expect(r.explored * big.pieces.length).toBeLessThanOrEqual(MAX_SOLVER_WORK + big.pieces.length);
+    expect(r.explored).toBeLessThan(DEFAULT_MAX_STATES);
   });
 
   test('oracle: the solver matches brute force on small boards, in both modes', () => {
